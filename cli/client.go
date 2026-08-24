@@ -18,6 +18,7 @@ import (
 
 type Client struct {
 	BaseURL    string
+	Token      string
 	HTTPClient *http.Client
 }
 
@@ -43,6 +44,9 @@ func (c *Client) request(ctx context.Context, method, path string, input, output
 	}
 	if mutationID != "" {
 		req.Header.Set("X-Mutation-ID", mutationID)
+	}
+	if strings.TrimSpace(c.Token) != "" {
+		req.Header.Set("Authorization", "Bearer "+strings.TrimSpace(c.Token))
 	}
 	client := c.HTTPClient
 	if client == nil {

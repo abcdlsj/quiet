@@ -18,6 +18,7 @@ func main() {
 	global := flag.NewFlagSet("quiet", flag.ContinueOnError)
 	global.SetOutput(os.Stderr)
 	serverURL := global.String("server", envOr("QUIET_SERVER", "http://127.0.0.1:8080"), "quiet server URL")
+	token := global.String("token", envOr("QUIET_TOKEN", ""), "Bearer token (optional)")
 	if err := global.Parse(os.Args[1:]); err != nil {
 		os.Exit(2)
 	}
@@ -27,6 +28,7 @@ func main() {
 		os.Exit(2)
 	}
 	client := cli.NewClient(*serverURL)
+	client.Token = *token
 	ctx := context.Background()
 	var err error
 	switch args[0] {

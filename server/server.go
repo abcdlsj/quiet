@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"crypto/sha256"
+	"crypto/subtle"
 	"database/sql"
 	"encoding/base64"
 	"encoding/hex"
@@ -27,6 +28,9 @@ type Config struct {
 	DBPath         string
 	MaxUploadSize  int64
 	MaxRequestSize int64
+	// AuthToken enables Bearer token authentication for /v1 endpoints. An
+	// empty token intentionally keeps local development unauthenticated.
+	AuthToken string
 }
 
 // Server is the HTTP/API facade for the quiet domain.
@@ -35,6 +39,7 @@ type Server struct {
 	dataDir        string
 	maxUploadSize  int64
 	maxRequestSize int64
+	authToken      string
 	handler        http.Handler
 }
 
@@ -54,11 +59,14 @@ func New(ctx context.Context, config Config) (*Server, error) {
 	if config.MaxRequestSize <= 0 {
 		config.MaxRequestSize = 4 << 20
 	}
+	if strings.TrimSpace(config.AuthToken) == "" {
+		config.AuthToken = strings.TrimSpace(os.Getenv("QUIET_AUTH_TOKEN"))
+	}
 	db, err := openDB(ctx, config.DBPath)
 	if err != nil {
 		return nil, err
 	}
-	s := &Server{db: db, dataDir: config.DataDir, maxUploadSize: config.MaxUploadSize, maxRequestSize: config.MaxRequestSize}
+	s := &Server{db: db, dataDir: config.DataDir, maxUploadSize: config.MaxUploadSize, maxRequestSize: config.MaxRequestSize, authToken: config.AuthToken}
 	if err := os.MkdirAll(filepath.Join(config.DataDir, "attachments"), 0o755); err != nil {
 		db.Close()
 		return nil, fmt.Errorf("create attachment directory: %w", err)
@@ -91,15 +99,38 @@ func (s *Server) routes() http.Handler {
 	mux.HandleFunc("/v1/attachments", s.handleAttachments)
 	mux.HandleFunc("/v1/attachments/", s.handleAttachment)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		requestID := strings.TrimSpace(r.Header.Get("X-Request-ID"))
+		if requestID == "" {
+			requestID = newID("req")
+		}
+		w.Header().Set("X-Request-ID", requestID)
 		w.Header().Set("Access-Control-Allow-Origin", "*")
-		w.Header().Set("Access-Control-Allow-Headers", "Content-Type, X-Mutation-ID")
+		w.Header().Set("Access-Control-Allow-Headers", "Authorization, Content-Type, X-Mutation-ID, X-Request-ID")
 		w.Header().Set("Access-Control-Allow-Methods", "GET, POST, PATCH, DELETE, OPTIONS")
 		if r.Method == http.MethodOptions {
 			w.WriteHeader(http.StatusNoContent)
 			return
 		}
+		if s.authToken != "" && strings.HasPrefix(r.URL.Path, "/v1/") && !s.authorized(r) {
+			w.Header().Set("WWW-Authenticate", `Bearer realm="quiet"`)
+			writeErrorCode(w, http.StatusUnauthorized, ErrUnauthorized, "unauthorized")
+			return
+		}
 		mux.ServeHTTP(w, r)
 	})
+}
+
+func (s *Server) authorized(r *http.Request) bool {
+	value := strings.TrimSpace(r.Header.Get("Authorization"))
+	if len(value) >= len("Bearer ") && strings.EqualFold(value[:len("Bearer ")], "Bearer ") {
+		value = strings.TrimSpace(value[len("Bearer "):])
+	} else {
+		value = strings.TrimSpace(r.Header.Get("X-Quiet-Token"))
+	}
+	if value == "" {
+		return false
+	}
+	return subtle.ConstantTimeCompare([]byte(value), []byte(s.authToken)) == 1
 }
 
 func (s *Server) handleHealth(w http.ResponseWriter, r *http.Request) {
@@ -555,11 +586,33 @@ func writeJSON(w http.ResponseWriter, status int, value any) {
 }
 
 func writeError(w http.ResponseWriter, status int, err error) {
+	writeErrorCode(w, status, err, errorCode(err))
+}
+
+func writeErrorCode(w http.ResponseWriter, status int, err error, code string) {
 	message := err.Error()
 	if errors.Is(err, ErrInvalid) {
 		message = strings.TrimSpace(strings.TrimPrefix(message, ErrInvalid.Error()+":"))
 	}
-	writeJSON(w, status, protocol.ErrorResponse{Error: message})
+	if errors.Is(err, ErrUnauthorized) {
+		message = "authentication required"
+	}
+	writeJSON(w, status, protocol.ErrorResponse{Error: message, Code: code, Message: message, RequestID: w.Header().Get("X-Request-ID")})
+}
+
+func errorCode(err error) string {
+	switch {
+	case errors.Is(err, ErrInvalid):
+		return "invalid_request"
+	case errors.Is(err, ErrNotFound):
+		return "not_found"
+	case errors.Is(err, ErrConflict):
+		return "conflict"
+	case errors.Is(err, ErrUnauthorized):
+		return "unauthorized"
+	default:
+		return "internal_error"
+	}
 }
 
 func writeDomainError(w http.ResponseWriter, err error) {
@@ -567,6 +620,8 @@ func writeDomainError(w http.ResponseWriter, err error) {
 	switch {
 	case errors.Is(err, ErrInvalid):
 		status = http.StatusBadRequest
+	case errors.Is(err, ErrUnauthorized):
+		status = http.StatusUnauthorized
 	case errors.Is(err, ErrNotFound):
 		status = http.StatusNotFound
 	case errors.Is(err, ErrConflict):
@@ -579,7 +634,7 @@ func writeDomainError(w http.ResponseWriter, err error) {
 
 func methodNotAllowed(w http.ResponseWriter, methods ...string) {
 	w.Header().Set("Allow", strings.Join(methods, ", "))
-	writeError(w, http.StatusMethodNotAllowed, errors.New("method not allowed"))
+	writeErrorCode(w, http.StatusMethodNotAllowed, errors.New("method not allowed"), "method_not_allowed")
 }
 
 func urlPathUnescape(value string) (string, error) {

@@ -202,4 +202,50 @@ func TestMigrationPersistsContents(t *testing.T) {
 	}
 }
 
+func TestOptionalBearerAuthenticationAndRequestID(t *testing.T) {
+	quiet, err := server.New(context.Background(), server.Config{DataDir: t.TempDir(), DBPath: filepath.Join(t.TempDir(), "quiet.sqlite"), AuthToken: "test-token"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer quiet.Close()
+	httpServer := httptest.NewServer(quiet.Handler())
+	defer httpServer.Close()
+
+	response, err := httpServer.Client().Get(httpServer.URL + "/healthz")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if response.StatusCode != http.StatusOK || response.Header.Get("X-Request-ID") == "" {
+		t.Fatalf("health = status %d request_id %q", response.StatusCode, response.Header.Get("X-Request-ID"))
+	}
+	response.Body.Close()
+
+	response, err = httpServer.Client().Get(httpServer.URL + "/v1/stream")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var denied protocol.ErrorResponse
+	if decodeErr := json.NewDecoder(response.Body).Decode(&denied); decodeErr != nil {
+		t.Fatal(decodeErr)
+	}
+	response.Body.Close()
+	if response.StatusCode != http.StatusUnauthorized || denied.Code != "unauthorized" || denied.RequestID == "" {
+		t.Fatalf("denied = status %d response %#v", response.StatusCode, denied)
+	}
+
+	request, err := http.NewRequest(http.MethodGet, httpServer.URL+"/v1/stream", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	request.Header.Set("Authorization", "Bearer test-token")
+	response, err = httpServer.Client().Do(request)
+	if err != nil {
+		t.Fatal(err)
+	}
+	response.Body.Close()
+	if response.StatusCode != http.StatusOK {
+		t.Fatalf("authorized status = %d", response.StatusCode)
+	}
+}
+
 func stringPtr(value string) *string { return &value }

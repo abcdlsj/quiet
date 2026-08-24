@@ -20,10 +20,11 @@ func main() {
 	addr := flags.String("addr", envOr("QUIET_ADDR", ":8080"), "HTTP listen address")
 	dataDir := flags.String("data", envOr("QUIET_DATA_DIR", "data"), "data directory")
 	dbPath := flags.String("db", "", "SQLite path (default: <data>/quiet.sqlite)")
+	authToken := flags.String("token", envOr("QUIET_AUTH_TOKEN", ""), "Bearer token for /v1 endpoints (optional)")
 	flags.Parse(os.Args[1:])
 
 	ctx := context.Background()
-	quiet, err := server.New(ctx, server.Config{DataDir: *dataDir, DBPath: *dbPath})
+	quiet, err := server.New(ctx, server.Config{DataDir: *dataDir, DBPath: *dbPath, AuthToken: *authToken})
 	if err != nil {
 		log.Fatalf("quiet: %v", err)
 	}
