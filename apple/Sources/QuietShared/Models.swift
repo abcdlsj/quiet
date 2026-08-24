@@ -237,6 +237,7 @@ public enum QuietJSON {
             let container = try decoder.singleValueContainer()
             let value = try container.decode(String.self)
             if let date = ISO8601DateFormatter.quiet.date(from: value) { return date }
+            if let date = ISO8601DateFormatter.quietWithoutFraction.date(from: value) { return date }
             throw DecodingError.dataCorruptedError(in: container, debugDescription: "Invalid date: \(value)")
         }
         return decoder
@@ -256,6 +257,12 @@ private extension ISO8601DateFormatter {
     static let quiet: ISO8601DateFormatter = {
         let formatter = ISO8601DateFormatter()
         formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        return formatter
+    }()
+
+    static let quietWithoutFraction: ISO8601DateFormatter = {
+        let formatter = ISO8601DateFormatter()
+        formatter.formatOptions = [.withInternetDateTime]
         return formatter
     }()
 }

@@ -45,6 +45,9 @@ public actor QuietSyncEngine {
                     } else if let patch = mutation.patch, let contentID = mutation.contentID {
                         _ = try await api.patchContent(id: contentID, input: patch)
                     }
+                    if let contentID = mutation.contentID, contentID.hasPrefix("local-") {
+                        try? await cache.removeContent(id: contentID)
+                    }
                     try? await cache.removePending(id: mutation.id)
                     uploaded += 1
                 } catch {
@@ -72,7 +75,7 @@ public actor QuietSyncEngine {
         } catch {
             let provisional = QuietContent(id: "local-\(input.mutationID)", plainText: text, body: body, markdown: text, revision: 0, mutationID: input.mutationID)
             try? await cache.replace(contents: [provisional])
-			_ = try? await cache.enqueue(PendingMutation(input: input))
+            _ = try? await cache.enqueue(PendingMutation(contentID: provisional.id, input: input))
             return provisional
         }
     }

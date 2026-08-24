@@ -76,6 +76,11 @@ public actor QuietCache {
         try persist()
     }
 
+    public func removeContent(id: String) throws {
+        snapshot.contents.removeValue(forKey: id)
+        try persist()
+    }
+
     private func persist() throws {
         let directory = fileURL.deletingLastPathComponent()
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
