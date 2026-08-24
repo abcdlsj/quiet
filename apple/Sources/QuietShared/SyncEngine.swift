@@ -1,0 +1,79 @@
+import Foundation
+
+public struct SyncReport: Sendable {
+    public let contents: [QuietContent]
+    public let uploaded: Int
+    public let offline: Bool
+
+    public init(contents: [QuietContent], uploaded: Int, offline: Bool) {
+        self.contents = contents
+        self.uploaded = uploaded
+        self.offline = offline
+    }
+}
+
+/// Revision + cursor synchronization. It intentionally does not attempt CRDT
+/// merges; a failed write stays in the local pending queue for the next run.
+public actor QuietSyncEngine {
+    private let api: QuietAPIClient
+    private let cache: QuietCache
+
+    public init(api: QuietAPIClient, cache: QuietCache) {
+        self.api = api
+        self.cache = cache
+    }
+
+    public func bootstrap() async -> SyncReport {
+        do { _ = try await cache.load() } catch { /* retain an empty cache */ }
+        do {
+            let stream = try await api.stream(limit: 100)
+            try? await cache.replace(contents: stream.items, cursor: nil)
+            return SyncReport(contents: stream.items, uploaded: 0, offline: false)
+        } catch {
+            let local = await cache.current().contents.values.sorted { $0.updatedAt > $1.updatedAt }
+            return SyncReport(contents: local, uploaded: 0, offline: true)
+        }
+    }
+
+    public func synchronize() async -> SyncReport {
+        var uploaded = 0
+        let snapshot = await cache.current()
+        for mutation in snapshot.pending {
+            do {
+                    if let input = mutation.input {
+                        _ = try await api.createContent(input)
+                    } else if let patch = mutation.patch, let contentID = mutation.contentID {
+                        _ = try await api.patchContent(id: contentID, input: patch)
+                    }
+                    try? await cache.removePending(id: mutation.id)
+                    uploaded += 1
+                } catch {
+                    break
+            }
+        }
+        do {
+            let cursor = await cache.current().cursor
+            let result = try await api.sync(cursor: cursor)
+            try? await cache.apply(result)
+            let local = await cache.current().contents.values.sorted { $0.updatedAt > $1.updatedAt }
+            return SyncReport(contents: local, uploaded: uploaded, offline: false)
+        } catch {
+            let local = await cache.current().contents.values.sorted { $0.updatedAt > $1.updatedAt }
+            return SyncReport(contents: local, uploaded: uploaded, offline: true)
+        }
+    }
+
+    public func save(text: String) async -> QuietContent? {
+        let input = CreateContentInput(plainText: text)
+        do {
+            let content = try await api.createContent(input)
+            try? await cache.replace(contents: [content])
+            return content
+        } catch {
+            let provisional = QuietContent(id: "local-\(input.mutationID)", plainText: text, markdown: text, revision: 0, mutationID: input.mutationID)
+            try? await cache.replace(contents: [provisional])
+			_ = try? await cache.enqueue(PendingMutation(input: input))
+            return provisional
+        }
+    }
+}
