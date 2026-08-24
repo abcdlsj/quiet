@@ -31,10 +31,10 @@ public final class QuietReaderModel: ObservableObject {
         }
     }
 
-    public func save(text: String) {
+    public func save(text: String, body: JSONValue? = nil) {
         guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
         Task {
-            if let content = await engine.save(text: text) {
+            if let content = await engine.save(text: text, body: body) {
                 contents.removeAll { $0.id == content.id }
                 contents.insert(content, at: 0)
             }
@@ -98,16 +98,17 @@ public struct QuietReaderView: View {
                 .padding(.trailing, 22)
                 .padding(.bottom, 22)
                 .accessibilityLabel("写一条新内容")
+                .keyboardShortcut("n", modifiers: .command)
             }
         }
         .task { model.load() }
         #if os(iOS)
         .fullScreenCover(isPresented: $model.isComposerPresented) {
-            QuietComposerView { text in model.save(text: text) }
+            QuietComposerView(bridge: MarkdownEditorBridge()) { text, body in model.save(text: text, body: body) }
         }
         #else
         .sheet(isPresented: $model.isComposerPresented) {
-            QuietComposerView { text in model.save(text: text) }
+            QuietComposerView(bridge: MarkdownEditorBridge()) { text, body in model.save(text: text, body: body) }
                 .frame(minWidth: 680, minHeight: 560)
         }
         #endif

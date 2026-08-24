@@ -1,3 +1,4 @@
+import Foundation
 import SwiftUI
 import QuietShared
 import QuietUI
@@ -10,9 +11,9 @@ struct QuietiOSApp: App {
     private let model: QuietReaderModel
 
     init() {
-        let baseURL = URL(string: "http://127.0.0.1:8080")!
-        let api = QuietAPIClient(baseURL: baseURL, token: nil)
-        let cache = QuietCache(fileURL: FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0].appendingPathComponent("quiet/cache.json"))
+        let configuration = QuietClientConfiguration.environment()
+        let api = QuietAPIClient(baseURL: configuration.baseURL, token: configuration.token)
+        let cache = QuietCache(fileURL: configuration.cacheURL)
         model = QuietReaderModel(engine: QuietSyncEngine(api: api, cache: cache))
     }
 

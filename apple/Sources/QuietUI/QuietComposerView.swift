@@ -5,10 +5,12 @@ public struct QuietComposerView: View {
     @Environment(\.dismiss) private var dismiss
     @State private var text = ""
     @State private var selectedCommand: EditorCommand?
-    private let onSave: (String) -> Void
+    private let bridge: any QuietEditorBridge
+    private let onSave: (String, JSONValue) -> Void
 
-    public init(initialText: String = "", onSave: @escaping (String) -> Void) {
+    public init(initialText: String = "", bridge: any QuietEditorBridge = MarkdownEditorBridge(), onSave: @escaping (String, JSONValue) -> Void) {
         _text = State(initialValue: initialText)
+        self.bridge = bridge
         self.onSave = onSave
     }
 
@@ -45,7 +47,8 @@ public struct QuietComposerView: View {
     private func save() {
         let value = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !value.isEmpty else { return }
-        onSave(value)
+        let document = bridge.document(from: value)
+        onSave(bridge.plainText(from: document), document)
         dismiss()
     }
 

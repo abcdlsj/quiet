@@ -7,12 +7,9 @@ struct QuietMac: App {
     private let model: QuietReaderModel
 
     init() {
-        let baseURL = URL(string: ProcessInfo.processInfo.environment["QUIET_SERVER"] ?? "http://127.0.0.1:8080")!
-        let token = ProcessInfo.processInfo.environment["QUIET_TOKEN"]
-        let api = QuietAPIClient(baseURL: baseURL, token: token)
-        let cacheURL = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-            .appendingPathComponent("quiet/cache.json")
-        let cache = QuietCache(fileURL: cacheURL)
+        let configuration = QuietClientConfiguration.environment()
+        let api = QuietAPIClient(baseURL: configuration.baseURL, token: configuration.token)
+        let cache = QuietCache(fileURL: configuration.cacheURL)
         model = QuietReaderModel(engine: QuietSyncEngine(api: api, cache: cache))
     }
 

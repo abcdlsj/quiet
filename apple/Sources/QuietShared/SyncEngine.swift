@@ -63,14 +63,14 @@ public actor QuietSyncEngine {
         }
     }
 
-    public func save(text: String) async -> QuietContent? {
-        let input = CreateContentInput(plainText: text)
+    public func save(text: String, body: JSONValue? = nil) async -> QuietContent? {
+        let input = CreateContentInput(plainText: text, body: body, markdown: text)
         do {
             let content = try await api.createContent(input)
             try? await cache.replace(contents: [content])
             return content
         } catch {
-            let provisional = QuietContent(id: "local-\(input.mutationID)", plainText: text, markdown: text, revision: 0, mutationID: input.mutationID)
+            let provisional = QuietContent(id: "local-\(input.mutationID)", plainText: text, body: body, markdown: text, revision: 0, mutationID: input.mutationID)
             try? await cache.replace(contents: [provisional])
 			_ = try? await cache.enqueue(PendingMutation(input: input))
             return provisional
