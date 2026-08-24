@@ -27,3 +27,33 @@ go run ./cmd/quiet --server http://127.0.0.1:8080 export > notes.jsonl
 ```
 
 服务端提供 RFC 中的 `/v1/contents`、`/v1/stream`、`/v1/search`、`/v1/tags`、`/v1/containers`、`/v1/sync`、`/v1/attachments` 和 `/healthz`。内容写入必须带 `mutation_id`；重复 mutation 会返回已保存结果，PATCH/删除会产生新的 revision，删除为软删除。
+
+API 契约见 [docs/openapi.yaml](docs/openapi.yaml)。认证默认关闭，设置 token 后即可保护 API：
+
+```sh
+QUIET_AUTH_TOKEN='long-random-token' go run ./cmd/quiet-server -data ./data
+go run ./cmd/quiet --token 'long-random-token' --server http://127.0.0.1:8080 stream
+```
+
+错误响应统一包含 `error`、`code`、`message` 和 `request_id`；`/healthz` 始终公开，便于部署探活。
+
+## 部署与备份
+
+```sh
+QUIET_AUTH_TOKEN='long-random-token' docker compose -f deploy/docker-compose.yml up -d --build
+go run ./cmd/quiet-backup -data ./data -output ./backups/$(date +%Y%m%d-%H%M%S)
+```
+
+备份目录包含 SQLite 快照、`contents.jsonl`、逐条 Markdown、附件和 manifest。直接运行、恢复和定时备份说明见 [deploy/README.md](deploy/README.md)。
+
+## Apple clients
+
+`apple/` 是 Swift Package，提供 shared Codable 模型、远程 API、文件缓存、revision/cursor 同步、macOS 可运行入口和 iOS App 源文件：
+
+```sh
+cd apple
+swift test
+QUIET_SERVER=http://127.0.0.1:8080 swift run QuietMac
+```
+
+iPhone 使用全屏 composer，编辑 toolbar 固定在顶部；macOS 使用独立编辑 sheet。当前编辑器是明确标注的 Markdown/TextEditor MVP，通过 `QuietEditorBridge` 预留 Tiptap/ProseMirror WebKit/原生桥接，尚未伪装成真实 Tiptap。
