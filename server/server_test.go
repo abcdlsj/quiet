@@ -9,6 +9,7 @@ import (
 	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"path/filepath"
 	"testing"
 
@@ -245,6 +246,41 @@ func TestOptionalBearerAuthenticationAndRequestID(t *testing.T) {
 	response.Body.Close()
 	if response.StatusCode != http.StatusOK {
 		t.Fatalf("authorized status = %d", response.StatusCode)
+	}
+}
+
+func TestBackupContainsDatabaseProjectionsAndAttachments(t *testing.T) {
+	quiet, httpServer := newTestServer(t)
+	var content protocol.Content
+	if status := doJSON(t, httpServer.Client(), http.MethodPost, httpServer.URL+"/v1/contents", protocol.CreateContentRequest{MutationID: "backup-content", PlainText: "backup me", Markdown: "# backup me"}, &content); status != http.StatusCreated {
+		t.Fatalf("create = %d", status)
+	}
+	var attachment protocol.Attachment
+	if status := doJSON(t, httpServer.Client(), http.MethodPost, httpServer.URL+"/v1/attachments", map[string]any{
+		"mutation_id": "backup-attachment",
+		"filename":    "backup.txt",
+		"data_base64": base64.StdEncoding.EncodeToString([]byte("backup")),
+	}, &attachment); status != http.StatusCreated {
+		t.Fatalf("attachment = %d", status)
+	}
+	destination := filepath.Join(t.TempDir(), "snapshot")
+	summary, err := quiet.Backup(context.Background(), destination)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if summary.Contents != 1 || summary.AttachmentN != 1 {
+		t.Fatalf("summary = %#v", summary)
+	}
+	for _, path := range []string{
+		filepath.Join(destination, "database.sqlite"),
+		filepath.Join(destination, "contents.jsonl"),
+		filepath.Join(destination, "manifest.json"),
+		filepath.Join(destination, "markdown", content.ID+".md"),
+		filepath.Join(destination, "attachments", "att-"+attachment.ID[len("att-"):]+".txt"),
+	} {
+		if _, err := os.Stat(path); err != nil {
+			t.Fatalf("backup file %s: %v", path, err)
+		}
 	}
 }
 
