@@ -5,9 +5,6 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="theme-color" content="#f7f7f5" />
     <title>quiet — personal notes</title>
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Inter:wght@400;500;600&family=Noto+Sans+SC:wght@400;500;600&display=swap" rel="stylesheet" />
     <link rel="stylesheet" href="styles.css" />
   </head>
   <body>
@@ -35,9 +32,7 @@
 
       <main class="stream-wrap">
         <section class="stream-head">
-          <p class="eyebrow">ALL NOTES</p>
-          <h1>写过的，<em>都在这里。</em></h1>
-          <p class="intro">不必先想好它应该属于哪里。</p>
+          <h1>All notes</h1>
         </section>
 
         <section class="stream" id="stream" aria-live="polite"></section>
@@ -64,9 +59,18 @@
           <span id="composerTitle">新内容</span>
           <button class="drawer-close" id="composeClose" aria-label="关闭">×</button>
         </div>
-        <textarea id="composerText" placeholder="写下此刻想留下的东西…"></textarea>
+        <div class="editor" id="composerEditor" contenteditable="true" role="textbox" aria-multiline="true" data-placeholder="写下此刻想留下的东西…"></div>
         <div class="composer-footer">
-          <div class="composer-tools"><button type="button" title="添加图片">＋ 图片</button><button type="button" title="添加标签"># 标签</button></div>
+          <div class="composer-tools" aria-label="文字样式">
+            <button type="button" data-command="bold" title="粗体"><strong>B</strong></button>
+            <button type="button" data-command="italic" title="斜体"><em>I</em></button>
+            <button type="button" data-command="underline" title="下划线"><u>U</u></button>
+            <button type="button" data-command="formatBlock" data-value="h2" title="标题">H</button>
+            <button type="button" data-command="insertUnorderedList" title="无序列表">•</button>
+            <button type="button" data-command="formatBlock" data-value="blockquote" title="引用">“</button>
+            <button type="button" id="imageInsert" title="添加图片">图片</button>
+            <input type="file" id="imageInput" accept="image/*" hidden />
+          </div>
           <button class="save-button" id="composeSave">保存</button>
         </div>
       </section>

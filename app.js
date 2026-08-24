@@ -21,7 +21,7 @@ let activeFilter = '';
 const stream = document.querySelector('#stream');
 const emptyState = document.querySelector('#emptyState');
 const composer = document.querySelector('#composer');
-const composerText = document.querySelector('#composerText');
+const composerEditor = document.querySelector('#composerEditor');
 const drawer = document.querySelector('#drawer');
 const drawerTitle = document.querySelector('#drawerTitle');
 const drawerBody = document.querySelector('#drawerBody');
@@ -29,6 +29,26 @@ const scrim = document.querySelector('#scrim');
 
 function escapeHtml(value) {
   return value.replace(/[&<>'"]/g, (char) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', "'": '&#39;', '"': '&quot;' })[char]);
+}
+
+function sanitizeHtml(html) {
+  const template = document.createElement('template');
+  template.innerHTML = html;
+  template.content.querySelectorAll('script, style, iframe, object, embed').forEach((node) => node.remove());
+  template.content.querySelectorAll('*').forEach((node) => {
+    [...node.attributes].forEach((attribute) => {
+      const safeLink = node.tagName === 'A' && attribute.name === 'href' && /^(https?:|mailto:)/i.test(attribute.value);
+      const safeImage = node.tagName === 'IMG' && attribute.name === 'src' && /^(https?:|data:image\/)/i.test(attribute.value);
+      if (safeLink || safeImage) return;
+      node.removeAttribute(attribute.name);
+    });
+  });
+  return template.innerHTML;
+}
+
+function entryBody(entry) {
+  if (entry.html) return entry.html;
+  return escapeHtml(entry.body).replace(/\n/g, '<br>');
 }
 
 function renderEntries() {
@@ -41,7 +61,7 @@ function renderEntries() {
   stream.innerHTML = visible.map((entry) => `
     <article class="entry ${entry.type}" tabindex="0">
       <div class="entry-meta"><span class="entry-dot"></span><span>${entry.time}</span></div>
-      <div class="entry-body">${escapeHtml(entry.body)}</div>
+      <div class="entry-body">${entryBody(entry)}</div>
       ${entry.image ? '<div class="entry-image" role="img" aria-label="海边的抽象图片"></div>' : ''}
       ${entry.caption ? `<div class="entry-caption">${escapeHtml(entry.caption)}</div>` : ''}
       <div class="entry-tags">${entry.tags.map((tag) => `<button class="tag" data-tag="${escapeHtml(tag)}"># ${escapeHtml(tag)}</button>`).join('')}</div>
@@ -61,7 +81,7 @@ function filterByTag(tag) {
 function openComposer() {
   composer.hidden = false;
   document.body.classList.add('modal-open');
-  window.setTimeout(() => composerText.focus(), 30);
+  window.setTimeout(() => composerEditor.focus(), 30);
 }
 
 function closeComposer() {
@@ -101,13 +121,33 @@ function closeDrawer() {
 document.querySelector('#composeOpen').addEventListener('click', openComposer);
 document.querySelector('#composeClose').addEventListener('click', closeComposer);
 document.querySelector('#composeSave').addEventListener('click', () => {
-  const body = composerText.value.trim();
-  if (!body) return composerText.focus();
-  entries.unshift({ id: `entry-${Date.now()}`, type: body.length < 18 ? 'short' : 'normal', body, time: '刚刚', tags: ['未整理'] });
-  composerText.value = '';
+  const body = composerEditor.innerText.trim();
+  const hasImage = composerEditor.querySelector('img');
+  if (!body && !hasImage) return composerEditor.focus();
+  entries.unshift({ id: `entry-${Date.now()}`, type: body.length < 18 && !hasImage ? 'short' : 'normal', body, html: sanitizeHtml(composerEditor.innerHTML), time: '刚刚', tags: ['未整理'] });
+  composerEditor.innerHTML = '';
   closeComposer();
   renderEntries();
   window.scrollTo({ top: 0, behavior: 'smooth' });
+});
+document.querySelectorAll('[data-command]').forEach((button) => {
+  button.addEventListener('mousedown', (event) => event.preventDefault());
+  button.addEventListener('click', () => {
+    composerEditor.focus();
+    document.execCommand(button.dataset.command, false, button.dataset.value || null);
+  });
+});
+document.querySelector('#imageInsert').addEventListener('click', () => document.querySelector('#imageInput').click());
+document.querySelector('#imageInput').addEventListener('change', (event) => {
+  const [file] = event.target.files;
+  if (!file) return;
+  const reader = new FileReader();
+  reader.addEventListener('load', () => {
+    composerEditor.focus();
+    document.execCommand('insertImage', false, reader.result);
+  });
+  reader.readAsDataURL(file);
+  event.target.value = '';
 });
 document.querySelector('#searchToggle').addEventListener('click', () => {
   const bar = document.querySelector('#searchBar');
