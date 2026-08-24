@@ -1,0 +1,205 @@
+package server_test
+
+import (
+	"bytes"
+	"context"
+	"encoding/base64"
+	"encoding/json"
+	"io"
+	"mime/multipart"
+	"net/http"
+	"net/http/httptest"
+	"path/filepath"
+	"testing"
+
+	"github.com/abcdlsj/quiet/protocol"
+	"github.com/abcdlsj/quiet/server"
+)
+
+func newTestServer(t *testing.T) (*server.Server, *httptest.Server) {
+	t.Helper()
+	quiet, err := server.New(context.Background(), server.Config{DataDir: t.TempDir(), DBPath: filepath.Join(t.TempDir(), "quiet.sqlite")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	httpServer := httptest.NewServer(quiet.Handler())
+	t.Cleanup(func() {
+		httpServer.Close()
+		quiet.Close()
+	})
+	return quiet, httpServer
+}
+
+func doJSON(t *testing.T, client *http.Client, method, url string, input any, output any) int {
+	t.Helper()
+	var body io.Reader
+	if input != nil {
+		encoded, err := json.Marshal(input)
+		if err != nil {
+			t.Fatal(err)
+		}
+		body = bytes.NewReader(encoded)
+	}
+	request, err := http.NewRequest(method, url, body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if input != nil {
+		request.Header.Set("Content-Type", "application/json")
+	}
+	response, err := client.Do(request)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer response.Body.Close()
+	if output != nil {
+		if err := json.NewDecoder(response.Body).Decode(output); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return response.StatusCode
+}
+
+func TestContentRevisionSearchAndSync(t *testing.T) {
+	_, httpServer := newTestServer(t)
+	client := httpServer.Client()
+	var content protocol.Content
+	status := doJSON(t, client, http.MethodPost, httpServer.URL+"/v1/contents", protocol.CreateContentRequest{
+		MutationID: "create-1",
+		PlainText:  "hello quiet",
+		TagNames:   []string{"随笔"},
+	}, &content)
+	if status != http.StatusCreated || content.ID == "" || content.Revision != 1 || len(content.Tags) != 1 {
+		t.Fatalf("create = status %d content %#v", status, content)
+	}
+	var retry protocol.Content
+	if status := doJSON(t, client, http.MethodPost, httpServer.URL+"/v1/contents", protocol.CreateContentRequest{MutationID: "create-1", PlainText: "different"}, &retry); status != http.StatusOK || retry.ID != content.ID || retry.PlainText != content.PlainText {
+		t.Fatalf("idempotent create = status %d content %#v", status, retry)
+	}
+	var patched protocol.Content
+	if status := doJSON(t, client, http.MethodPatch, httpServer.URL+"/v1/contents/"+content.ID, protocol.PatchContentRequest{MutationID: "patch-1", PlainText: stringPtr("updated quiet")}, &patched); status != http.StatusOK || patched.Revision != 2 || patched.PlainText != "updated quiet" {
+		t.Fatalf("patch = status %d content %#v", status, patched)
+	}
+	var search protocol.SearchResponse
+	if status := doJSON(t, client, http.MethodGet, httpServer.URL+"/v1/search?q=updated", nil, &search); status != http.StatusOK || len(search.Items) != 1 {
+		t.Fatalf("search = status %d response %#v", status, search)
+	}
+	var sync protocol.SyncResponse
+	if status := doJSON(t, client, http.MethodGet, httpServer.URL+"/v1/sync?cursor=0", nil, &sync); status != http.StatusOK || len(sync.Changes) != 2 || sync.NextCursor == "" {
+		t.Fatalf("sync = status %d response %#v", status, sync)
+	}
+	var deleted protocol.Content
+	if status := doJSON(t, client, http.MethodDelete, httpServer.URL+"/v1/contents/"+content.ID+"?mutation_id=delete-1", nil, &deleted); status != http.StatusOK || deleted.DeletedAt == nil {
+		t.Fatalf("delete = status %d content %#v", status, deleted)
+	}
+	search = protocol.SearchResponse{}
+	if status := doJSON(t, client, http.MethodGet, httpServer.URL+"/v1/search?q=updated", nil, &search); status != http.StatusOK || len(search.Items) != 0 {
+		t.Fatalf("deleted search = status %d response %#v", status, search)
+	}
+}
+
+func TestAttachmentJSONRoundTrip(t *testing.T) {
+	_, httpServer := newTestServer(t)
+	var attachment protocol.Attachment
+	status := doJSON(t, httpServer.Client(), http.MethodPost, httpServer.URL+"/v1/attachments", map[string]any{
+		"mutation_id": "attachment-1",
+		"filename":    "hello.txt",
+		"mime_type":   "text/plain",
+		"data_base64": base64.StdEncoding.EncodeToString([]byte("hello")),
+	}, &attachment)
+	if status != http.StatusCreated || attachment.Size != 5 || attachment.SHA256 == "" {
+		t.Fatalf("attachment = status %d %#v", status, attachment)
+	}
+	var retry protocol.Attachment
+	if status := doJSON(t, httpServer.Client(), http.MethodPost, httpServer.URL+"/v1/attachments", map[string]any{
+		"mutation_id": "attachment-1",
+		"filename":    "different.txt",
+		"data_base64": base64.StdEncoding.EncodeToString([]byte("different")),
+	}, &retry); status != http.StatusOK || retry.ID != attachment.ID {
+		t.Fatalf("attachment retry = status %d %#v", status, retry)
+	}
+	request, err := http.NewRequest(http.MethodGet, httpServer.URL+attachment.URL, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	response, err := httpServer.Client().Do(request)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer response.Body.Close()
+	data, _ := io.ReadAll(response.Body)
+	if response.StatusCode != http.StatusOK || string(data) != "hello" {
+		t.Fatalf("download = status %d data %q", response.StatusCode, data)
+	}
+}
+
+func TestFTSSearchChineseProjection(t *testing.T) {
+	_, httpServer := newTestServer(t)
+	var content protocol.Content
+	if status := doJSON(t, httpServer.Client(), http.MethodPost, httpServer.URL+"/v1/contents", protocol.CreateContentRequest{MutationID: "chinese-1", PlainText: "海边的风很大"}, &content); status != http.StatusCreated {
+		t.Fatalf("create = status %d", status)
+	}
+	var result protocol.SearchResponse
+	if status := doJSON(t, httpServer.Client(), http.MethodGet, httpServer.URL+"/v1/search?q=海边", nil, &result); status != http.StatusOK || len(result.Items) != 1 {
+		t.Fatalf("search = status %d response %#v", status, result)
+	}
+}
+
+func TestAttachmentMultipart(t *testing.T) {
+	_, httpServer := newTestServer(t)
+	var body bytes.Buffer
+	writer := multipart.NewWriter(&body)
+	_ = writer.WriteField("mutation_id", "multipart-1")
+	part, err := writer.CreateFormFile("file", "photo.txt")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, _ = part.Write([]byte("multipart hello"))
+	if err := writer.Close(); err != nil {
+		t.Fatal(err)
+	}
+	request, err := http.NewRequest(http.MethodPost, httpServer.URL+"/v1/attachments", &body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	request.Header.Set("Content-Type", writer.FormDataContentType())
+	response, err := httpServer.Client().Do(request)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer response.Body.Close()
+	if response.StatusCode != http.StatusCreated {
+		data, _ := io.ReadAll(response.Body)
+		t.Fatalf("multipart status %d body %s", response.StatusCode, data)
+	}
+}
+
+func TestMigrationPersistsContents(t *testing.T) {
+	dataDir := t.TempDir()
+	dbPath := filepath.Join(dataDir, "quiet.sqlite")
+	quiet, err := server.New(context.Background(), server.Config{DataDir: dataDir, DBPath: dbPath})
+	if err != nil {
+		t.Fatal(err)
+	}
+	httpServer := httptest.NewServer(quiet.Handler())
+	var created protocol.Content
+	if status := doJSON(t, httpServer.Client(), http.MethodPost, httpServer.URL+"/v1/contents", protocol.CreateContentRequest{MutationID: "persist-1", PlainText: "persists"}, &created); status != http.StatusCreated {
+		t.Fatalf("create = %d", status)
+	}
+	httpServer.Close()
+	quiet.Close()
+
+	reopened, err := server.New(context.Background(), server.Config{DataDir: dataDir, DBPath: dbPath})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer reopened.Close()
+	checkServer := httptest.NewServer(reopened.Handler())
+	defer checkServer.Close()
+	var loaded protocol.Content
+	if status := doJSON(t, checkServer.Client(), http.MethodGet, checkServer.URL+"/v1/contents/"+created.ID, nil, &loaded); status != http.StatusOK || loaded.PlainText != "persists" {
+		t.Fatalf("loaded = status %d content %#v", status, loaded)
+	}
+}
+
+func stringPtr(value string) *string { return &value }
