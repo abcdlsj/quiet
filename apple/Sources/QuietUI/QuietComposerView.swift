@@ -5,6 +5,7 @@ public struct QuietComposerView: View {
     @Environment(\.dismiss) private var dismiss
     @State private var text = ""
     @State private var selectedCommand: EditorCommand?
+    @FocusState private var isEditorFocused: Bool
     private let bridge: any QuietEditorBridge
     private let onSave: (String, JSONValue) -> Void
 
@@ -18,35 +19,46 @@ public struct QuietComposerView: View {
         VStack(spacing: 0) {
             QuietEditorToolbar(selectedCommand: $selectedCommand, onClose: { dismiss() }, onSave: save)
                 .zIndex(1)
-            ZStack(alignment: .topLeading) {
-                TextEditor(text: $text)
-                    .font(.system(size: 22, design: .serif))
-                    .foregroundColor(Color.quietInk)
-                    .lineSpacing(8)
-                    .scrollContentBackground(.hidden)
-                    .background(Color.clear)
-                    .frame(maxWidth: QuietLayout.writingColumn, maxHeight: .infinity, alignment: .topLeading)
-                    .onChange(of: selectedCommand) { _, command in
-                        guard let command else { return }
-                        apply(command)
-                        selectedCommand = nil
+            TextEditor(text: $text)
+                .font(.system(size: 22, design: .serif))
+                .foregroundColor(Color.quietInk)
+                .lineSpacing(8)
+                .scrollContentBackground(.hidden)
+                .background(Color.clear)
+                .focused($isEditorFocused)
+                // Keep the editor itself as the hit-test surface. The
+                // placeholder is an overlay below and cannot swallow taps.
+                .contentShape(Rectangle())
+                .overlay(alignment: .topLeading) {
+                    if text.isEmpty {
+                        Text("写下此刻想留下的东西…")
+                            .font(.system(size: 22, design: .serif))
+                            .foregroundStyle(Color.quietMuted)
+                            .padding(.top, QuietLayout.editorTextInsetTop)
+                            .padding(.leading, QuietLayout.editorTextInsetLeading)
+                            .allowsHitTesting(false)
                     }
-                if text.isEmpty {
-                    Text("写下此刻想留下的东西…")
-                        .font(.system(size: 22, design: .serif))
-                        .foregroundStyle(Color.quietMuted)
-                        .padding(.top, 13)
-                        .padding(.leading, 8)
-                        .allowsHitTesting(false)
                 }
-            }
-            .frame(maxWidth: QuietLayout.writingColumn, maxHeight: .infinity, alignment: .topLeading)
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-            .padding(.horizontal, QuietLayout.contentPadding)
-            .padding(.top, 32)
+                .frame(maxWidth: QuietLayout.writingColumn, maxHeight: .infinity, alignment: .topLeading)
+                .layoutPriority(1)
+                .onChange(of: selectedCommand) { _, command in
+                    guard let command else { return }
+                    apply(command)
+                    selectedCommand = nil
+                    isEditorFocused = true
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+                .padding(.horizontal, QuietLayout.contentPadding)
+                .padding(.top, 32)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(Color.quietPaper)
+        .contentShape(Rectangle())
+        .onAppear {
+            // A new sheet should be ready for typing immediately. This also
+            // avoids relying on a platform-specific first-click focus quirk.
+            isEditorFocused = true
+        }
         #if os(iOS)
         .ignoresSafeArea(edges: .bottom)
         #endif

@@ -88,6 +88,18 @@ enum QuietLayout {
         return 36
         #endif
     }()
+    /// `TextEditor` wraps a native text view whose content starts inside a
+    /// small platform-specific inset. Keep the placeholder at the same
+    /// origin as the real insertion point instead of guessing from font
+    /// metrics.
+    static let editorTextInsetTop: CGFloat = {
+        #if os(iOS)
+        return 8
+        #else
+        return 5
+        #endif
+    }()
+    static let editorTextInsetLeading: CGFloat = 5
 }
 
 extension Color {
