@@ -12,6 +12,42 @@ final class QuietSharedTests: XCTestCase {
         XCTAssertEqual(document, decoded)
     }
 
+    func testNativeRichTextCodecKeepsFormattingOutOfVisibleText() {
+        let attributed = QuietRichTextCodec.attributedText(from: "**粗体** 和 *斜体*")
+        let document = QuietRichTextCodec.document(from: attributed)
+
+        XCTAssertEqual(QuietRichTextCodec.plainText(from: attributed), "粗体 和 斜体")
+        XCTAssertTrue(containsMark("strong", in: document))
+        XCTAssertTrue(containsMark("em", in: document))
+        XCTAssertEqual(QuietRichTextCodec.markdown(from: attributed), "**粗体** 和 *斜体*")
+    }
+
+    func testNativeRichTextCommandAppliesAttributesToSelection() {
+        let attributed = QuietRichTextCodec.attributedText(from: "可见格式")
+        let result = QuietRichTextCodec.applying(
+            .bold,
+            to: attributed,
+            selectedRange: NSRange(location: 0, length: attributed.length),
+            typingAttributes: QuietRichTextCodec.defaultTypingAttributes
+        )
+
+        XCTAssertEqual(QuietRichTextCodec.plainText(from: result.attributedText), "可见格式")
+        XCTAssertTrue(containsMark("strong", in: QuietRichTextCodec.document(from: result.attributedText)))
+    }
+
+    func testNativeRichTextImageProjectsToDocumentAndMarkdown() {
+        let attributed = QuietRichTextCodec.attributedText(from: "")
+        let result = QuietRichTextCodec.applying(
+            .image,
+            to: attributed,
+            selectedRange: NSRange(location: 0, length: 0),
+            typingAttributes: QuietRichTextCodec.defaultTypingAttributes
+        )
+
+        XCTAssertTrue(containsMark("image", in: QuietRichTextCodec.document(from: result.attributedText)))
+        XCTAssertEqual(QuietRichTextCodec.markdown(from: result.attributedText), "![图片附件](附件)")
+    }
+
     func testWireModelsUseSnakeCase() throws {
         let input = CreateContentInput(mutationID: "m-1", plainText: "hello", containerIDs: ["box-1"])
         let data = try QuietJSON.encoder().encode(input)
@@ -70,5 +106,17 @@ final class QuietSharedTests: XCTestCase {
         try await cache.apply(SyncResponse(changes: [change], nextCursor: "5", hasMore: false))
         let current = await cache.current()
         XCTAssertNil(current.contents["one"])
+    }
+
+    private func containsMark(_ name: String, in value: JSONValue) -> Bool {
+        switch value {
+        case .object(let object):
+            if case .string(let type)? = object["type"], type == name { return true }
+            return object.values.contains { containsMark(name, in: $0) }
+        case .array(let values):
+            return values.contains { containsMark(name, in: $0) }
+        case .string, .number, .bool, .null:
+            return false
+        }
     }
 }

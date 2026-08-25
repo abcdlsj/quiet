@@ -34,14 +34,14 @@ public final class QuietReaderModel: ObservableObject {
         }
     }
 
-    public func save(text: String, body: JSONValue? = nil, editingContentID: String? = nil) {
+    public func save(text: String, body: JSONValue? = nil, markdown: String? = nil, editingContentID: String? = nil) {
         guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
         Task {
             let content: QuietContent?
             if let editingContentID, !editingContentID.hasPrefix("demo-") {
-                content = await engine.update(contentID: editingContentID, text: text, body: body)
+                content = await engine.update(contentID: editingContentID, text: text, body: body, markdown: markdown)
             } else {
-                content = await engine.save(text: text, body: body)
+                content = await engine.save(text: text, body: body, markdown: markdown)
             }
             guard let content else { return }
             contents.removeAll { QuietDemoData.isDemo($0) || $0.id == content.id || $0.id == editingContentID }
@@ -212,8 +212,8 @@ public struct QuietReaderView: View {
                 model.isComposerPresented = true
             }
         case .composer(let content):
-            QuietComposerView(initialText: content?.markdown ?? content?.plainText ?? "", bridge: MarkdownEditorBridge()) { text, body in
-                model.save(text: text, body: body, editingContentID: content?.id)
+            QuietComposerView(initialText: content?.markdown ?? content?.plainText ?? "", initialBody: content?.body, bridge: MarkdownEditorBridge()) { text, body, markdown in
+                model.save(text: text, body: body, markdown: markdown, editingContentID: content?.id)
             }
         }
     }

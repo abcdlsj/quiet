@@ -1,8 +1,8 @@
 import Foundation
 
-/// Stable boundary for a future Tiptap/ProseMirror bridge. SwiftUI can run the
-/// Markdown MVP today; a WebKit/Tiptap implementation can conform later
-/// without changing API, cache, or sync code.
+/// Stable boundary for editor document projections. The Apple client currently
+/// uses a native UIKit/AppKit rich-text surface and can add a Tiptap/ProseMirror
+/// implementation later without changing API, cache, or sync code.
 public protocol QuietEditorBridge: Sendable {
     func document(from markdown: String) -> JSONValue
     func plainText(from document: JSONValue) -> String

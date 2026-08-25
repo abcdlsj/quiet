@@ -56,7 +56,7 @@ swift test
 QUIET_SERVER=http://127.0.0.1:8080 swift run QuietMac
 ```
 
-iPhone 使用全屏 composer，编辑 toolbar 固定在顶部；macOS 使用独立编辑 sheet。当前编辑器是明确标注的 Markdown/TextEditor MVP，通过 `QuietEditorBridge` 预留 Tiptap/ProseMirror WebKit/原生桥接，尚未伪装成真实 Tiptap。
+iPhone 使用全屏 composer，编辑 toolbar 固定在顶部；macOS 使用独立编辑 sheet。编辑区使用 UIKit/AppKit 原生富文本视图，粗体、斜体、下划线、标题、列表、引用和链接直接作用于属性字符串，输入时不会显示 Markdown 标记；保存时由 `QuietRichTextCodec` 投影为 ProseMirror JSON、纯文本和 Markdown。`QuietEditorBridge` 仍保留为未来接入 Tiptap/ProseMirror WebKit 的边界，当前原生富文本是可运行的 MVP。
 
 首次连接到空服务端时，Apple 客户端会显示 5 条本地入门示例，覆盖短句、阅读流、`+` 写入、搜索和之后整理的用法；这些示例不会上传，保存第一条自己的内容后会自动隐藏。macOS/iOS SwiftUI 共享静态 demo 的纸白背景、`quiet.` 字标、顶部搜索/标签/目录入口、连续流留白和独立圆形写入入口；阅读列、写作列和顶部工具栏保持同一最大内容宽度，工具栏与主写入入口使用 SF Symbols。
 

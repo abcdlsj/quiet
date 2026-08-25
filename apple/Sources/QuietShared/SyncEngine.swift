@@ -66,22 +66,24 @@ public actor QuietSyncEngine {
         }
     }
 
-    public func save(text: String, body: JSONValue? = nil) async -> QuietContent? {
-        let input = CreateContentInput(plainText: text, body: body, markdown: text)
+    public func save(text: String, body: JSONValue? = nil, markdown: String? = nil) async -> QuietContent? {
+        let markdownValue = markdown ?? text
+        let input = CreateContentInput(plainText: text, body: body, markdown: markdownValue)
         do {
             let content = try await api.createContent(input)
             try? await cache.replace(contents: [content])
             return content
         } catch {
-            let provisional = QuietContent(id: "local-\(input.mutationID)", plainText: text, body: body, markdown: text, revision: 0, mutationID: input.mutationID)
+            let provisional = QuietContent(id: "local-\(input.mutationID)", plainText: text, body: body, markdown: markdownValue, revision: 0, mutationID: input.mutationID)
             try? await cache.replace(contents: [provisional])
             _ = try? await cache.enqueue(PendingMutation(contentID: provisional.id, input: input))
             return provisional
         }
     }
 
-    public func update(contentID: String, text: String, body: JSONValue? = nil) async -> QuietContent? {
-        let input = PatchContentInput(plainText: text, body: body, markdown: text)
+    public func update(contentID: String, text: String, body: JSONValue? = nil, markdown: String? = nil) async -> QuietContent? {
+        let markdownValue = markdown ?? text
+        let input = PatchContentInput(plainText: text, body: body, markdown: markdownValue)
         do {
             let content = try await api.patchContent(id: contentID, input: input)
             try? await cache.replace(contents: [content])
@@ -90,7 +92,7 @@ public actor QuietSyncEngine {
             guard var current = await cache.current().contents[contentID] else { return nil }
             current.plainText = text
             current.body = body
-            current.markdown = text
+            current.markdown = markdownValue
             current.revision = max(current.revision + 1, 1)
             current.mutationID = input.mutationID
             current.updatedAt = .now
