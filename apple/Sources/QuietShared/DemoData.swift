@@ -15,6 +15,12 @@ public enum QuietDemoData {
                 date: baseDate
             ),
             makeContent(
+                id: "demo-short",
+                text: "先写下来。",
+                tags: ["写入"],
+                date: baseDate.addingTimeInterval(-60 * 30)
+            ),
+            makeContent(
                 id: "demo-capture",
                 text: "点击右下角的 +，随手写下一个念头。保存后，它会回到内容流的最上方。",
                 tags: ["写入"],

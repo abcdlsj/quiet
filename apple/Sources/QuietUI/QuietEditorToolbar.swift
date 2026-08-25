@@ -53,11 +53,13 @@ public struct QuietEditorToolbar: View {
                     .frame(width: 36, height: 36)
             }
             .buttonStyle(.plain)
+            .foregroundStyle(Color.quietMuted)
             .contentShape(RoundedRectangle(cornerRadius: 7))
             .accessibilityLabel("关闭")
 
             Divider()
                 .frame(height: 24)
+                .overlay(Color.quietLine)
 
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 2) {
@@ -73,17 +75,24 @@ public struct QuietEditorToolbar: View {
             Button(action: onSave) {
                 Label("保存", systemImage: "checkmark")
             }
-            .buttonStyle(.borderedProminent)
-            .controlSize(.regular)
+            .buttonStyle(.plain)
+            .padding(.horizontal, 16)
+            .frame(minHeight: 38)
+            .background(Color.quietInk, in: RoundedRectangle(cornerRadius: 3))
+            .foregroundStyle(Color.quietPaper)
             .accessibilityLabel("保存")
         }
         .font(.system(size: 14, weight: .medium))
         .frame(maxWidth: QuietLayout.writingColumn)
         .frame(minHeight: 60)
-        .padding(.horizontal, 24)
+        .padding(.horizontal, QuietLayout.contentPadding)
         .frame(maxWidth: .infinity)
-        .background(.regularMaterial)
-        .overlay(alignment: .bottom) { Divider() }
+        .background(Color.quietPaper)
+        .overlay(alignment: .bottom) {
+            Rectangle()
+                .fill(Color.quietLine)
+                .frame(height: 1)
+        }
         .accessibilityElement(children: .contain)
         .accessibilityLabel("编辑工具栏，固定在顶部")
     }
@@ -95,6 +104,7 @@ public struct QuietEditorToolbar: View {
                 .frame(width: 36, height: 36)
         }
         .buttonStyle(.plain)
+        .foregroundStyle(Color.quietMuted)
         .contentShape(RoundedRectangle(cornerRadius: 7))
         .accessibilityLabel(command.accessibilityTitle)
     }

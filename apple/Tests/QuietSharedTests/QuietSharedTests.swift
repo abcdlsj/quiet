@@ -25,6 +25,7 @@ final class QuietSharedTests: XCTestCase {
         XCTAssertEqual(Set(contents.map(\.id)).count, contents.count)
         XCTAssertTrue(contents.allSatisfy(QuietDemoData.isDemo))
         XCTAssertTrue(contents.contains { $0.plainText.contains("全文索引") })
+        XCTAssertTrue(contents.contains { $0.plainText == "先写下来。" })
     }
 
     func testCachePersistsAndAppliesDelete() async throws {

@@ -1,11 +1,6 @@
 import SwiftUI
 import QuietShared
 
-enum QuietLayout {
-    static let readingColumn: CGFloat = 720
-    static let writingColumn: CGFloat = 720
-}
-
 @MainActor
 public final class QuietReaderModel: ObservableObject {
     @Published public private(set) var contents: [QuietContent] = QuietDemoData.contents
@@ -68,13 +63,29 @@ public final class QuietReaderModel: ObservableObject {
 
 public struct QuietReaderView: View {
     @StateObject private var model: QuietReaderModel
+    @State private var isSearchPresented = false
 
     public init(model: QuietReaderModel) {
         _model = StateObject(wrappedValue: model)
     }
 
     public var body: some View {
-        NavigationStack {
+        VStack(spacing: 0) {
+            QuietTopBar(
+                isOffline: model.isOffline,
+                tags: tagOptions,
+                containers: containerOptions,
+                onSearch: toggleSearch,
+                onSelectFilter: selectFilter,
+                onSynchronize: model.synchronize
+            )
+
+            if isSearchPresented {
+                QuietSearchBar(text: $model.searchText) {
+                    isSearchPresented = false
+                }
+            }
+
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
                     QuietStreamHeader(isShowingDemo: model.isShowingDemo)
@@ -86,38 +97,20 @@ public struct QuietReaderView: View {
                     } else {
                         LazyVStack(alignment: .leading, spacing: 0) {
                             ForEach(Array(model.visibleContents.enumerated()), id: \.element.id) { index, content in
-                                QuietContentRow(content: content, showsDivider: index > 0)
+                                QuietContentRow(content: content, isFirst: index == 0)
                             }
                         }
                     }
                 }
                 .frame(maxWidth: QuietLayout.readingColumn, alignment: .leading)
                 .frame(maxWidth: .infinity, alignment: .center)
-                .padding(.horizontal, 24)
-                .padding(.top, 34)
-                .padding(.bottom, 110)
+                .padding(.horizontal, QuietLayout.contentPadding)
+                .padding(.top, QuietLayout.streamTopPadding)
+                .padding(.bottom, 120)
             }
-            .background(Color.clear)
-            .navigationTitle("quiet")
-            .searchable(text: $model.searchText, prompt: "搜索所有内容")
-            .toolbar {
-                ToolbarItem(placement: .primaryAction) {
-                    Button(action: model.synchronize) {
-                        Image(systemName: model.isOffline ? "icloud.slash" : "arrow.clockwise")
-                    }
-                    .buttonStyle(.plain)
-                    .help(model.isOffline ? "离线，重新同步" : "同步")
-                    .accessibilityLabel(model.isOffline ? "离线，重新同步" : "同步")
-                }
-            }
-            .overlay(alignment: .bottomTrailing) {
-                QuietComposeButton {
-                    model.isComposerPresented = true
-                }
-                .padding(.trailing, 24)
-                .padding(.bottom, 24)
-            }
+            .background(Color.quietPaper)
         }
+        .background(Color.quietPaper.ignoresSafeArea())
         .task { model.load() }
         #if os(iOS)
         .fullScreenCover(isPresented: $model.isComposerPresented) {
@@ -133,6 +126,209 @@ public struct QuietReaderView: View {
             .frame(minWidth: 780, minHeight: 620)
         }
         #endif
+        .overlay(alignment: .bottomTrailing) {
+            QuietComposeButton {
+                model.isComposerPresented = true
+            }
+            .padding(.trailing, QuietLayout.composeTrailingPadding)
+            .padding(.bottom, QuietLayout.composeBottomPadding)
+        }
+    }
+
+    private var tagOptions: [QuietFilterOption] {
+        let counts = model.contents
+            .flatMap(\.tags)
+            .reduce(into: [String: Int]()) { $0[$1.name, default: 0] += 1 }
+        return counts
+            .map { QuietFilterOption(name: $0.key, count: $0.value) }
+            .sorted { $0.count == $1.count ? $0.name < $1.name : $0.count > $1.count }
+    }
+
+    private var containerOptions: [QuietFilterOption] {
+        let counts = model.contents
+            .flatMap(\.containers)
+            .reduce(into: [String: Int]()) { $0[$1.name, default: 0] += 1 }
+        return counts
+            .map { QuietFilterOption(name: $0.key, count: $0.value) }
+            .sorted { $0.count == $1.count ? $0.name < $1.name : $0.count > $1.count }
+    }
+
+    private func toggleSearch() {
+        isSearchPresented.toggle()
+        if !isSearchPresented {
+            model.searchText = ""
+        }
+    }
+
+    private func selectFilter(_ name: String?) {
+        model.searchText = name ?? ""
+        isSearchPresented = name != nil
+    }
+}
+
+private struct QuietFilterOption: Identifiable, Hashable {
+    let name: String
+    let count: Int
+    var id: String { name }
+}
+
+private struct QuietTopBar: View {
+    let isOffline: Bool
+    let tags: [QuietFilterOption]
+    let containers: [QuietFilterOption]
+    let onSearch: () -> Void
+    let onSelectFilter: (String?) -> Void
+    let onSynchronize: () -> Void
+
+    var body: some View {
+        HStack(spacing: 6) {
+            HStack(spacing: 0) {
+                Text("quiet")
+                Text(".")
+                    .foregroundStyle(Color.quietAccent)
+            }
+            .font(.system(size: 22, weight: .regular, design: .serif))
+            .kerning(-0.8)
+            .foregroundStyle(Color.quietInk)
+            .accessibilityLabel("quiet")
+
+            Spacer(minLength: 12)
+
+            HStack(spacing: 2) {
+                quietIconButton(systemImage: "magnifyingglass", label: "搜索", action: onSearch)
+
+                Menu {
+                    Button("全部标签") { onSelectFilter(nil) }
+                    if tags.isEmpty {
+                        Text("暂无标签")
+                    } else {
+                        Divider()
+                        ForEach(tags) { option in
+                            Button {
+                                onSelectFilter(option.name)
+                            } label: {
+                                Label("# \(option.name)  \(option.count)", systemImage: "number")
+                            }
+                        }
+                    }
+                } label: {
+                    Image(systemName: "tag")
+                        .frame(width: 34, height: 34)
+                }
+                .foregroundStyle(Color.quietMuted)
+                .menuStyle(.borderlessButton)
+                .help("标签")
+                .accessibilityLabel("标签")
+
+                Menu {
+                    Button("全部目录") { onSelectFilter(nil) }
+                    if containers.isEmpty {
+                        Text("暂无目录")
+                    } else {
+                        Divider()
+                        ForEach(containers) { option in
+                            Button {
+                                onSelectFilter(option.name)
+                            } label: {
+                                Label("\(option.name)  \(option.count)", systemImage: "folder")
+                            }
+                        }
+                    }
+                } label: {
+                    Image(systemName: "folder")
+                        .frame(width: 34, height: 34)
+                }
+                .foregroundStyle(Color.quietMuted)
+                .menuStyle(.borderlessButton)
+                .help("目录")
+                .accessibilityLabel("目录")
+
+                quietIconButton(
+                    systemImage: isOffline ? "icloud.slash" : "arrow.clockwise",
+                    label: isOffline ? "离线，重新同步" : "同步",
+                    action: onSynchronize
+                )
+            }
+        }
+        .frame(height: QuietLayout.topBarHeight)
+        .padding(.horizontal, QuietLayout.topBarPadding)
+        .background(Color.quietPaper)
+    }
+
+    @ViewBuilder
+    private func quietIconButton(systemImage: String, label: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: systemImage)
+                .frame(width: 34, height: 34)
+        }
+        .buttonStyle(QuietIconButtonStyle())
+        .help(label)
+        .accessibilityLabel(label)
+    }
+}
+
+private struct QuietIconButtonStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        QuietIconButtonLabel(configuration: configuration)
+    }
+}
+
+private struct QuietIconButtonLabel: View {
+    let configuration: ButtonStyle.Configuration
+    @State private var isHovering = false
+
+    var body: some View {
+        configuration.label
+            .font(.system(size: 15, weight: .regular))
+            .foregroundStyle(isHovering || configuration.isPressed ? Color.quietInk : Color.quietMuted)
+            .background((isHovering || configuration.isPressed ? Color.quietInk.opacity(0.06) : .clear), in: Circle())
+            .contentShape(Circle())
+            .onHover { isHovering = $0 }
+    }
+}
+
+private struct QuietSearchBar: View {
+    @Binding var text: String
+    let onClose: () -> Void
+    @FocusState private var isFocused: Bool
+
+    var body: some View {
+        HStack(spacing: 10) {
+            Image(systemName: "magnifyingglass")
+                .foregroundStyle(Color.quietMuted)
+            TextField("搜索所有内容…", text: $text)
+                .textFieldStyle(.plain)
+                .foregroundStyle(Color.quietInk)
+                .focused($isFocused)
+            if !text.isEmpty {
+                Button {
+                    text = ""
+                } label: {
+                    Image(systemName: "xmark.circle.fill")
+                }
+                .buttonStyle(.plain)
+                .foregroundStyle(Color.quietMuted)
+                .accessibilityLabel("清除搜索")
+            }
+            Button(action: onClose) {
+                Image(systemName: "xmark")
+            }
+            .buttonStyle(.plain)
+            .foregroundStyle(Color.quietMuted)
+            .accessibilityLabel("关闭搜索")
+        }
+        .font(.system(size: 13))
+        .frame(height: 40)
+        .frame(maxWidth: 480)
+        .padding(.horizontal, 12)
+        .overlay(alignment: .bottom) {
+            Rectangle()
+                .fill(Color.quietInk)
+                .frame(height: 1)
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.bottom, 8)
+        .onAppear { isFocused = true }
     }
 }
 
@@ -140,46 +336,42 @@ private struct QuietStreamHeader: View {
     let isShowingDemo: Bool
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(alignment: .firstTextBaseline, spacing: 12) {
-                Text("All notes")
-                    .font(.system(size: 17, weight: .regular))
-                    .foregroundStyle(.secondary)
-                if isShowingDemo {
-                    Label("入门示例", systemImage: "sparkles")
-                        .font(.system(size: 12, weight: .medium))
-                        .foregroundStyle(.secondary)
-                }
-                Spacer(minLength: 0)
-            }
+        VStack(alignment: .leading, spacing: 18) {
+            Text("All notes")
+                .font(.system(size: 17, weight: .regular))
+                .foregroundStyle(Color.quietMuted)
             if isShowingDemo {
                 Text("这些内容只用于说明 quiet 的基本用法，不会上传到服务器。点击右下角的加号开始记录。")
-                    .font(.system(size: 13))
-                    .foregroundStyle(.tertiary)
+                    .font(.system(size: 14))
+                    .foregroundStyle(Color.quietMuted)
                     .fixedSize(horizontal: false, vertical: true)
             }
         }
-        .padding(.bottom, isShowingDemo ? 34 : 24)
+        .padding(.bottom, isShowingDemo ? 52 : 62)
     }
 }
 
 private struct QuietComposeButton: View {
     let action: () -> Void
+    @State private var isHovering = false
 
     var body: some View {
         Button(action: action) {
             Image(systemName: "plus")
-                .font(.system(size: 18, weight: .semibold))
-                .frame(width: 52, height: 52)
+                .font(.system(size: 20, weight: .light))
+                .foregroundStyle(isHovering ? Color.quietPaper : Color.quietInk)
+                .frame(width: 58, height: 58)
                 .contentShape(Circle())
         }
         .buttonStyle(.plain)
+        .background(isHovering ? Color.quietInk : Color.quietPaper, in: Circle())
         .overlay {
             Circle()
-                .stroke(Color.primary.opacity(0.42), lineWidth: 1)
+                .stroke(Color.quietInk, lineWidth: 1)
                 .allowsHitTesting(false)
         }
         .contentShape(Circle())
+        .onHover { isHovering = $0 }
         .accessibilityLabel("写一条新内容")
         .help("写一条新内容")
         .keyboardShortcut("n", modifiers: .command)
@@ -188,32 +380,68 @@ private struct QuietComposeButton: View {
 
 private struct QuietContentRow: View {
     let content: QuietContent
-    let showsDivider: Bool
+    let isFirst: Bool
+    @State private var isHovering = false
+
+    private var isShort: Bool {
+        content.plainText.count < 26 && !content.plainText.contains("\n")
+    }
+
+    private var isLong: Bool {
+        content.plainText.count > 110 || content.plainText.contains("\n\n")
+    }
+
+    private var showsTags: Bool {
+        #if os(iOS)
+        return true
+        #else
+        return isHovering
+        #endif
+    }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
+        VStack(alignment: .leading, spacing: 18) {
             Text(content.plainText)
-                .font(content.plainText.count < 18 ? .system(size: 31, design: .serif) : .system(size: 18, design: .serif))
-                .lineSpacing(8)
+                .font(font)
+                .lineSpacing(lineSpacing)
                 .fixedSize(horizontal: false, vertical: true)
-                .frame(maxWidth: .infinity, alignment: .leading)
+                .frame(maxWidth: isLong ? 650 : .infinity, alignment: .leading)
+
             if !content.tags.isEmpty {
                 HStack(spacing: 8) {
                     Image(systemName: "number")
                         .font(.system(size: 11, weight: .medium))
                     Text(content.tags.map { $0.name }.joined(separator: "  "))
                 }
-                .font(.caption)
-                .foregroundStyle(.secondary)
+                .font(.system(size: 12))
+                .foregroundStyle(Color.quietMuted)
+                .opacity(showsTags ? 1 : 0)
+                .animation(.easeInOut(duration: 0.18), value: showsTags)
             }
         }
-        .padding(.vertical, 30)
+        .padding(.top, isFirst ? 0 : QuietLayout.rowTopPadding)
+        .padding(.bottom, QuietLayout.rowBottomPadding)
         .frame(maxWidth: .infinity, alignment: .leading)
         .overlay(alignment: .top) {
-            if showsDivider {
-                Divider()
+            if !isFirst {
+                Rectangle()
+                    .fill(Color.quietLine)
+                    .frame(height: 1)
             }
         }
+        .onHover { isHovering = $0 }
         .opacity(content.isDeleted ? 0.45 : 1)
+    }
+
+    private var font: Font {
+        if isShort { return .system(size: 34, weight: .regular, design: .serif) }
+        if isLong { return .system(size: 19, weight: .regular, design: .serif) }
+        return .system(size: 17, weight: .regular)
+    }
+
+    private var lineSpacing: CGFloat {
+        if isShort { return 8 }
+        if isLong { return 18 }
+        return 14
     }
 }

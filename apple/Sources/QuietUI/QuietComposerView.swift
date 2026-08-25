@@ -21,6 +21,7 @@ public struct QuietComposerView: View {
             ZStack(alignment: .topLeading) {
                 TextEditor(text: $text)
                     .font(.system(size: 22, design: .serif))
+                    .foregroundColor(Color.quietInk)
                     .lineSpacing(8)
                     .scrollContentBackground(.hidden)
                     .background(Color.clear)
@@ -33,7 +34,7 @@ public struct QuietComposerView: View {
                 if text.isEmpty {
                     Text("写下此刻想留下的东西…")
                         .font(.system(size: 22, design: .serif))
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Color.quietMuted)
                         .padding(.top, 13)
                         .padding(.leading, 8)
                         .allowsHitTesting(false)
@@ -41,11 +42,11 @@ public struct QuietComposerView: View {
             }
             .frame(maxWidth: QuietLayout.writingColumn, maxHeight: .infinity, alignment: .topLeading)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-            .padding(.horizontal, 24)
+            .padding(.horizontal, QuietLayout.contentPadding)
             .padding(.top, 32)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(Color.clear)
+        .background(Color.quietPaper)
         #if os(iOS)
         .ignoresSafeArea(edges: .bottom)
         #endif
