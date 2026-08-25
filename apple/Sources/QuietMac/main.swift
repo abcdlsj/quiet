@@ -16,6 +16,8 @@ struct QuietMac: App {
     var body: some Scene {
         WindowGroup("quiet") {
             QuietReaderView(model: model)
+                .frame(minWidth: 760, minHeight: 560)
         }
+        .defaultSize(width: 980, height: 760)
     }
 }

@@ -19,6 +19,14 @@ final class QuietSharedTests: XCTestCase {
         XCTAssertEqual(object["container_ids"] as? [String], ["box-1"])
     }
 
+    func testDemoDataIsLocalAndNamespaced() {
+        let contents = QuietDemoData.contents
+        XCTAssertGreaterThanOrEqual(contents.count, 4)
+        XCTAssertEqual(Set(contents.map(\.id)).count, contents.count)
+        XCTAssertTrue(contents.allSatisfy(QuietDemoData.isDemo))
+        XCTAssertTrue(contents.contains { $0.plainText.contains("全文索引") })
+    }
+
     func testCachePersistsAndAppliesDelete() async throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         let cache = QuietCache(fileURL: directory.appendingPathComponent("cache.json"))

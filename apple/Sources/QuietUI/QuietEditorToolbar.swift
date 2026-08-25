@@ -3,18 +3,33 @@ import SwiftUI
 public enum EditorCommand: String, CaseIterable, Identifiable, Sendable {
     case bold, italic, underline, heading, bullet, quote, image, link, undo, redo
     public var id: String { rawValue }
-    var label: String {
+    public var systemImage: String {
         switch self {
-        case .bold: return "B"
-        case .italic: return "I"
-        case .underline: return "U"
-        case .heading: return "H"
-        case .bullet: return "•"
-        case .quote: return "“"
+        case .bold: return "bold"
+        case .italic: return "italic"
+        case .underline: return "underline"
+        case .heading: return "textformat.size"
+        case .bullet: return "list.bullet"
+        case .quote: return "text.quote"
+        case .image: return "photo"
+        case .link: return "link"
+        case .undo: return "arrow.uturn.backward"
+        case .redo: return "arrow.uturn.forward"
+        }
+    }
+
+    public var accessibilityTitle: String {
+        switch self {
+        case .bold: return "粗体"
+        case .italic: return "斜体"
+        case .underline: return "下划线"
+        case .heading: return "标题"
+        case .bullet: return "无序列表"
+        case .quote: return "引用"
         case .image: return "图片"
         case .link: return "链接"
-        case .undo: return "↶"
-        case .redo: return "↷"
+        case .undo: return "撤销"
+        case .redo: return "重做"
         }
     }
 }
@@ -31,37 +46,56 @@ public struct QuietEditorToolbar: View {
     }
 
     public var body: some View {
-        VStack(spacing: 0) {
-            HStack(spacing: 8) {
-                Button(action: onClose) { Image(systemName: "xmark") }
-                    .accessibilityLabel("关闭")
-                Group {
-                    ForEach([EditorCommand.bold, .italic, .underline, .heading, .bullet, .quote], id: \.self) { command in
-                        commandButton(command)
-                    }
-                }
-                Spacer(minLength: 4)
-                Group {
-                    ForEach([EditorCommand.image, .link, .undo, .redo], id: \.self) { command in
-                        commandButton(command)
-                    }
-                }
-                Button("保存", action: onSave)
-                    .buttonStyle(.borderedProminent)
+        HStack(spacing: 10) {
+            Button(action: onClose) {
+                Image(systemName: "xmark")
+                    .font(.system(size: 14, weight: .medium))
+                    .frame(width: 36, height: 36)
             }
-            .font(.system(size: 14, weight: .medium))
-            .frame(minHeight: 52)
-            .padding(.horizontal, 14)
+            .buttonStyle(.plain)
+            .contentShape(RoundedRectangle(cornerRadius: 7))
+            .accessibilityLabel("关闭")
+
             Divider()
+                .frame(height: 24)
+
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 2) {
+                    ForEach([EditorCommand.bold, .italic, .underline, .heading, .bullet, .quote], id: \.self, content: commandButton)
+                    Divider()
+                        .frame(height: 24)
+                        .padding(.horizontal, 4)
+                    ForEach([EditorCommand.image, .link, .undo, .redo], id: \.self, content: commandButton)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+
+            Button(action: onSave) {
+                Label("保存", systemImage: "checkmark")
+            }
+            .buttonStyle(.borderedProminent)
+            .controlSize(.regular)
+            .accessibilityLabel("保存")
         }
+        .font(.system(size: 14, weight: .medium))
+        .frame(maxWidth: QuietLayout.writingColumn)
+        .frame(minHeight: 60)
+        .padding(.horizontal, 24)
+        .frame(maxWidth: .infinity)
+        .background(.regularMaterial)
+        .overlay(alignment: .bottom) { Divider() }
         .accessibilityElement(children: .contain)
         .accessibilityLabel("编辑工具栏，固定在顶部")
     }
 
     private func commandButton(_ command: EditorCommand) -> some View {
-        Button(command.label) { selectedCommand = command }
-            .frame(minWidth: 38, minHeight: 44)
-            .contentShape(Rectangle())
-            .accessibilityLabel(command.rawValue)
+        Button { selectedCommand = command } label: {
+            Image(systemName: command.systemImage)
+                .font(.system(size: 14, weight: .medium))
+                .frame(width: 36, height: 36)
+        }
+        .buttonStyle(.plain)
+        .contentShape(RoundedRectangle(cornerRadius: 7))
+        .accessibilityLabel(command.accessibilityTitle)
     }
 }

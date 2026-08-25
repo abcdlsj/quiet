@@ -57,3 +57,5 @@ QUIET_SERVER=http://127.0.0.1:8080 swift run QuietMac
 ```
 
 iPhone 使用全屏 composer，编辑 toolbar 固定在顶部；macOS 使用独立编辑 sheet。当前编辑器是明确标注的 Markdown/TextEditor MVP，通过 `QuietEditorBridge` 预留 Tiptap/ProseMirror WebKit/原生桥接，尚未伪装成真实 Tiptap。
+
+首次连接到空服务端时，Apple 客户端会显示 4 条本地入门示例，说明阅读流、`+` 写入、搜索和之后整理的用法；这些示例不会上传，保存第一条自己的内容后会自动隐藏。macOS 客户端的阅读列、写作列和顶部工具栏保持同一内容宽度，工具栏与主写入入口使用 SF Symbols。

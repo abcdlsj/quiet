@@ -17,28 +17,35 @@ public struct QuietComposerView: View {
     public var body: some View {
         VStack(spacing: 0) {
             QuietEditorToolbar(selectedCommand: $selectedCommand, onClose: { dismiss() }, onSave: save)
-                .background(.background)
                 .zIndex(1)
-            TextEditor(text: $text)
-                .font(.system(size: 22, design: .serif))
-                .lineSpacing(8)
-                .padding(.horizontal, 18)
-                .overlay(alignment: .topLeading) {
-                    if text.isEmpty {
-                        Text("写下此刻想留下的东西…")
-                            .foregroundStyle(.secondary)
-                            .padding(.top, 24)
-                            .padding(.leading, 24)
-                            .allowsHitTesting(false)
+            ZStack(alignment: .topLeading) {
+                TextEditor(text: $text)
+                    .font(.system(size: 22, design: .serif))
+                    .lineSpacing(8)
+                    .scrollContentBackground(.hidden)
+                    .background(Color.clear)
+                    .frame(maxWidth: QuietLayout.writingColumn, maxHeight: .infinity, alignment: .topLeading)
+                    .onChange(of: selectedCommand) { _, command in
+                        guard let command else { return }
+                        apply(command)
+                        selectedCommand = nil
                     }
+                if text.isEmpty {
+                    Text("写下此刻想留下的东西…")
+                        .font(.system(size: 22, design: .serif))
+                        .foregroundStyle(.secondary)
+                        .padding(.top, 13)
+                        .padding(.leading, 8)
+                        .allowsHitTesting(false)
                 }
-                .onChange(of: selectedCommand) { _, command in
-                    guard let command else { return }
-                    apply(command)
-                    selectedCommand = nil
-                }
+            }
+            .frame(maxWidth: QuietLayout.writingColumn, maxHeight: .infinity, alignment: .topLeading)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+            .padding(.horizontal, 24)
+            .padding(.top, 32)
         }
-        .background(.background)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(Color.clear)
         #if os(iOS)
         .ignoresSafeArea(edges: .bottom)
         #endif
