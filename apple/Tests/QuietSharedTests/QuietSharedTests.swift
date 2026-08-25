@@ -37,15 +37,21 @@ final class QuietSharedTests: XCTestCase {
 
     func testNativeRichTextImageProjectsToDocumentAndMarkdown() {
         let attributed = QuietRichTextCodec.attributedText(from: "")
+        let attachment = QuietAttachment(id: "att-1", filename: "pixel.png", mimeType: "image/png", size: 68, sha256: "hash", url: "/v1/attachments/att-1")
+        let imageData = Data(base64Encoded: "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=")!
         let result = QuietRichTextCodec.applying(
             .image,
             to: attributed,
             selectedRange: NSRange(location: 0, length: 0),
-            typingAttributes: QuietRichTextCodec.defaultTypingAttributes
+            typingAttributes: QuietRichTextCodec.defaultTypingAttributes,
+            imageAttachment: attachment,
+            imageData: imageData
         )
 
+        XCTAssertNotNil(result.attributedText.attribute(.attachment, at: 0, effectiveRange: nil))
+        XCTAssertTrue(QuietRichTextCodec.containsImage(in: result.attributedText))
         XCTAssertTrue(containsMark("image", in: QuietRichTextCodec.document(from: result.attributedText)))
-        XCTAssertEqual(QuietRichTextCodec.markdown(from: result.attributedText), "![图片附件](附件)")
+        XCTAssertEqual(QuietRichTextCodec.markdown(from: result.attributedText), "![pixel.png](/v1/attachments/att-1)")
     }
 
     func testWireModelsUseSnakeCase() throws {

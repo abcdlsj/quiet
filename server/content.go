@@ -1,6 +1,7 @@
 package server
 
 import (
+	"bytes"
 	"context"
 	"database/sql"
 	"encoding/json"
@@ -285,6 +286,9 @@ func (s *Server) createContent(ctx context.Context, request protocol.CreateConte
 	if err := s.replaceContainers(ctx, tx, id, request.ContainerIDs); err != nil {
 		return protocol.Content{}, false, err
 	}
+	if err := linkBodyAttachments(ctx, tx, id, body); err != nil {
+		return protocol.Content{}, false, err
+	}
 	if _, err := tx.ExecContext(ctx, `INSERT INTO mutations(mutation_id, entity, entity_id, operation, revision, created_at)
 		VALUES (?, 'content', ?, 'create', 1, ?)`, request.MutationID, id, formatTime(now)); err != nil {
 		return protocol.Content{}, false, err
@@ -394,6 +398,9 @@ func (s *Server) patchContent(ctx context.Context, id string, request protocol.P
 			return protocol.Content{}, false, err
 		}
 	}
+	if err := linkBodyAttachments(ctx, tx, id, body); err != nil {
+		return protocol.Content{}, false, err
+	}
 	if _, err := tx.ExecContext(ctx, `INSERT INTO mutations(mutation_id, entity, entity_id, operation, revision, created_at)
 		VALUES (?, 'content', ?, ?, ?, ?)`, request.MutationID, id, operation, revision, formatTime(now)); err != nil {
 		return protocol.Content{}, false, err
@@ -409,6 +416,56 @@ func (s *Server) patchContent(ctx context.Context, id string, request protocol.P
 		return protocol.Content{}, false, err
 	}
 	return content, false, nil
+}
+
+// linkBodyAttachments associates attachments referenced by image nodes with
+// the content being saved. Uploads can happen before a new content receives an
+// ID, so this keeps the attachment relation correct without copying binaries
+// into the document body. An attachment already owned by another content is
+// left untouched.
+func linkBodyAttachments(ctx context.Context, tx *sql.Tx, contentID string, body json.RawMessage) error {
+	ids := imageAttachmentIDs(body)
+	for _, attachmentID := range ids {
+		if _, err := tx.ExecContext(ctx, `UPDATE attachments SET content_id = ? WHERE id = ? AND (content_id IS NULL OR content_id = ?)`, contentID, attachmentID, contentID); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func imageAttachmentIDs(body json.RawMessage) []string {
+	var value any
+	if len(bytes.TrimSpace(body)) == 0 || json.Unmarshal(body, &value) != nil {
+		return nil
+	}
+	seen := make(map[string]struct{})
+	var ids []string
+	var walk func(any)
+	walk = func(current any) {
+		switch node := current.(type) {
+		case map[string]any:
+			if nodeType, _ := node["type"].(string); nodeType == "image" {
+				if attrs, ok := node["attrs"].(map[string]any); ok {
+					if id, ok := attrs["id"].(string); ok && strings.TrimSpace(id) != "" {
+						if _, exists := seen[id]; !exists {
+							seen[id] = struct{}{}
+							ids = append(ids, id)
+						}
+					}
+				}
+				return
+			}
+			for _, child := range node {
+				walk(child)
+			}
+		case []any:
+			for _, child := range node {
+				walk(child)
+			}
+		}
+	}
+	walk(value)
+	return ids
 }
 
 func valueOrEmpty(value *string) string {

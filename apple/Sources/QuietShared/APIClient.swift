@@ -55,6 +55,28 @@ public actor QuietAPIClient {
         try await send(.patch, path: "v1/contents/\(id)", body: input, mutationID: input.mutationID)
     }
 
+    public func uploadAttachment(data: Data, filename: String, mimeType: String, contentID: String? = nil) async throws -> QuietAttachment {
+        let boundary = "quiet-boundary-\(UUID().uuidString)"
+        let mutationID = UUID().uuidString
+        var request = URLRequest(url: baseURL.appendingPathComponent("v1/attachments"))
+        request.httpMethod = "POST"
+        request.setValue("multipart/form-data; boundary=\(boundary)", forHTTPHeaderField: "Content-Type")
+
+        var body = Data()
+        appendMultipartField("mutation_id", value: mutationID, boundary: boundary, to: &body)
+        if let contentID, !contentID.isEmpty {
+            appendMultipartField("content_id", value: contentID, boundary: boundary, to: &body)
+        }
+        let safeFilename = filename.replacingOccurrences(of: "\"", with: "")
+        body.append(Data("--\(boundary)\r\n".utf8))
+        body.append(Data("Content-Disposition: form-data; name=\"file\"; filename=\"\(safeFilename)\"\r\n".utf8))
+        body.append(Data("Content-Type: \(mimeType)\r\n\r\n".utf8))
+        body.append(data)
+        body.append(Data("\r\n--\(boundary)--\r\n".utf8))
+        request.httpBody = body
+        return try await perform(request)
+    }
+
     public func sync(cursor: String = "0", limit: Int = 100) async throws -> SyncResponse {
         var components = URLComponents(url: baseURL.appendingPathComponent("v1/sync"), resolvingAgainstBaseURL: false)!
         components.queryItems = [URLQueryItem(name: "cursor", value: cursor), URLQueryItem(name: "limit", value: String(limit))]
@@ -95,5 +117,11 @@ public actor QuietAPIClient {
         }
         do { return try QuietJSON.decoder().decode(T.self, from: data) }
         catch { throw QuietAPIError.transport("decode response: \(error.localizedDescription)") }
+    }
+
+    private func appendMultipartField(_ name: String, value: String, boundary: String, to body: inout Data) {
+        body.append(Data("--\(boundary)\r\n".utf8))
+        body.append(Data("Content-Disposition: form-data; name=\"\(name)\"\r\n\r\n".utf8))
+        body.append(Data("\(value)\r\n".utf8))
     }
 }

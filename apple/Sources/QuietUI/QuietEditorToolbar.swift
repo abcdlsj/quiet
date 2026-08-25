@@ -37,11 +37,13 @@ public enum EditorCommand: String, CaseIterable, Identifiable, Sendable {
 public struct QuietEditorToolbar: View {
     @Binding var selectedCommand: EditorCommand?
     let onClose: () -> Void
+    let onImage: () -> Void
     let onSave: () -> Void
 
-    public init(selectedCommand: Binding<EditorCommand?>, onClose: @escaping () -> Void, onSave: @escaping () -> Void) {
+    public init(selectedCommand: Binding<EditorCommand?>, onClose: @escaping () -> Void, onImage: @escaping () -> Void = {}, onSave: @escaping () -> Void) {
         _selectedCommand = selectedCommand
         self.onClose = onClose
+        self.onImage = onImage
         self.onSave = onSave
     }
 
@@ -94,7 +96,10 @@ public struct QuietEditorToolbar: View {
     }
 
     private func commandButton(_ command: EditorCommand) -> some View {
-        Button { selectedCommand = command } label: {
+        Button {
+            if command == .image { onImage() }
+            else { selectedCommand = command }
+        } label: {
             Image(systemName: command.systemImage)
                 .font(.system(size: 14, weight: .medium))
                 .frame(width: QuietLayout.toolbarButtonSize, height: QuietLayout.toolbarButtonSize)

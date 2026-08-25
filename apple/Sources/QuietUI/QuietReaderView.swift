@@ -1,5 +1,6 @@
 import SwiftUI
 import QuietShared
+import Foundation
 
 @MainActor
 public final class QuietReaderModel: ObservableObject {
@@ -35,7 +36,7 @@ public final class QuietReaderModel: ObservableObject {
     }
 
     public func save(text: String, body: JSONValue? = nil, markdown: String? = nil, editingContentID: String? = nil) {
-        guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
+        guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || containsImage(body) else { return }
         Task {
             let content: QuietContent?
             if let editingContentID, !editingContentID.hasPrefix("demo-") {
@@ -49,6 +50,23 @@ public final class QuietReaderModel: ObservableObject {
             isShowingDemo = false
             isComposerPresented = false
         }
+    }
+
+    private func containsImage(_ value: JSONValue?) -> Bool {
+        guard let value else { return false }
+        switch value {
+        case .object(let object):
+            if case .string("image")? = object["type"] { return true }
+            return object.values.contains { containsImage($0) }
+        case .array(let values):
+            return values.contains { containsImage($0) }
+        case .string, .number, .bool, .null:
+            return false
+        }
+    }
+
+    public func uploadAttachment(data: Data, filename: String, mimeType: String, contentID: String? = nil) async throws -> QuietAttachment {
+        try await engine.uploadAttachment(data: data, filename: filename, mimeType: mimeType, contentID: contentID)
     }
 
     public var visibleContents: [QuietContent] {
@@ -212,7 +230,15 @@ public struct QuietReaderView: View {
                 model.isComposerPresented = true
             }
         case .composer(let content):
-            QuietComposerView(initialText: content?.markdown ?? content?.plainText ?? "", initialBody: content?.body, bridge: MarkdownEditorBridge()) { text, body, markdown in
+            QuietComposerView(initialText: content?.markdown ?? content?.plainText ?? "", initialBody: content?.body, bridge: MarkdownEditorBridge(), uploadAttachment: { data, filename, mimeType in
+                let contentID: String?
+                if let id = content?.id, !id.hasPrefix("demo-"), !id.hasPrefix("local-") {
+                    contentID = id
+                } else {
+                    contentID = nil
+                }
+                return try await model.uploadAttachment(data: data, filename: filename, mimeType: mimeType, contentID: contentID)
+            }) { text, body, markdown in
                 model.save(text: text, body: body, markdown: markdown, editingContentID: content?.id)
             }
         }

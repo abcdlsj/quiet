@@ -20,6 +20,9 @@ enum QuietRichTextCodec {
     static let blockTypeAttribute = NSAttributedString.Key("quiet.blockType")
     static let headingLevelAttribute = NSAttributedString.Key("quiet.headingLevel")
     static let attachmentAttribute = NSAttributedString.Key("quiet.attachment")
+    static let attachmentIDAttribute = NSAttributedString.Key("quiet.attachmentID")
+    static let attachmentURLAttribute = NSAttributedString.Key("quiet.attachmentURL")
+    static let attachmentFilenameAttribute = NSAttributedString.Key("quiet.attachmentFilename")
     static let baseFontSize: CGFloat = 22
     static let headingFontSize: CGFloat = 30
 
@@ -48,7 +51,9 @@ enum QuietRichTextCodec {
         _ command: EditorCommand,
         to attributedText: NSAttributedString,
         selectedRange: NSRange,
-        typingAttributes: [NSAttributedString.Key: Any]
+        typingAttributes: [NSAttributedString.Key: Any],
+        imageAttachment: QuietAttachment? = nil,
+        imageData: Data? = nil
     ) -> EditResult {
         let mutable = (attributedText.mutableCopy() as? NSMutableAttributedString) ?? NSMutableAttributedString()
         let clampedRange = clamped(selectedRange, length: mutable.length)
@@ -82,10 +87,18 @@ enum QuietRichTextCodec {
         case .quote:
             nextSelection = applyQuote(to: mutable, range: clampedRange)
         case .image:
-            let image = NSAttributedString(
-                string: "图片附件",
-                attributes: merged(defaultTypingAttributes, [attachmentAttribute: true])
-            )
+            var imageAttributes = merged(defaultTypingAttributes, [attachmentAttribute: true])
+            let imageName = imageAttachment?.filename ?? "图片附件"
+            if let imageAttachment {
+                imageAttributes[attachmentIDAttribute] = imageAttachment.id
+                imageAttributes[attachmentURLAttribute] = imageAttachment.url ?? ""
+                imageAttributes[attachmentFilenameAttribute] = imageAttachment.filename
+            }
+            if let imageData, let nativeAttachment = nativeImageAttachment(data: imageData) {
+                imageAttributes[.attachment] = nativeAttachment
+            }
+            let imageText = imageAttributes[.attachment] == nil ? imageName : "\u{FFFC}"
+            let image = NSAttributedString(string: imageText, attributes: imageAttributes)
             mutable.replaceCharacters(in: clampedRange, with: image)
             nextSelection = NSRange(location: clampedRange.location + image.length, length: 0)
         case .link:
@@ -140,6 +153,17 @@ enum QuietRichTextCodec {
         MarkdownEditorBridge().plainText(from: document(from: attributedText))
     }
 
+    static func containsImage(in attributedText: NSAttributedString) -> Bool {
+        guard attributedText.length > 0 else { return false }
+        var found = false
+        attributedText.enumerateAttribute(attachmentAttribute, in: NSRange(location: 0, length: attributedText.length), options: []) { value, _, stop in
+            guard value != nil else { return }
+            found = true
+            stop.pointee = true
+        }
+        return found
+    }
+
     static func markdown(from attributedText: NSAttributedString) -> String {
         markdown(from: document(from: attributedText))
     }
@@ -190,8 +214,13 @@ enum QuietRichTextCodec {
                 applyBlockStyle(type: type == "bullet_list" ? "bullet" : "ordered", node: nil, to: result, range: NSRange(location: start, length: result.length - start))
             }
         case "image":
-            let alt = object(node["attrs"]).flatMap { string($0["alt"]) } ?? "图片附件"
-            result.append(NSAttributedString(string: alt, attributes: merged(defaultTypingAttributes, [attachmentAttribute: true])))
+            let imageAttrs = object(node["attrs"])
+            let alt = imageAttrs.flatMap { string($0["alt"]) } ?? "图片附件"
+            var attributes = merged(defaultTypingAttributes, [attachmentAttribute: true])
+            if let id = imageAttrs.flatMap({ string($0["id"]) }) { attributes[attachmentIDAttribute] = id }
+            if let src = imageAttrs.flatMap({ string($0["src"]) }) { attributes[attachmentURLAttribute] = src }
+            attributes[attachmentFilenameAttribute] = alt
+            result.append(NSAttributedString(string: alt, attributes: attributes))
         default:
             appendInlineContent(array(node["content"]), to: result)
         }
@@ -346,14 +375,22 @@ enum QuietRichTextCodec {
                 if blockType == "bullet" { text.removeFirst(2) }
                 else if let match = text.range(of: #"^\d+\. "#, options: .regularExpression) { text.removeSubrange(match) }
             }
+            if attributes[attachmentAttribute] != nil, let filename = attributes[attachmentFilenameAttribute] as? String {
+                text = filename
+            }
             guard !text.isEmpty else { return }
             if attributes[attachmentAttribute] != nil {
+                let imageID = attributes[attachmentIDAttribute] as? String
+                let imageURL = attributes[attachmentURLAttribute] as? String ?? "附件"
+                let imageAlt = attributes[attachmentFilenameAttribute] as? String ?? text
+                var imageAttributes: [String: JSONValue] = [
+                    "alt": .string(imageAlt),
+                    "src": .string(imageURL)
+                ]
+                if let imageID { imageAttributes["id"] = .string(imageID) }
                 nodes.append(.object([
                     "type": .string("image"),
-                    "attrs": .object([
-                        "alt": .string(text),
-                        "src": .string("附件")
-                    ])
+                    "attrs": .object(imageAttributes)
                 ]))
                 return
             }
@@ -612,6 +649,24 @@ enum QuietRichTextCodec {
 #else
         NSColor(calibratedRed: 153 / 255, green: 153 / 255, blue: 148 / 255, alpha: 1)
 #endif
+    }
+
+    private static func nativeImageAttachment(data: Data) -> NSTextAttachment? {
+        let attachment = NSTextAttachment()
+#if os(iOS)
+        guard let image = UIImage(data: data) else { return nil }
+        attachment.image = image
+        let size = image.size
+#else
+        guard let image = NSImage(data: data) else { return nil }
+        attachment.image = image
+        let size = image.size
+#endif
+        let maxWidth: CGFloat = 620
+        if size.width > maxWidth, size.width > 0 {
+            attachment.bounds = CGRect(x: 0, y: 0, width: maxWidth, height: size.height * maxWidth / size.width)
+        }
+        return attachment
     }
 
     private static func merged(_ first: [NSAttributedString.Key: Any], _ second: [NSAttributedString.Key: Any]) -> [NSAttributedString.Key: Any] {

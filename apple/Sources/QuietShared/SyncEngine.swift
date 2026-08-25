@@ -12,6 +12,16 @@ public struct SyncReport: Sendable {
     }
 }
 
+public enum QuietAttachmentError: Error, LocalizedError, Sendable {
+    case unavailable
+
+    public var errorDescription: String? {
+        switch self {
+        case .unavailable: return "图片上传需要连接到 quiet 服务端"
+        }
+    }
+}
+
 /// Revision + cursor synchronization. It intentionally does not attempt CRDT
 /// merges; a failed write stays in the local pending queue for the next run.
 public actor QuietSyncEngine {
@@ -100,5 +110,9 @@ public actor QuietSyncEngine {
             _ = try? await cache.enqueue(PendingMutation(contentID: contentID, patch: input))
             return current
         }
+    }
+
+    public func uploadAttachment(data: Data, filename: String, mimeType: String, contentID: String? = nil) async throws -> QuietAttachment {
+        try await api.uploadAttachment(data: data, filename: filename, mimeType: mimeType, contentID: contentID)
     }
 }

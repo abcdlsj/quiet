@@ -9,6 +9,7 @@ import (
 	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
+	"net/textproto"
 	"os"
 	"path/filepath"
 	"testing"
@@ -172,6 +173,62 @@ func TestAttachmentMultipart(t *testing.T) {
 	if response.StatusCode != http.StatusCreated {
 		data, _ := io.ReadAll(response.Body)
 		t.Fatalf("multipart status %d body %s", response.StatusCode, data)
+	}
+}
+
+func TestAttachmentLinkedFromImageBody(t *testing.T) {
+	_, httpServer := newTestServer(t)
+	var upload bytes.Buffer
+	writer := multipart.NewWriter(&upload)
+	if err := writer.WriteField("mutation_id", "linked-attachment"); err != nil {
+		t.Fatal(err)
+	}
+	header := make(textproto.MIMEHeader)
+	header.Set("Content-Disposition", `form-data; name="file"; filename="pixel.png"`)
+	header.Set("Content-Type", "image/png")
+	part, err := writer.CreatePart(header)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := part.Write([]byte("pixel")); err != nil {
+		t.Fatal(err)
+	}
+	if err := writer.Close(); err != nil {
+		t.Fatal(err)
+	}
+	request, err := http.NewRequest(http.MethodPost, httpServer.URL+"/v1/attachments", &upload)
+	if err != nil {
+		t.Fatal(err)
+	}
+	request.Header.Set("Content-Type", writer.FormDataContentType())
+	response, err := httpServer.Client().Do(request)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var attachment protocol.Attachment
+	if err := json.NewDecoder(response.Body).Decode(&attachment); err != nil {
+		response.Body.Close()
+		t.Fatal(err)
+	}
+	response.Body.Close()
+	if response.StatusCode != http.StatusCreated || attachment.ID == "" || attachment.ContentID != "" {
+		t.Fatalf("upload = status %d attachment %#v", response.StatusCode, attachment)
+	}
+
+	body := json.RawMessage(`{"type":"doc","content":[{"type":"paragraph","content":[{"type":"image","attrs":{"id":"` + attachment.ID + `","src":"` + attachment.URL + `","alt":"pixel.png"}}]}]}`)
+	var content protocol.Content
+	status := doJSON(t, httpServer.Client(), http.MethodPost, httpServer.URL+"/v1/contents", protocol.CreateContentRequest{
+		MutationID: "linked-content",
+		Body:       body,
+	}, &content)
+	if status != http.StatusCreated || len(content.Attachments) != 1 || content.Attachments[0].ID != attachment.ID || content.Attachments[0].ContentID != content.ID {
+		t.Fatalf("create with image = status %d content %#v", status, content)
+	}
+
+	var loaded protocol.Content
+	status = doJSON(t, httpServer.Client(), http.MethodGet, httpServer.URL+"/v1/contents/"+content.ID, nil, &loaded)
+	if status != http.StatusOK || len(loaded.Attachments) != 1 || loaded.Attachments[0].ContentID != content.ID {
+		t.Fatalf("loaded image attachment = status %d content %#v", status, loaded)
 	}
 }
 
