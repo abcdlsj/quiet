@@ -40,11 +40,7 @@ struct QuietContentDetailView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
                     if let body = content.body {
-                        Text(AttributedString(QuietRichTextCodec.attributedText(from: content.plainText, body: body)))
-                            .font(.system(size: 20, design: .serif))
-                            .foregroundStyle(Color.quietInk)
-                            .lineSpacing(16)
-                            .fixedSize(horizontal: false, vertical: true)
+                        QuietDocumentView(document: body)
                             .padding(.bottom, 34)
                     } else {
                         Text(content.plainText)

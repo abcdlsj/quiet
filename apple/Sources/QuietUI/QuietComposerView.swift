@@ -20,6 +20,8 @@ public struct QuietComposerView: View {
     @State private var historyCommand: EditorCommand?
     @State private var historyToken = 0
     @State private var attachmentError: String?
+    @State private var tables: [String: QuietTable]
+    @State private var editingTable: QuietTable?
 #if os(iOS)
     @State private var isImagePickerPresented = false
     @State private var selectedPhotoItem: PhotosPickerItem?
@@ -48,6 +50,7 @@ public struct QuietComposerView: View {
         }
         _attributedText = State(initialValue: initialAttributedText)
         _typingAttributes = State(initialValue: QuietRichTextCodec.defaultTypingAttributes)
+        _tables = State(initialValue: QuietRichTextCodec.tables(from: QuietRichTextCodec.document(from: initialAttributedText)))
         self.bridge = bridge
         self.uploadAttachment = uploadAttachment
         self.onSaveRichText = onSave
@@ -63,7 +66,8 @@ public struct QuietComposerView: View {
                 typingAttributes: $typingAttributes,
                 isFocused: $isEditorFocused,
                 historyCommand: historyCommand,
-                historyToken: historyToken
+                historyToken: historyToken,
+                onTable: { id in editingTable = tables[id] }
             )
                 .contentShape(Rectangle())
                 .overlay(alignment: .topLeading) {
@@ -117,6 +121,11 @@ public struct QuietComposerView: View {
         } message: {
             Text(attachmentError ?? "请稍后重试")
         }
+        .sheet(item: $editingTable) { table in
+            QuietTableEditor(table: table) { updated in
+                commitTable(updated)
+            }
+        }
         #if os(iOS)
         .ignoresSafeArea(edges: .bottom)
         #endif
@@ -124,7 +133,9 @@ public struct QuietComposerView: View {
 
     private func save() {
         let value = QuietRichTextCodec.plainText(from: attributedText)
-        guard !value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || QuietRichTextCodec.containsImage(in: attributedText) else { return }
+        guard !value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                || QuietRichTextCodec.containsImage(in: attributedText)
+                || QuietRichTextCodec.containsTable(in: attributedText) else { return }
         let document = QuietRichTextCodec.document(from: attributedText)
         let markdown = QuietRichTextCodec.markdown(from: attributedText)
         onSaveRichText(value, document, markdown)
@@ -147,6 +158,18 @@ public struct QuietComposerView: View {
         attributedText = result.attributedText
         selectedRange = result.selectedRange
         typingAttributes = result.typingAttributes
+        if command == .table,
+           let tableID = QuietRichTextCodec.tableID(in: result.attributedText, at: max(0, result.selectedRange.location - 1)) {
+            tables[tableID] = QuietRichTextCodec.tables(from: QuietRichTextCodec.document(from: result.attributedText))[tableID]
+            editingTable = tables[tableID]
+        }
+        isEditorFocused = true
+    }
+
+    private func commitTable(_ table: QuietTable) {
+        tables[table.id] = table
+        attributedText = QuietRichTextCodec.updating(table: table, in: attributedText)
+        editingTable = nil
         isEditorFocused = true
     }
 

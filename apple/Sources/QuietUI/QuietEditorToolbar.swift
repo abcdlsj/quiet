@@ -1,7 +1,7 @@
 import SwiftUI
 
 public enum EditorCommand: String, CaseIterable, Identifiable, Sendable {
-    case bold, italic, underline, heading, bullet, task, quote, image, link, undo, redo
+    case bold, italic, underline, heading, bullet, task, quote, table, image, link, undo, redo
     public var id: String { rawValue }
     public var systemImage: String {
         switch self {
@@ -12,6 +12,7 @@ public enum EditorCommand: String, CaseIterable, Identifiable, Sendable {
         case .bullet: return "list.bullet"
         case .task: return "checklist"
         case .quote: return "text.quote"
+        case .table: return "tablecells"
         case .image: return "photo"
         case .link: return "link"
         case .undo: return "arrow.uturn.backward"
@@ -28,6 +29,7 @@ public enum EditorCommand: String, CaseIterable, Identifiable, Sendable {
         case .bullet: return "无序列表"
         case .task: return "任务清单"
         case .quote: return "引用"
+        case .table: return "表格"
         case .image: return "图片"
         case .link: return "链接"
         case .undo: return "撤销"
@@ -67,7 +69,7 @@ public struct QuietEditorToolbar: View {
 
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 2) {
-                    ForEach([EditorCommand.bold, .italic, .underline, .heading, .bullet, .task, .quote], id: \.self, content: commandButton)
+                    ForEach([EditorCommand.bold, .italic, .underline, .heading, .bullet, .task, .quote, .table], id: \.self, content: commandButton)
                     Divider()
                         .frame(height: 24)
                         .padding(.horizontal, 4)

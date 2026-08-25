@@ -25,7 +25,10 @@ enum QuietRichTextCodec {
     static let attachmentFilenameAttribute = NSAttributedString.Key("quiet.attachmentFilename")
     static let taskMarkerAttribute = NSAttributedString.Key("quiet.taskMarker")
     static let taskCheckedAttribute = NSAttributedString.Key("quiet.taskChecked")
+    static let tableIDAttribute = NSAttributedString.Key("quiet.tableID")
+    static let tableAttribute = NSAttributedString.Key("quiet.table")
     static let taskToggleURL = URL(string: "quiet://task-toggle")!
+    static let tableEditURLPrefix = "quiet://table/"
     static let baseFontSize: CGFloat = 22
     static let headingFontSize: CGFloat = 30
 
@@ -91,6 +94,11 @@ enum QuietRichTextCodec {
             let result = applyTaskItem(to: mutable, range: clampedRange)
             nextSelection = result.selectedRange
             nextTypingAttributes = result.typingAttributes
+        case .table:
+            let table = QuietTable.starter
+            let marker = tableMarker(table)
+            mutable.replaceCharacters(in: clampedRange, with: marker)
+            nextSelection = NSRange(location: clampedRange.location + marker.length, length: 0)
         case .quote:
             nextSelection = applyQuote(to: mutable, range: clampedRange)
         case .image:
@@ -145,6 +153,24 @@ enum QuietRichTextCodec {
                 : paragraphRange.length
             let contentRange = NSRange(location: paragraphRange.location, length: contentLength)
             let attributes = contentRange.length > 0 ? attributedText.attributes(at: contentRange.location, effectiveRange: nil) : [:]
+            if let tableValue = table(in: attributes), isTableOnly(attributedText, range: contentRange) {
+                blocks.append(tableNode(tableValue))
+                var next = NSMaxRange(paragraphRange)
+                // The native preview is intentionally multi-line. Consume
+                // all of its visual lines as one document block rather than
+                // serializing each line as a duplicate table node.
+                while next < attributedText.length {
+                    let nextRange = string.paragraphRange(for: NSRange(location: next, length: 0))
+                    let nextAttributes = nextRange.length > 0 ? attributedText.attributes(at: nextRange.location, effectiveRange: nil) : [:]
+                    guard let nextTable = table(in: nextAttributes), nextTable.id == tableValue.id else { break }
+                    let following = NSMaxRange(nextRange)
+                    if following <= next { break }
+                    next = following
+                }
+                if next <= location { break }
+                location = next
+                continue
+            }
             let blockType = attributes[blockTypeAttribute] as? String ?? "paragraph"
             let inline = inlineNodes(from: attributedText, range: contentRange, blockType: blockType)
             appendBlockNode(blockNode(type: blockType, attributes: attributes, inline: inline), to: &blocks)
@@ -181,6 +207,17 @@ enum QuietRichTextCodec {
         guard attributedText.length > 0 else { return false }
         var found = false
         attributedText.enumerateAttribute(attachmentAttribute, in: NSRange(location: 0, length: attributedText.length), options: []) { value, _, stop in
+            guard value != nil else { return }
+            found = true
+            stop.pointee = true
+        }
+        return found
+    }
+
+    static func containsTable(in attributedText: NSAttributedString) -> Bool {
+        guard attributedText.length > 0 else { return false }
+        var found = false
+        attributedText.enumerateAttribute(tableAttribute, in: NSRange(location: 0, length: attributedText.length), options: []) { value, _, stop in
             guard value != nil else { return }
             found = true
             stop.pointee = true
@@ -259,6 +296,10 @@ enum QuietRichTextCodec {
                 appendBlock(child, to: result)
             }
             applyBlockStyle(type: "task", node: itemObject, to: result, range: NSRange(location: start, length: result.length - start))
+        case "table":
+            if let table = table(from: node) {
+                result.append(tableMarker(table))
+            }
         case "image":
             let imageAttrs = object(node["attrs"])
             let alt = imageAttrs.flatMap { string($0["alt"]) } ?? "图片附件"
@@ -301,11 +342,30 @@ enum QuietRichTextCodec {
 
     private static func attributedText(fromMarkdown markdown: String) -> NSAttributedString {
         let result = NSMutableAttributedString()
-        let lines = markdown.replacingOccurrences(of: "\r\n", with: "\n").split(separator: "\n", omittingEmptySubsequences: false)
+        let lines = markdown.replacingOccurrences(of: "\r\n", with: "\n").components(separatedBy: "\n")
         var wroteBlock = false
-        for rawLine in lines {
-            let line = String(rawLine)
-            if line.isEmpty { continue }
+        var index = 0
+        while index < lines.count {
+            let line = lines[index]
+            if index + 1 < lines.count,
+               let header = markdownTableCells(in: line),
+               isMarkdownTableSeparator(lines[index + 1]) {
+                if wroteBlock { result.append(NSAttributedString(string: "\n")) }
+                var rows = [header]
+                index += 2
+                while index < lines.count, let row = markdownTableCells(in: lines[index]), !row.isEmpty {
+                    rows.append(row)
+                    index += 1
+                }
+                result.append(tableMarker(QuietTable(rows: rows, hasHeader: true)))
+                wroteBlock = true
+                continue
+            }
+
+            if line.isEmpty {
+                index += 1
+                continue
+            }
             if wroteBlock { result.append(NSAttributedString(string: "\n")) }
             wroteBlock = true
             var blockType = "paragraph"
@@ -339,6 +399,7 @@ enum QuietRichTextCodec {
             appendMarkdownInline(content, to: result)
             let node: [String: JSONValue]? = taskChecked.map { ["attrs": .object(["checked": .bool($0)])] }
             applyBlockStyle(type: blockType, node: node, to: result, range: NSRange(location: start, length: result.length - start))
+            index += 1
         }
         return result
     }
@@ -436,10 +497,119 @@ enum QuietRichTextCodec {
         }
     }
 
+    private static func tableNode(_ table: QuietTable) -> JSONValue {
+        let rows: [JSONValue] = table.rows.enumerated().map { rowIndex, row in
+            let cells: [JSONValue] = row.map { text in
+                let paragraphContent: [JSONValue] = text.isEmpty
+                    ? []
+                    : [.object(["type": .string("text"), "text": .string(text)])]
+                return .object([
+                    "type": .string(table.hasHeader && rowIndex == 0 ? "table_header" : "table_cell"),
+                    "attrs": .object([
+                        "colspan": .number(1),
+                        "rowspan": .number(1),
+                        "colwidth": .null
+                    ]),
+                    "content": .array([.object(["type": .string("paragraph"), "content": .array(paragraphContent)])])
+                ])
+            }
+            return .object(["type": .string("table_row"), "content": .array(cells)])
+        }
+        return .object([
+            "type": .string("table"),
+            "attrs": .object([
+                "id": .string(table.id),
+                "hasHeader": .bool(table.hasHeader)
+            ]),
+            "content": .array(rows)
+        ])
+    }
+
+    private static func table(from node: [String: JSONValue]) -> QuietTable? {
+        guard string(node["type"]) == "table" else { return nil }
+        let attributes = object(node["attrs"])
+        let id = attributes.flatMap { string($0["id"]) } ?? string(node["id"]) ?? UUID().uuidString
+        let hasHeader = attributes.flatMap { bool($0["hasHeader"]) ?? bool($0["has_header"]) } ?? true
+        let rows = (array(node["content"]) ?? []).compactMap { row -> [String]? in
+            guard let rowObject = object(row), string(rowObject["type"]) == "table_row" else { return nil }
+            return (array(rowObject["content"]) ?? []).map { cell in
+                guard let cellObject = object(cell) else { return "" }
+                let paragraphs = array(cellObject["content"]) ?? []
+                return paragraphs.map { paragraph in
+                    markdownInline(array(object(paragraph)?["content"]))
+                }.joined(separator: "\n")
+            }
+        }
+        return QuietTable(id: id, rows: rows, hasHeader: hasHeader)
+    }
+
+    private static func table(in attributes: [NSAttributedString.Key: Any]) -> QuietTable? {
+        attributes[tableAttribute] as? QuietTable
+    }
+
+    private static func isTableOnly(_ text: NSAttributedString, range: NSRange) -> Bool {
+        guard range.length > 0 else { return false }
+        var found = false
+        var onlyTable = true
+        text.enumerateAttributes(in: range, options: []) { attributes, runRange, stop in
+            if let table = attributes[tableAttribute] as? QuietTable {
+                found = true
+                if runRange.length == 0 { onlyTable = false }
+                _ = table
+            } else if !text.attributedSubstring(from: runRange).string.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                onlyTable = false
+                stop.pointee = true
+            }
+        }
+        return found && onlyTable
+    }
+
+    private static func tableMarker(_ table: QuietTable) -> NSAttributedString {
+        var attributes = defaultTypingAttributes
+        attributes[tableAttribute] = table
+        attributes[tableIDAttribute] = table.id
+        attributes[blockTypeAttribute] = "table"
+        attributes[.link] = URL(string: tableEditURLPrefix + table.id)
+        attributes[.font] = systemFont(size: 14)
+        attributes[.foregroundColor] = inkColor
+        return NSAttributedString(string: table.previewText, attributes: attributes)
+    }
+
+    static func tableID(in attributedText: NSAttributedString, at location: Int) -> String? {
+        guard attributedText.length > 0 else { return nil }
+        let clampedLocation = min(max(location, 0), attributedText.length - 1)
+        return attributedText.attribute(tableIDAttribute, at: clampedLocation, effectiveRange: nil) as? String
+    }
+
+    static func tables(from value: JSONValue?) -> [String: QuietTable] {
+        guard let value, let root = object(value), let content = array(root["content"]) else { return [:] }
+        return content.compactMap { node -> QuietTable? in
+            guard let object = object(node), let table = table(from: object) else { return nil }
+            return table
+        }.reduce(into: [:]) { $0[$1.id] = $1 }
+    }
+
+    static func updating(table: QuietTable, in attributedText: NSAttributedString) -> NSAttributedString {
+        let mutable = (attributedText.mutableCopy() as? NSMutableAttributedString) ?? NSMutableAttributedString(attributedString: attributedText)
+        guard mutable.length > 0 else { return attributedText }
+        var target: NSRange?
+        mutable.enumerateAttribute(tableIDAttribute, in: NSRange(location: 0, length: mutable.length), options: []) { value, range, stop in
+            guard value as? String == table.id else { return }
+            target = range
+            stop.pointee = true
+        }
+        guard let target else { return attributedText }
+        mutable.replaceCharacters(in: target, with: tableMarker(table))
+        return mutable.copy() as? NSAttributedString ?? mutable
+    }
+
     private static func inlineNodes(from attributedText: NSAttributedString, range: NSRange, blockType: String) -> [JSONValue] {
         guard range.length > 0 else { return [] }
         var nodes: [JSONValue] = []
         attributedText.enumerateAttributes(in: range, options: []) { attributes, runRange, _ in
+            if attributes[tableAttribute] != nil {
+                return
+            }
             var text = attributedText.attributedSubstring(from: runRange).string
             if (blockType == "bullet" && nodes.isEmpty && text.hasPrefix("• ")) || (blockType == "ordered" && nodes.isEmpty && text.range(of: #"^\d+\. "#, options: .regularExpression) != nil) {
                 if blockType == "bullet" { text.removeFirst(2) }
@@ -509,6 +679,8 @@ enum QuietRichTextCodec {
             return array(node["content"])?.map(markdownTaskItem).joined(separator: "\n") ?? ""
         case "task_item":
             return markdownTaskItem(value)
+        case "table":
+            return markdownTable(value)
         case "image":
             let attrs = object(node["attrs"])
             let alt = attrs.flatMap { string($0["alt"]) } ?? "图片附件"
@@ -528,6 +700,77 @@ enum QuietRichTextCodec {
         let checked = bool(object(node["attrs"]).flatMap { $0["checked"] }) ?? false
         let body = content.map(markdownBlock).joined(separator: "\n")
         return "- [\(checked ? "x" : " ")] \(body)"
+    }
+
+    private static func markdownTable(_ value: JSONValue) -> String {
+        guard let table = table(from: object(value) ?? [:]), !table.rows.isEmpty else { return "" }
+        let width = table.columnCount
+        let rows = table.rows.map { row in
+            let cells = (0..<width).map { index in
+                escapeMarkdownTableCell(index < row.count ? row[index] : "")
+            }
+            return "| " + cells.joined(separator: " | ") + " |"
+        }
+        guard let first = rows.first else { return "" }
+        let separator = "| " + Array(repeating: "---", count: width).joined(separator: " | ") + " |"
+        if table.hasHeader {
+            return ([first, separator] + rows.dropFirst()).joined(separator: "\n")
+        }
+        return ([separator] + rows).joined(separator: "\n")
+    }
+
+    private static func escapeMarkdownTableCell(_ value: String) -> String {
+        value
+            .replacingOccurrences(of: "\\", with: "\\\\")
+            .replacingOccurrences(of: "|", with: "\\|")
+            .replacingOccurrences(of: "\n", with: "<br>")
+    }
+
+    private static func markdownTableCells(in line: String) -> [String]? {
+        let trimmed = line.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard trimmed.contains("|"), trimmed.first == "|" || trimmed.last == "|" else { return nil }
+        var value = trimmed
+        if value.first == "|" { value.removeFirst() }
+        if value.last == "|" { value.removeLast() }
+        let cells = splitMarkdownTable(value).map {
+            $0.trimmingCharacters(in: .whitespacesAndNewlines)
+                .replacingOccurrences(of: "<br>", with: "\n")
+                .replacingOccurrences(of: "\\|", with: "|")
+                .replacingOccurrences(of: "\\\\", with: "\\")
+        }
+        return cells.isEmpty ? nil : cells
+    }
+
+    private static func splitMarkdownTable(_ value: String) -> [String] {
+        var cells: [String] = []
+        var current = ""
+        var escaped = false
+        for character in value {
+            if escaped {
+                current.append("\\")
+                current.append(character)
+                escaped = false
+            } else if character == "\\" {
+                escaped = true
+            } else if character == "|" {
+                cells.append(current)
+                current.removeAll(keepingCapacity: true)
+            } else {
+                current.append(character)
+            }
+        }
+        if escaped { current.append("\\") }
+        cells.append(current)
+        return cells
+    }
+
+    private static func isMarkdownTableSeparator(_ line: String) -> Bool {
+        guard let cells = markdownTableCells(in: line), !cells.isEmpty else { return false }
+        return cells.allSatisfy { cell in
+            let value = cell.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard value.count >= 3 else { return false }
+            return value.allSatisfy { $0 == "-" || $0 == ":" }
+        }
     }
 
     private static func markdownInline(_ values: [JSONValue]?) -> String {

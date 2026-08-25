@@ -126,7 +126,7 @@ CLI / MCP / Agent ───────┼── REST/OpenAPI ── Go Headless
 - Server：Go，单二进制、自动初始化、无头运行。
 - Database：SQLite + FTS5；个人单用户阶段不引入 PostgreSQL、Redis、ES。
 - Client：SwiftUI，共享 Swift Package；本地缓存和同步逻辑共用。
-- Editor：Tiptap/ProseMirror，通过客户端编辑器桥接接入。
+- Editor：规范模型使用 ProseMirror JSON，通过客户端编辑器桥接接入。当前 Apple MVP 使用 UIKit/AppKit 原生富文本加 SwiftUI 表格块编辑器，已支持 `table/table_row/table_cell` 与 GFM Markdown；需要合并单元格、嵌套块或协同编辑时，再替换为本地 Tiptap/ProseMirror WebKit 表面。
 - Sync：revision + cursor + mutation_id；第一版不做 CRDT。
 - CLI：和 App 使用同一套 API，不直接访问数据库。
 - MCP：后续作为 CLI/API 的薄封装，不复制领域逻辑。

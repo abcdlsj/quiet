@@ -1,8 +1,9 @@
 import Foundation
 
 /// Stable boundary for editor document projections. The Apple client currently
-/// uses a native UIKit/AppKit rich-text surface and can add a Tiptap/ProseMirror
-/// implementation later without changing API, cache, or sync code.
+/// uses a native UIKit/AppKit rich-text surface plus a SwiftUI table block
+/// editor; a Tiptap/ProseMirror implementation can replace the editing surface
+/// later without changing API, cache, or sync code.
 public protocol QuietEditorBridge: Sendable {
     func document(from markdown: String) -> JSONValue
     func plainText(from document: JSONValue) -> String
@@ -35,11 +36,26 @@ public struct MarkdownEditorBridge: QuietEditorBridge, Sendable {
                 if case .string(let type)? = object["type"], type == "hard_break" { return "\n" }
                 guard let content = object["content"] else { return "" }
                 let rendered = render(content)
+                if case .string(let type)? = object["type"], type == "table" {
+                    return renderTable(content)
+                }
                 if case .string(let type)? = object["type"], ["doc", "paragraph", "heading", "blockquote", "list_item"].contains(type) { return rendered + "\n" }
                 return rendered
             case .number, .bool, .null: return ""
             }
         }
+
+        func renderTable(_ value: JSONValue) -> String {
+            guard case .array(let rows) = value else { return "" }
+            return rows.map { row in
+                guard case .object(let rowObject) = row, case .array(let cells)? = rowObject["content"] else { return "" }
+                return cells.map { cell in
+                    guard case .object(let cellObject) = cell, case .array(let blocks)? = cellObject["content"] else { return "" }
+                    return blocks.map { render($0).trimmingCharacters(in: .newlines) }.joined(separator: "\n")
+                }.joined(separator: "\t")
+            }.joined(separator: "\n")
+        }
+
         return render(document).trimmingCharacters(in: .whitespacesAndNewlines)
     }
 }

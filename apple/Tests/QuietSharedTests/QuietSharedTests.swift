@@ -74,6 +74,42 @@ final class QuietSharedTests: XCTestCase {
         XCTAssertTrue(containsMark("task_list", in: QuietRichTextCodec.document(from: emptyTask.attributedText)))
     }
 
+    func testTableProjectsToProseMirrorAndGFMMarkdown() throws {
+        let inserted = QuietRichTextCodec.applying(
+            .table,
+            to: QuietRichTextCodec.attributedText(from: ""),
+            selectedRange: NSRange(location: 0, length: 0),
+            typingAttributes: QuietRichTextCodec.defaultTypingAttributes
+        )
+        let tableID = try XCTUnwrap(QuietRichTextCodec.tableID(in: inserted.attributedText, at: max(0, inserted.selectedRange.location - 1)))
+        let table = QuietTable(id: tableID, rows: [["姓名", "状态"], ["小 quiet", "进行中"]])
+        let edited = QuietRichTextCodec.updating(table: table, in: inserted.attributedText)
+        let document = QuietRichTextCodec.document(from: edited)
+
+        XCTAssertTrue(containsMark("table", in: document))
+        XCTAssertEqual(QuietRichTextCodec.plainText(from: edited), "姓名\t状态\n小 quiet\t进行中")
+        XCTAssertEqual(
+            QuietRichTextCodec.markdown(from: edited),
+            "| 姓名 | 状态 |\n| --- | --- |\n| 小 quiet | 进行中 |"
+        )
+
+        let roundTrip = QuietRichTextCodec.attributedText(from: QuietRichTextCodec.markdown(from: edited))
+        XCTAssertEqual(QuietRichTextCodec.markdown(from: roundTrip), QuietRichTextCodec.markdown(from: edited))
+    }
+
+    func testTableModelKeepsRowsRectangularWhenAddingAndRemovingCells() {
+        var table = QuietTable(id: "table-2", rows: [["a"], ["b", "c"]])
+        XCTAssertEqual(table.columnCount, 2)
+        table.addRow()
+        table.addColumn()
+        XCTAssertEqual(table.rows.count, 3)
+        XCTAssertTrue(table.rows.allSatisfy { $0.count == 3 })
+        table.removeRow(at: 1)
+        table.removeColumn(at: 0)
+        XCTAssertEqual(table.rows.count, 2)
+        XCTAssertTrue(table.rows.allSatisfy { $0.count == 2 })
+    }
+
     func testUnixLineNavigationBoundaries() {
         let text = "第一行\nsecond line"
         let value = text as NSString

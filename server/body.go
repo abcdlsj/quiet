@@ -113,6 +113,21 @@ func proseMirrorText(value any) string {
 			if nodeType == "hard_break" {
 				return "\n"
 			}
+			if nodeType == "table" {
+				rows, _ := node["content"].([]any)
+				rowText := make([]string, 0, len(rows))
+				for _, rawRow := range rows {
+					row, _ := rawRow.(map[string]any)
+					cells, _ := row["content"].([]any)
+					cellText := make([]string, 0, len(cells))
+					for _, rawCell := range cells {
+						cell, _ := rawCell.(map[string]any)
+						cellText = append(cellText, strings.TrimRight(render(cell["content"]), "\n"))
+					}
+					rowText = append(rowText, strings.Join(cellText, "\t"))
+				}
+				return strings.Join(rowText, "\n") + "\n"
+			}
 			children, _ := node["content"].([]any)
 			parts := make([]string, 0, len(children))
 			for _, child := range children {

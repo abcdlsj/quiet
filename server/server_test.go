@@ -113,6 +113,19 @@ func TestTaskListBodyProjection(t *testing.T) {
 	}
 }
 
+func TestTableBodyProjection(t *testing.T) {
+	_, httpServer := newTestServer(t)
+	var content protocol.Content
+	body := json.RawMessage(`{"type":"doc","content":[{"type":"table","attrs":{"id":"table-1","hasHeader":true},"content":[{"type":"table_row","content":[{"type":"table_header","content":[{"type":"paragraph","content":[{"type":"text","text":"name"}]}]},{"type":"table_header","content":[{"type":"paragraph","content":[{"type":"text","text":"status"}]}]}]},{"type":"table_row","content":[{"type":"table_cell","content":[{"type":"paragraph","content":[{"type":"text","text":"quiet"}]}]},{"type":"table_cell","content":[{"type":"paragraph","content":[{"type":"text","text":"ready"}]}]}]}]}]}`)
+	status := doJSON(t, httpServer.Client(), http.MethodPost, httpServer.URL+"/v1/contents", protocol.CreateContentRequest{
+		MutationID: "table-1",
+		Body:       body,
+	}, &content)
+	if status != http.StatusCreated || content.PlainText != "name\tstatus\nquiet\tready" || len(content.Body) == 0 {
+		t.Fatalf("table = status %d content %#v", status, content)
+	}
+}
+
 func TestAttachmentJSONRoundTrip(t *testing.T) {
 	_, httpServer := newTestServer(t)
 	var attachment protocol.Attachment
