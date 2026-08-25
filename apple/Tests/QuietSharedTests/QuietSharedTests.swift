@@ -54,6 +54,26 @@ final class QuietSharedTests: XCTestCase {
         XCTAssertEqual(QuietRichTextCodec.markdown(from: result.attributedText), "![pixel.png](/v1/attachments/att-1)")
     }
 
+    func testTaskListProjectsAndTogglesWithoutLeakingMarkersIntoPlainText() {
+        let attributed = QuietRichTextCodec.attributedText(from: "- [ ] first\n- [x] done")
+        XCTAssertEqual(QuietRichTextCodec.plainText(from: attributed), "first\ndone")
+        XCTAssertEqual(QuietRichTextCodec.markdown(from: attributed), "- [ ] first\n- [x] done")
+        XCTAssertTrue(containsMark("task_list", in: QuietRichTextCodec.document(from: attributed)))
+
+        let checked = QuietRichTextCodec.toggledTask(in: attributed, at: 0)
+        XCTAssertEqual(QuietRichTextCodec.markdown(from: checked), "- [x] first\n- [x] done")
+        XCTAssertEqual(QuietRichTextCodec.plainText(from: checked), "first\ndone")
+
+        let emptyTask = QuietRichTextCodec.applying(
+            .task,
+            to: QuietRichTextCodec.attributedText(from: ""),
+            selectedRange: NSRange(location: 0, length: 0),
+            typingAttributes: QuietRichTextCodec.defaultTypingAttributes
+        )
+        XCTAssertEqual(emptyTask.attributedText.string, "☐ ")
+        XCTAssertTrue(containsMark("task_list", in: QuietRichTextCodec.document(from: emptyTask.attributedText)))
+    }
+
     func testUnixLineNavigationBoundaries() {
         let text = "第一行\nsecond line"
         let value = text as NSString

@@ -35,7 +35,7 @@ public struct MarkdownEditorBridge: QuietEditorBridge, Sendable {
                 if case .string(let type)? = object["type"], type == "hard_break" { return "\n" }
                 guard let content = object["content"] else { return "" }
                 let rendered = render(content)
-                if case .string(let type)? = object["type"], ["doc", "paragraph", "heading", "blockquote"].contains(type) { return rendered + "\n" }
+                if case .string(let type)? = object["type"], ["doc", "paragraph", "heading", "blockquote", "list_item"].contains(type) { return rendered + "\n" }
                 return rendered
             case .number, .bool, .null: return ""
             }

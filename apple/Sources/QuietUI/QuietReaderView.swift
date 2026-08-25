@@ -611,7 +611,7 @@ private struct QuietContentRow: View {
     var body: some View {
         ZStack(alignment: .topTrailing) {
             VStack(alignment: .leading, spacing: 18) {
-                Text(content.plainText)
+                contentText
                     .font(font)
                     .lineSpacing(lineSpacing)
                     .fixedSize(horizontal: false, vertical: true)
@@ -668,6 +668,15 @@ private struct QuietContentRow: View {
         if isShort { return 8 }
         if isLong { return 18 }
         return 14
+    }
+
+    @ViewBuilder
+    private var contentText: some View {
+        if let body = content.body {
+            Text(AttributedString(QuietRichTextCodec.attributedText(from: content.plainText, body: body)))
+        } else {
+            Text(content.plainText)
+        }
     }
 }
 

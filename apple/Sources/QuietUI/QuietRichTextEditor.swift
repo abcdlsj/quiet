@@ -124,6 +124,33 @@ struct QuietRichTextEditor: NSViewRepresentable {
             guard let textView else { return }
             parent.selectedRange = textView.selectedRange()
         }
+
+        func textView(_ textView: NSTextView, clickedOnLink link: Any, at charIndex: Int) -> Bool {
+            guard let url = link as? URL, url == QuietRichTextCodec.taskToggleURL else { return true }
+            parent.attributedText = QuietRichTextCodec.toggledTask(in: textView.attributedString(), at: charIndex)
+            parent.selectedRange = textView.selectedRange()
+            return false
+        }
+
+        func textView(_ textView: NSTextView, shouldChangeTextIn affectedCharRange: NSRange, replacementString: String?) -> Bool {
+            guard replacementString == "\n", affectedCharRange.location <= textView.string.utf16.count else { return true }
+            let storageLength = textView.textStorage?.length ?? 0
+            guard storageLength > 0 else { return true }
+            let location = min(affectedCharRange.location, storageLength - 1)
+            guard location >= 0,
+                  textView.textStorage?.attribute(QuietRichTextCodec.blockTypeAttribute, at: location, effectiveRange: nil) as? String == "task"
+            else { return true }
+
+            let replacement = NSMutableAttributedString(string: "\n", attributes: QuietRichTextCodec.defaultTypingAttributes)
+            replacement.append(QuietRichTextCodec.taskMarker(checked: false))
+            textView.textStorage?.replaceCharacters(in: affectedCharRange, with: replacement)
+            let nextLocation = affectedCharRange.location + replacement.length
+            textView.setSelectedRange(NSRange(location: nextLocation, length: 0))
+            textView.didChangeText()
+            parent.attributedText = textView.attributedString()
+            parent.selectedRange = textView.selectedRange()
+            return false
+        }
     }
 }
 
@@ -286,6 +313,32 @@ struct QuietRichTextEditor: UIViewRepresentable {
 
         func textViewDidChangeSelection(_ textView: UITextView) {
             parent.selectedRange = textView.selectedRange
+        }
+
+        @available(iOS 17.0, *)
+        func textView(_ textView: UITextView, primaryActionFor textItem: UITextItem, defaultAction: UIAction) -> UIAction? {
+            guard case .link(let url) = textItem.content, url == QuietRichTextCodec.taskToggleURL else { return defaultAction }
+            parent.attributedText = QuietRichTextCodec.toggledTask(in: textView.attributedText, at: textItem.range.location)
+            parent.selectedRange = textView.selectedRange
+            return nil
+        }
+
+        func textView(_ textView: UITextView, shouldChangeTextIn range: NSRange, replacementText text: String) -> Bool {
+            guard text == "\n", range.location <= textView.text.utf16.count else { return true }
+            guard textView.textStorage.length > 0 else { return true }
+            let location = min(range.location, textView.textStorage.length - 1)
+            guard location >= 0,
+                  textView.textStorage.attribute(QuietRichTextCodec.blockTypeAttribute, at: location, effectiveRange: nil) as? String == "task"
+            else { return true }
+
+            let replacement = NSMutableAttributedString(string: "\n", attributes: QuietRichTextCodec.defaultTypingAttributes)
+            replacement.append(QuietRichTextCodec.taskMarker(checked: false))
+            textView.textStorage.replaceCharacters(in: range, with: replacement)
+            let nextLocation = range.location + replacement.length
+            textView.selectedRange = NSRange(location: nextLocation, length: 0)
+            parent.attributedText = textView.attributedText
+            parent.selectedRange = textView.selectedRange
+            return false
         }
     }
 }

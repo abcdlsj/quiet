@@ -100,6 +100,19 @@ func TestContentRevisionSearchAndSync(t *testing.T) {
 	}
 }
 
+func TestTaskListBodyProjection(t *testing.T) {
+	_, httpServer := newTestServer(t)
+	var content protocol.Content
+	body := json.RawMessage(`{"type":"doc","content":[{"type":"task_list","content":[{"type":"task_item","attrs":{"checked":false},"content":[{"type":"paragraph","content":[{"type":"text","text":"first"}]}]},{"type":"task_item","attrs":{"checked":true},"content":[{"type":"paragraph","content":[{"type":"text","text":"done"}]}]}]}]}`)
+	status := doJSON(t, httpServer.Client(), http.MethodPost, httpServer.URL+"/v1/contents", protocol.CreateContentRequest{
+		MutationID: "task-list-1",
+		Body:       body,
+	}, &content)
+	if status != http.StatusCreated || content.PlainText != "first\ndone" || len(content.Body) == 0 {
+		t.Fatalf("task list = status %d content %#v", status, content)
+	}
+}
+
 func TestAttachmentJSONRoundTrip(t *testing.T) {
 	_, httpServer := newTestServer(t)
 	var attachment protocol.Attachment

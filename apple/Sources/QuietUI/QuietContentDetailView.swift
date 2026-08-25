@@ -39,12 +39,21 @@ struct QuietContentDetailView: View {
 
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
-                    Text(content.plainText)
-                        .font(.system(size: 20, design: .serif))
-                        .foregroundStyle(Color.quietInk)
-                        .lineSpacing(16)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .padding(.bottom, 34)
+                    if let body = content.body {
+                        Text(AttributedString(QuietRichTextCodec.attributedText(from: content.plainText, body: body)))
+                            .font(.system(size: 20, design: .serif))
+                            .foregroundStyle(Color.quietInk)
+                            .lineSpacing(16)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .padding(.bottom, 34)
+                    } else {
+                        Text(content.plainText)
+                            .font(.system(size: 20, design: .serif))
+                            .foregroundStyle(Color.quietInk)
+                            .lineSpacing(16)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .padding(.bottom, 34)
+                    }
 
                     if !content.tags.isEmpty {
                         QuietDetailMetadataRow(systemImage: "number", title: "标签") {

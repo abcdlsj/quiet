@@ -23,6 +23,9 @@ enum QuietRichTextCodec {
     static let attachmentIDAttribute = NSAttributedString.Key("quiet.attachmentID")
     static let attachmentURLAttribute = NSAttributedString.Key("quiet.attachmentURL")
     static let attachmentFilenameAttribute = NSAttributedString.Key("quiet.attachmentFilename")
+    static let taskMarkerAttribute = NSAttributedString.Key("quiet.taskMarker")
+    static let taskCheckedAttribute = NSAttributedString.Key("quiet.taskChecked")
+    static let taskToggleURL = URL(string: "quiet://task-toggle")!
     static let baseFontSize: CGFloat = 22
     static let headingFontSize: CGFloat = 30
 
@@ -84,6 +87,10 @@ enum QuietRichTextCodec {
             nextSelection = applyHeading(to: mutable, range: clampedRange)
         case .bullet:
             nextSelection = applyBulletList(to: mutable, range: clampedRange)
+        case .task:
+            let result = applyTaskItem(to: mutable, range: clampedRange)
+            nextSelection = result.selectedRange
+            nextTypingAttributes = result.typingAttributes
         case .quote:
             nextSelection = applyQuote(to: mutable, range: clampedRange)
         case .image:
@@ -140,13 +147,30 @@ enum QuietRichTextCodec {
             let attributes = contentRange.length > 0 ? attributedText.attributes(at: contentRange.location, effectiveRange: nil) : [:]
             let blockType = attributes[blockTypeAttribute] as? String ?? "paragraph"
             let inline = inlineNodes(from: attributedText, range: contentRange, blockType: blockType)
-            blocks.append(blockNode(type: blockType, attributes: attributes, inline: inline))
+            appendBlockNode(blockNode(type: blockType, attributes: attributes, inline: inline), to: &blocks)
             let next = NSMaxRange(paragraphRange)
             if next <= location { break }
             location = next
         }
 
         return .object(["type": .string("doc"), "content": .array(blocks)])
+    }
+
+    private static func appendBlockNode(_ node: JSONValue, to blocks: inout [JSONValue]) {
+        guard let nodeObject = object(node), string(nodeObject["type"]) == "task_list",
+              let items = array(nodeObject["content"]), !items.isEmpty else {
+            blocks.append(node)
+            return
+        }
+        guard let lastIndex = blocks.indices.last,
+              var last = object(blocks[lastIndex]), string(last["type"]) == "task_list",
+              var previousItems = array(last["content"]) else {
+            blocks.append(node)
+            return
+        }
+        previousItems.append(contentsOf: items)
+        last["content"] = .array(previousItems)
+        blocks[lastIndex] = .object(last)
     }
 
     static func plainText(from attributedText: NSAttributedString) -> String {
@@ -213,6 +237,28 @@ enum QuietRichTextCodec {
                 }
                 applyBlockStyle(type: type == "bullet_list" ? "bullet" : "ordered", node: nil, to: result, range: NSRange(location: start, length: result.length - start))
             }
+        case "task_list":
+            guard let items = array(node["content"]) else { return }
+            for (index, item) in items.enumerated() {
+                if index > 0 { result.append(NSAttributedString(string: "\n")) }
+                let itemObject = object(item)
+                let checked = bool(itemObject.flatMap { object($0["attrs"])?["checked"] }) ?? false
+                let start = result.length
+                result.append(taskMarker(checked: checked))
+                if let children = itemObject.flatMap({ array($0["content"]) }) {
+                    for child in children { appendBlock(child, to: result) }
+                }
+                applyBlockStyle(type: "task", node: itemObject, to: result, range: NSRange(location: start, length: result.length - start))
+            }
+        case "task_item":
+            let itemObject = object(value)
+            let checked = bool(itemObject.flatMap { object($0["attrs"])?["checked"] }) ?? false
+            let start = result.length
+            result.append(taskMarker(checked: checked))
+            for child in itemObject.flatMap({ array($0["content"]) }) ?? [] {
+                appendBlock(child, to: result)
+            }
+            applyBlockStyle(type: "task", node: itemObject, to: result, range: NSRange(location: start, length: result.length - start))
         case "image":
             let imageAttrs = object(node["attrs"])
             let alt = imageAttrs.flatMap { string($0["alt"]) } ?? "图片附件"
@@ -264,20 +310,35 @@ enum QuietRichTextCodec {
             wroteBlock = true
             var blockType = "paragraph"
             var content = line
+            var taskChecked: Bool?
             if content.hasPrefix("# ") {
                 blockType = "heading"
                 content.removeFirst(2)
             } else if content.hasPrefix("> ") {
                 blockType = "blockquote"
                 content.removeFirst(2)
+            } else if content.count >= 6,
+                      content.hasPrefix("- ["),
+                      content[content.index(content.startIndex, offsetBy: 4)] == "]",
+                      content[content.index(content.startIndex, offsetBy: 5)] == " " {
+                let checked = content[content.index(content.startIndex, offsetBy: 3)]
+                if checked == " " || checked == "x" || checked == "X" {
+                    blockType = "task"
+                    taskChecked = checked == "x" || checked == "X"
+                    content.removeFirst(6)
+                }
             } else if content.hasPrefix("- ") || content.hasPrefix("* ") {
                 blockType = "bullet"
                 content.removeFirst(2)
                 content = "• " + content
             }
             let start = result.length
+            if blockType == "task" {
+                result.append(taskMarker(checked: taskChecked ?? false))
+            }
             appendMarkdownInline(content, to: result)
-            applyBlockStyle(type: blockType, node: nil, to: result, range: NSRange(location: start, length: result.length - start))
+            let node: [String: JSONValue]? = taskChecked.map { ["attrs": .object(["checked": .bool($0)])] }
+            applyBlockStyle(type: blockType, node: node, to: result, range: NSRange(location: start, length: result.length - start))
         }
         return result
     }
@@ -361,6 +422,15 @@ enum QuietRichTextCodec {
             let paragraph = JSONValue.object(["type": .string("paragraph"), "content": content])
             let item = JSONValue.object(["type": .string("list_item"), "content": .array([paragraph])])
             return .object(["type": .string(type == "bullet" ? "bullet_list" : "ordered_list"), "content": .array([item])])
+        case "task":
+            let paragraph = JSONValue.object(["type": .string("paragraph"), "content": content])
+            let checked = bool(attributes[taskCheckedAttribute]) ?? false
+            let item = JSONValue.object([
+                "type": .string("task_item"),
+                "attrs": .object(["checked": .bool(checked)]),
+                "content": .array([paragraph])
+            ])
+            return .object(["type": .string("task_list"), "content": .array([item])])
         default:
             return .object(["type": .string("paragraph"), "content": content])
         }
@@ -374,6 +444,9 @@ enum QuietRichTextCodec {
             if (blockType == "bullet" && nodes.isEmpty && text.hasPrefix("• ")) || (blockType == "ordered" && nodes.isEmpty && text.range(of: #"^\d+\. "#, options: .regularExpression) != nil) {
                 if blockType == "bullet" { text.removeFirst(2) }
                 else if let match = text.range(of: #"^\d+\. "#, options: .regularExpression) { text.removeSubrange(match) }
+            }
+            if blockType == "task", attributes[taskMarkerAttribute] != nil {
+                return
             }
             if attributes[attachmentAttribute] != nil, let filename = attributes[attachmentFilenameAttribute] as? String {
                 text = filename
@@ -432,6 +505,10 @@ enum QuietRichTextCodec {
             return array(node["content"])?.map { "- " + markdownListItem($0) }.joined(separator: "\n") ?? ""
         case "ordered_list":
             return array(node["content"])?.enumerated().map { "\($0.offset + 1). " + markdownListItem($0.element) }.joined(separator: "\n") ?? ""
+        case "task_list":
+            return array(node["content"])?.map(markdownTaskItem).joined(separator: "\n") ?? ""
+        case "task_item":
+            return markdownTaskItem(value)
         case "image":
             let attrs = object(node["attrs"])
             let alt = attrs.flatMap { string($0["alt"]) } ?? "图片附件"
@@ -444,6 +521,13 @@ enum QuietRichTextCodec {
     private static func markdownListItem(_ value: JSONValue) -> String {
         guard let node = object(value), let content = array(node["content"]) else { return "" }
         return content.map(markdownBlock).joined(separator: "\n")
+    }
+
+    private static func markdownTaskItem(_ value: JSONValue) -> String {
+        guard let node = object(value), let content = array(node["content"]) else { return "" }
+        let checked = bool(object(node["attrs"]).flatMap { $0["checked"] }) ?? false
+        let body = content.map(markdownBlock).joined(separator: "\n")
+        return "- [\(checked ? "x" : " ")] \(body)"
     }
 
     private static func markdownInline(_ values: [JSONValue]?) -> String {
@@ -481,6 +565,11 @@ enum QuietRichTextCodec {
         } else if type == "blockquote" {
             attributes[.foregroundColor] = mutedColor
             transformFonts(in: text, range: range, italic: true)
+        } else if type == "task" {
+            let checked = bool(object(node?["attrs"]).flatMap { $0["checked"] })
+                ?? bool(text.attribute(taskCheckedAttribute, at: range.location, effectiveRange: nil))
+                ?? false
+            attributes[taskCheckedAttribute] = NSNumber(value: checked)
         }
         text.addAttributes(attributes, range: range)
     }
@@ -528,6 +617,72 @@ enum QuietRichTextCodec {
             applyBlockStyle(type: "bullet", node: nil, to: text, range: updated)
         }
         return NSRange(location: min(range.location + (current == "bullet" ? -2 : 2), text.length), length: 0)
+    }
+
+    private static func applyTaskItem(to text: NSMutableAttributedString, range: NSRange) -> (selectedRange: NSRange, typingAttributes: [NSAttributedString.Key: Any]) {
+        if text.length == 0 {
+            let marker = taskMarker(checked: false)
+            text.append(marker)
+            var typing = defaultTypingAttributes
+            typing[blockTypeAttribute] = "task"
+            typing[taskCheckedAttribute] = NSNumber(value: false)
+            return (NSRange(location: marker.length, length: 0), typing)
+        }
+        let paragraph = paragraphRange(in: text, selectedRange: range)
+        guard paragraph.length > 0 else { return (range, defaultTypingAttributes) }
+        let current = text.attribute(blockTypeAttribute, at: paragraph.location, effectiveRange: nil) as? String
+        if current == "task" {
+            let markerLength = min(2, paragraph.length)
+            let markerRange = NSRange(location: paragraph.location, length: markerLength)
+            let marker = text.attributedSubstring(from: markerRange).string
+            if marker == "☐ " || marker == "☑ " {
+                text.deleteCharacters(in: markerRange)
+            }
+            let updated = NSRange(location: paragraph.location, length: max(0, paragraph.length - markerLength))
+            text.removeAttribute(blockTypeAttribute, range: updated)
+            text.removeAttribute(taskCheckedAttribute, range: updated)
+            text.removeAttribute(taskMarkerAttribute, range: updated)
+            text.addAttribute(.paragraphStyle, value: paragraphStyle(), range: updated)
+            return (NSRange(location: min(range.location, text.length), length: 0), defaultTypingAttributes)
+        }
+
+        let marker = taskMarker(checked: false)
+        text.insert(marker, at: paragraph.location)
+        let updated = NSRange(location: paragraph.location, length: min(paragraph.length + marker.length, text.length - paragraph.location))
+        applyBlockStyle(type: "task", node: nil, to: text, range: updated)
+        var typing = defaultTypingAttributes
+        typing[blockTypeAttribute] = "task"
+        typing[taskCheckedAttribute] = NSNumber(value: false)
+        return (NSRange(location: min(range.location + marker.length, text.length), length: 0), typing)
+    }
+
+    static func toggledTask(in attributedText: NSAttributedString, at location: Int) -> NSAttributedString {
+        let mutable = (attributedText.mutableCopy() as? NSMutableAttributedString) ?? NSMutableAttributedString(attributedString: attributedText)
+        guard mutable.length > 0 else { return attributedText }
+        let clampedLocation = min(max(location, 0), max(0, mutable.length - 1))
+        guard mutable.attribute(taskMarkerAttribute, at: clampedLocation, effectiveRange: nil) != nil else {
+            return attributedText
+        }
+        let checked = bool(mutable.attribute(taskCheckedAttribute, at: clampedLocation, effectiveRange: nil)) ?? false
+        let attributes = mutable.attributes(at: clampedLocation, effectiveRange: nil)
+        mutable.replaceCharacters(in: NSRange(location: clampedLocation, length: 1), with: checked ? "☐" : "☑")
+        mutable.addAttributes(attributes, range: NSRange(location: clampedLocation, length: 1))
+        mutable.addAttribute(taskCheckedAttribute, value: NSNumber(value: !checked), range: NSRange(location: clampedLocation, length: 1))
+        let paragraph = paragraphRange(in: mutable, selectedRange: NSRange(location: clampedLocation, length: 0))
+        if paragraph.length > 0 {
+            mutable.addAttribute(taskCheckedAttribute, value: NSNumber(value: !checked), range: paragraph)
+        }
+        return mutable.copy() as? NSAttributedString ?? mutable
+    }
+
+    static func taskMarker(checked: Bool) -> NSAttributedString {
+        var attributes = defaultTypingAttributes
+        attributes[taskMarkerAttribute] = true
+        attributes[taskCheckedAttribute] = NSNumber(value: checked)
+        attributes[blockTypeAttribute] = "task"
+        attributes[.link] = taskToggleURL
+        attributes[.font] = systemFont(size: baseFontSize)
+        return NSAttributedString(string: checked ? "☑ " : "☐ ", attributes: attributes)
     }
 
     private static func toggleFontTrait(_ trait: QuietFontTrait, in text: NSMutableAttributedString, range: NSRange) {
@@ -615,6 +770,14 @@ enum QuietRichTextCodec {
 #endif
     }
 
+    private static func systemFont(size: CGFloat) -> QuietNativeFont {
+#if os(iOS)
+        UIFont.systemFont(ofSize: size)
+#else
+        NSFont.systemFont(ofSize: size)
+#endif
+    }
+
     private static func paragraphStyle(blockType: String? = nil) -> NSMutableParagraphStyle {
         let style = NSMutableParagraphStyle()
         style.lineSpacing = 8
@@ -693,5 +856,16 @@ enum QuietRichTextCodec {
     private static func number(_ value: JSONValue?) -> Double? {
         guard case .number(let number) = value else { return nil }
         return number
+    }
+
+    private static func bool(_ value: JSONValue?) -> Bool? {
+        guard case .bool(let value) = value else { return nil }
+        return value
+    }
+
+    private static func bool(_ value: Any?) -> Bool? {
+        if let value = value as? Bool { return value }
+        if let value = value as? NSNumber { return value.boolValue }
+        return nil
     }
 }
