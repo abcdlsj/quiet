@@ -3,6 +3,7 @@ import SwiftUI
 enum QuietLayout {
     static let readingColumn: CGFloat = 740
     static let writingColumn: CGFloat = 740
+    static let detailColumn: CGFloat = 680
     static let topBarHeight: CGFloat = {
         #if os(iOS)
         return 60
@@ -57,6 +58,27 @@ enum QuietLayout {
         return 22
         #else
         return 36
+        #endif
+    }()
+    static let iconButtonSize: CGFloat = {
+        #if os(iOS)
+        return 44
+        #else
+        return 34
+        #endif
+    }()
+    static let toolbarButtonSize: CGFloat = {
+        #if os(iOS)
+        return 44
+        #else
+        return 36
+        #endif
+    }()
+    static let detailActionHeight: CGFloat = {
+        #if os(iOS)
+        return 44
+        #else
+        return 34
         #endif
     }()
 }

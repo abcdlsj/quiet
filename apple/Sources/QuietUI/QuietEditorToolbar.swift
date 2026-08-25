@@ -50,7 +50,7 @@ public struct QuietEditorToolbar: View {
             Button(action: onClose) {
                 Image(systemName: "xmark")
                     .font(.system(size: 14, weight: .medium))
-                    .frame(width: 36, height: 36)
+                    .frame(width: QuietLayout.toolbarButtonSize, height: QuietLayout.toolbarButtonSize)
             }
             .buttonStyle(.plain)
             .foregroundStyle(Color.quietMuted)
@@ -101,7 +101,7 @@ public struct QuietEditorToolbar: View {
         Button { selectedCommand = command } label: {
             Image(systemName: command.systemImage)
                 .font(.system(size: 14, weight: .medium))
-                .frame(width: 36, height: 36)
+                .frame(width: QuietLayout.toolbarButtonSize, height: QuietLayout.toolbarButtonSize)
         }
         .buttonStyle(.plain)
         .foregroundStyle(Color.quietMuted)

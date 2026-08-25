@@ -4,6 +4,7 @@ import QuietShared
 struct QuietContentDetailView: View {
     @Environment(\.dismiss) private var dismiss
     let content: QuietContent
+    let onEdit: () -> Void
 
     var body: some View {
         VStack(spacing: 0) {
@@ -12,15 +13,25 @@ struct QuietContentDetailView: View {
                     .font(.system(size: 13, weight: .medium))
                     .foregroundStyle(Color.quietMuted)
                 Spacer(minLength: 12)
+                Button(action: onEdit) {
+                    Label("编辑", systemImage: "pencil")
+                }
+                .buttonStyle(.plain)
+                .font(.system(size: 13, weight: .medium))
+                .foregroundStyle(Color.quietInk)
+                .padding(.horizontal, 12)
+                .frame(minHeight: QuietLayout.detailActionHeight)
+                .background(Color.quietInk.opacity(0.06), in: RoundedRectangle(cornerRadius: 4))
+                .accessibilityLabel("编辑内容")
                 Button(action: { dismiss() }) {
                     Image(systemName: "xmark")
-                        .frame(width: 34, height: 34)
+                        .frame(width: QuietLayout.detailActionHeight, height: QuietLayout.detailActionHeight)
                 }
                 .buttonStyle(.plain)
                 .foregroundStyle(Color.quietMuted)
                 .accessibilityLabel("关闭详情")
             }
-            .frame(maxWidth: QuietLayout.writingColumn)
+            .frame(maxWidth: QuietLayout.detailColumn)
             .padding(.horizontal, QuietLayout.contentPadding)
             .frame(maxWidth: .infinity)
             .frame(height: 60)
@@ -59,7 +70,7 @@ struct QuietContentDetailView: View {
                         }
                     }
                 }
-                .frame(maxWidth: 680, alignment: .leading)
+                .frame(maxWidth: QuietLayout.detailColumn, alignment: .leading)
                 .frame(maxWidth: .infinity, alignment: .center)
                 .padding(.horizontal, QuietLayout.contentPadding)
                 .padding(.top, 48)

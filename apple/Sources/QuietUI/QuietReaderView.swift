@@ -34,11 +34,17 @@ public final class QuietReaderModel: ObservableObject {
         }
     }
 
-    public func save(text: String, body: JSONValue? = nil) {
+    public func save(text: String, body: JSONValue? = nil, editingContentID: String? = nil) {
         guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
         Task {
-            guard let content = await engine.save(text: text, body: body) else { return }
-            contents.removeAll { QuietDemoData.isDemo($0) || $0.id == content.id }
+            let content: QuietContent?
+            if let editingContentID, !editingContentID.hasPrefix("demo-") {
+                content = await engine.update(contentID: editingContentID, text: text, body: body)
+            } else {
+                content = await engine.save(text: text, body: body)
+            }
+            guard let content else { return }
+            contents.removeAll { QuietDemoData.isDemo($0) || $0.id == content.id || $0.id == editingContentID }
             contents.insert(content, at: 0)
             isShowingDemo = false
             isComposerPresented = false
@@ -78,7 +84,7 @@ public struct QuietReaderView: View {
     @State private var isSearchPresented = false
     @State private var isTagPopoverPresented = false
     @State private var isContainerPopoverPresented = false
-    @State private var selectedContent: QuietContent?
+    @State private var presentedSheet: QuietPresentedSheet?
 
     public init(model: QuietReaderModel) {
         _model = StateObject(wrappedValue: model)
@@ -118,7 +124,7 @@ public struct QuietReaderView: View {
                         LazyVStack(alignment: .leading, spacing: 0) {
                             ForEach(Array(model.visibleContents.enumerated()), id: \.element.id) { index, content in
                                 QuietContentRow(content: content, isFirst: index == 0) {
-                                    selectedContent = content
+                                    presentedSheet = .detail(content)
                                 }
                             }
                         }
@@ -131,40 +137,28 @@ public struct QuietReaderView: View {
                 .padding(.bottom, 120)
             }
             .background(Color.quietPaper)
+            .scrollIndicators(.hidden)
         }
         .background(Color.quietPaper.ignoresSafeArea())
         .task { model.load() }
         #if os(iOS)
-        .fullScreenCover(isPresented: $model.isComposerPresented) {
-            QuietComposerView(bridge: MarkdownEditorBridge()) { text, body in
-                model.save(text: text, body: body)
-            }
+        .fullScreenCover(item: $presentedSheet, onDismiss: dismissSheet) { sheet in
+            sheetContent(sheet)
         }
         #else
-        .sheet(isPresented: $model.isComposerPresented) {
-            QuietComposerView(bridge: MarkdownEditorBridge()) { text, body in
-                model.save(text: text, body: body)
-            }
-            .frame(minWidth: 780, minHeight: 620)
+        .sheet(item: $presentedSheet, onDismiss: dismissSheet) { sheet in
+            sheetContent(sheet)
+                .frame(minWidth: sheet.isComposer ? 780 : 620, minHeight: sheet.isComposer ? 620 : 520)
         }
         #endif
         .overlay(alignment: .bottomTrailing) {
             QuietComposeButton {
                 model.isComposerPresented = true
+                presentedSheet = .composer(nil)
             }
             .padding(.trailing, QuietLayout.composeTrailingPadding)
             .padding(.bottom, QuietLayout.composeBottomPadding)
         }
-        #if os(iOS)
-        .fullScreenCover(item: $selectedContent) { content in
-            QuietContentDetailView(content: content)
-        }
-        #else
-        .sheet(item: $selectedContent) { content in
-            QuietContentDetailView(content: content)
-                .frame(minWidth: 620, minHeight: 520)
-        }
-        #endif
     }
 
     private var tagOptions: [QuietFilterOption] {
@@ -207,6 +201,43 @@ public struct QuietReaderView: View {
     private func clearFilter() {
         model.activeTag = nil
         model.activeContainer = nil
+    }
+
+    @ViewBuilder
+    private func sheetContent(_ sheet: QuietPresentedSheet) -> some View {
+        switch sheet {
+        case .detail(let content):
+            QuietContentDetailView(content: content) {
+                presentedSheet = .composer(content)
+                model.isComposerPresented = true
+            }
+        case .composer(let content):
+            QuietComposerView(initialText: content?.markdown ?? content?.plainText ?? "", bridge: MarkdownEditorBridge()) { text, body in
+                model.save(text: text, body: body, editingContentID: content?.id)
+            }
+        }
+    }
+
+    private func dismissSheet() {
+        model.isComposerPresented = false
+        presentedSheet = nil
+    }
+}
+
+private enum QuietPresentedSheet: Identifiable {
+    case detail(QuietContent)
+    case composer(QuietContent?)
+
+    var id: String {
+        switch self {
+        case .detail(let content): return "detail-\(content.id)"
+        case .composer(let content): return "composer-\(content?.id ?? "new")"
+        }
+    }
+
+    var isComposer: Bool {
+        if case .composer = self { return true }
+        return false
     }
 }
 
@@ -332,7 +363,7 @@ private struct QuietTopBar: View {
                     isTagPopoverPresented.toggle()
                 } label: {
                     Image(systemName: "tag")
-                        .frame(width: 34, height: 34)
+                        .frame(width: QuietLayout.iconButtonSize, height: QuietLayout.iconButtonSize)
                 }
                 .buttonStyle(QuietIconButtonStyle(isSelected: activeTag != nil))
                 .popover(isPresented: $isTagPopoverPresented, arrowEdge: .top) {
@@ -353,7 +384,7 @@ private struct QuietTopBar: View {
                     isContainerPopoverPresented.toggle()
                 } label: {
                     Image(systemName: "folder")
-                        .frame(width: 34, height: 34)
+                        .frame(width: QuietLayout.iconButtonSize, height: QuietLayout.iconButtonSize)
                 }
                 .buttonStyle(QuietIconButtonStyle(isSelected: activeContainer != nil))
                 .popover(isPresented: $isContainerPopoverPresented, arrowEdge: .top) {
@@ -385,7 +416,7 @@ private struct QuietTopBar: View {
     private func quietIconButton(systemImage: String, label: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Image(systemName: systemImage)
-                .frame(width: 34, height: 34)
+                .frame(width: QuietLayout.iconButtonSize, height: QuietLayout.iconButtonSize)
         }
         .buttonStyle(QuietIconButtonStyle())
         .help(label)
@@ -572,15 +603,16 @@ private struct QuietContentRow: View {
                     .animation(.easeInOut(duration: 0.18), value: showsTags)
                 }
             }
-            .padding(.trailing, 36)
+            .padding(.trailing, 44)
 
             QuietDetailButton(action: onOpenDetail)
                 .opacity(showsDetailAction ? 1 : 0)
-                .allowsHitTesting(showsDetailAction)
+                .zIndex(2)
         }
         .padding(.top, isFirst ? 0 : QuietLayout.rowTopPadding)
         .padding(.bottom, QuietLayout.rowBottomPadding)
         .frame(maxWidth: .infinity, alignment: .leading)
+        .contentShape(Rectangle())
         .overlay(alignment: .top) {
             if !isFirst {
                 Rectangle()
@@ -621,10 +653,11 @@ private struct QuietDetailButton: View {
             Image(systemName: "arrow.up.right")
                 .font(.system(size: 13, weight: .medium))
                 .foregroundStyle(Color.quietMuted)
-                .frame(width: 28, height: 28)
+                .frame(width: 40, height: 40)
                 .contentShape(Circle())
         }
         .buttonStyle(.plain)
+        .frame(width: QuietLayout.detailActionHeight, height: QuietLayout.detailActionHeight)
         .background(Color.quietPaper, in: Circle())
         .overlay {
             Circle()

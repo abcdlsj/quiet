@@ -79,4 +79,24 @@ public actor QuietSyncEngine {
             return provisional
         }
     }
+
+    public func update(contentID: String, text: String, body: JSONValue? = nil) async -> QuietContent? {
+        let input = PatchContentInput(plainText: text, body: body, markdown: text)
+        do {
+            let content = try await api.patchContent(id: contentID, input: input)
+            try? await cache.replace(contents: [content])
+            return content
+        } catch {
+            guard var current = await cache.current().contents[contentID] else { return nil }
+            current.plainText = text
+            current.body = body
+            current.markdown = text
+            current.revision = max(current.revision + 1, 1)
+            current.mutationID = input.mutationID
+            current.updatedAt = .now
+            try? await cache.replace(contents: [current])
+            _ = try? await cache.enqueue(PendingMutation(contentID: contentID, patch: input))
+            return current
+        }
+    }
 }

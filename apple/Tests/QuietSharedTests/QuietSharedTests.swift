@@ -40,6 +40,23 @@ final class QuietSharedTests: XCTestCase {
         XCTAssertEqual(model.visibleContents.map(\.id), ["demo-short", "demo-capture"])
     }
 
+    func testOfflineUpdateQueuesPatchAndUpdatesCache() async throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let cache = QuietCache(fileURL: directory.appendingPathComponent("cache.json"))
+        let original = QuietContent(id: "content-1", plainText: "原文")
+        try await cache.replace(contents: [original])
+        let api = QuietAPIClient(baseURL: URL(string: "http://127.0.0.1:1")!)
+        let engine = QuietSyncEngine(api: api, cache: cache)
+
+        let updated = await engine.update(contentID: original.id, text: "修改后的内容")
+
+        XCTAssertEqual(updated?.plainText, "修改后的内容")
+        let snapshot = await cache.current()
+        XCTAssertEqual(snapshot.contents[original.id]?.plainText, "修改后的内容")
+        XCTAssertEqual(snapshot.pending.count, 1)
+        XCTAssertEqual(snapshot.pending.first?.patch?.plainText, "修改后的内容")
+    }
+
     func testCachePersistsAndAppliesDelete() async throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         let cache = QuietCache(fileURL: directory.appendingPathComponent("cache.json"))
