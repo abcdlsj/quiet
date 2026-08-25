@@ -16,12 +16,7 @@ struct QuietContentDetailView: View {
                 Button(action: onEdit) {
                     Label("编辑", systemImage: "pencil")
                 }
-                .buttonStyle(.plain)
-                .font(.system(size: 13, weight: .medium))
-                .foregroundStyle(Color.quietInk)
-                .padding(.horizontal, 12)
-                .frame(minHeight: QuietLayout.detailActionHeight)
-                .background(Color.quietInk.opacity(0.06), in: RoundedRectangle(cornerRadius: 4))
+                .buttonStyle(QuietActionButtonStyle(role: .secondary))
                 .accessibilityLabel("编辑内容")
                 Button(action: { dismiss() }) {
                     Image(systemName: "xmark")

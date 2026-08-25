@@ -75,11 +75,7 @@ public struct QuietEditorToolbar: View {
             Button(action: onSave) {
                 Label("保存", systemImage: "checkmark")
             }
-            .buttonStyle(.plain)
-            .padding(.horizontal, 16)
-            .frame(minHeight: 38)
-            .background(Color.quietInk, in: RoundedRectangle(cornerRadius: 3))
-            .foregroundStyle(Color.quietPaper)
+            .buttonStyle(QuietActionButtonStyle(role: .primary))
             .accessibilityLabel("保存")
         }
         .font(.system(size: 14, weight: .medium))

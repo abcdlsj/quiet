@@ -81,6 +81,13 @@ enum QuietLayout {
         return 34
         #endif
     }()
+    static let actionButtonHeight: CGFloat = {
+        #if os(iOS)
+        return 44
+        #else
+        return 36
+        #endif
+    }()
 }
 
 extension Color {
@@ -91,4 +98,63 @@ extension Color {
     static let quietFaint = Color(red: 216 / 255, green: 216 / 255, blue: 210 / 255)
     static let quietLine = quietInk.opacity(0.09)
     static let quietAccent = Color(red: 103 / 255, green: 104 / 255, blue: 97 / 255)
+}
+
+enum QuietActionButtonRole {
+    case primary
+    case secondary
+}
+
+struct QuietActionButtonStyle: ButtonStyle {
+    let role: QuietActionButtonRole
+
+    func makeBody(configuration: Configuration) -> some View {
+        QuietActionButtonLabel(configuration: configuration, role: role)
+    }
+}
+
+private struct QuietActionButtonLabel: View {
+    let configuration: ButtonStyle.Configuration
+    let role: QuietActionButtonRole
+    @State private var isHovering = false
+
+    private var isHighlighted: Bool {
+        isHovering || configuration.isPressed
+    }
+
+    private var foreground: Color {
+        role == .primary ? Color.quietPaper : Color.quietInk
+    }
+
+    private var fill: Color {
+        switch role {
+        case .primary:
+            return isHighlighted ? Color.quietAccent : Color.quietInk
+        case .secondary:
+            return isHighlighted ? Color.quietInk.opacity(0.12) : Color.quietInk.opacity(0.06)
+        }
+    }
+
+    private var border: Color {
+        role == .primary ? Color.quietInk : Color.quietFaint
+    }
+
+    var body: some View {
+        configuration.label
+            .labelStyle(.titleAndIcon)
+            .font(.system(size: 13, weight: .medium))
+            .foregroundStyle(foreground)
+            .padding(.horizontal, role == .primary ? 16 : 13)
+            .frame(minHeight: QuietLayout.actionButtonHeight)
+            .background(fill, in: RoundedRectangle(cornerRadius: 5, style: .continuous))
+            .overlay {
+                RoundedRectangle(cornerRadius: 5, style: .continuous)
+                    .stroke(border.opacity(role == .primary ? 0.9 : 0.8), lineWidth: 1)
+            }
+            .contentShape(RoundedRectangle(cornerRadius: 5, style: .continuous))
+            .scaleEffect(configuration.isPressed ? 0.97 : 1)
+            .animation(.easeOut(duration: 0.14), value: isHighlighted)
+            .animation(.easeOut(duration: 0.1), value: configuration.isPressed)
+            .onHover { isHovering = $0 }
+    }
 }
