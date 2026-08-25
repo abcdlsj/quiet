@@ -18,3 +18,5 @@ QUIET_SERVER=http://127.0.0.1:8080 swift run QuietMac
 编辑器当前是明确标注的 Markdown/纯文本 MVP：`QuietComposerView` 使用系统 `TextEditor`，`MarkdownEditorBridge` 负责 Markdown ↔ ProseMirror JSON 投影。`QuietEditorBridge` 是未来接入 WebKit/Tiptap 或原生 ProseMirror 的边界；目前没有把 TextEditor 伪装成 Tiptap。
 
 当服务端没有内容时，`QuietReaderModel` 会先展示 `QuietDemoData` 中的 5 条本地教学内容（短句、入门、写入、搜索、整理）。它们使用 `demo-` 命名空间，不会写入 API；用户第一次保存后即从阅读流移除。SwiftUI 共享 HTML demo 的纸白背景、`quiet.` 字标、搜索/标签/目录入口、连续流留白与圆形写入入口；macOS/iOS 的阅读和写作内容列最大宽度统一为 740pt，编辑工具栏固定在顶部并全部使用 SF Symbols。
+
+条目详情不是默认导航层级：macOS 悬停内容后会出现 `arrow.up.right` 详情按钮，iOS 直接显示同一按钮；详情页包含正文、Tag、更新时间、revision 和附件。标签与目录使用共享 popover，空态和计数均有明确文案。

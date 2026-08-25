@@ -1,5 +1,6 @@
 import XCTest
 @testable import QuietShared
+@testable import QuietUI
 
 final class QuietSharedTests: XCTestCase {
     func testJSONValueAndMarkdownBridgeRoundTrip() throws {
@@ -26,6 +27,17 @@ final class QuietSharedTests: XCTestCase {
         XCTAssertTrue(contents.allSatisfy(QuietDemoData.isDemo))
         XCTAssertTrue(contents.contains { $0.plainText.contains("全文索引") })
         XCTAssertTrue(contents.contains { $0.plainText == "先写下来。" })
+    }
+
+    @MainActor
+    func testReaderModelFiltersByTagWithoutSearchText() {
+        let cacheURL = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString).appendingPathComponent("cache.json")
+        let api = QuietAPIClient(baseURL: URL(string: "http://127.0.0.1:1")!)
+        let model = QuietReaderModel(engine: QuietSyncEngine(api: api, cache: QuietCache(fileURL: cacheURL)))
+
+        model.activeTag = "写入"
+
+        XCTAssertEqual(model.visibleContents.map(\.id), ["demo-short", "demo-capture"])
     }
 
     func testCachePersistsAndAppliesDelete() async throws {
