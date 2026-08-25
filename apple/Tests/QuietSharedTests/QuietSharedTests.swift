@@ -54,6 +54,16 @@ final class QuietSharedTests: XCTestCase {
         XCTAssertEqual(QuietRichTextCodec.markdown(from: result.attributedText), "![pixel.png](/v1/attachments/att-1)")
     }
 
+    func testUnixLineNavigationBoundaries() {
+        let text = "第一行\nsecond line"
+        let value = text as NSString
+
+        XCTAssertEqual(QuietTextEditingNavigation.lineStart(in: value, location: 2), 0)
+        XCTAssertEqual(QuietTextEditingNavigation.lineEnd(in: value, location: 2), 3)
+        XCTAssertEqual(QuietTextEditingNavigation.lineStart(in: value, location: 6), 4)
+        XCTAssertEqual(QuietTextEditingNavigation.lineEnd(in: value, location: 6), value.length)
+    }
+
     func testWireModelsUseSnakeCase() throws {
         let input = CreateContentInput(mutationID: "m-1", plainText: "hello", containerIDs: ["box-1"])
         let data = try QuietJSON.encoder().encode(input)

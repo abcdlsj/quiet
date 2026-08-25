@@ -1,6 +1,30 @@
 import SwiftUI
 import Foundation
 
+/// Line-boundary movement shared by the AppKit and UIKit text-view wrappers.
+/// The native controls already provide the usual Command-A select-all action;
+/// these helpers add Command-E and the Unix/Emacs Control-A/Control-E pair
+/// without changing selection semantics.
+enum QuietTextEditingNavigation {
+    static func lineStart(in text: NSString, location: Int) -> Int {
+        lineRange(in: text, location: location).location
+    }
+
+    static func lineEnd(in text: NSString, location: Int) -> Int {
+        let range = lineRange(in: text, location: location)
+        var end = NSMaxRange(range)
+        if end > range.location && text.character(at: end - 1) == 10 {
+            end -= 1
+        }
+        return end
+    }
+
+    private static func lineRange(in text: NSString, location: Int) -> NSRange {
+        let clamped = min(max(location, 0), text.length)
+        return text.lineRange(for: NSRange(location: clamped, length: 0))
+    }
+}
+
 #if os(macOS)
 import AppKit
 
@@ -24,7 +48,7 @@ struct QuietRichTextEditor: NSViewRepresentable {
         scrollView.hasHorizontalScroller = false
         scrollView.autohidesScrollers = true
 
-        let textView = NSTextView(frame: .zero)
+        let textView = QuietMacTextView(frame: .zero)
         textView.delegate = context.coordinator
         textView.isEditable = true
         textView.isSelectable = true
@@ -103,6 +127,56 @@ struct QuietRichTextEditor: NSViewRepresentable {
     }
 }
 
+private final class QuietMacTextView: NSTextView {
+    override func performKeyEquivalent(with event: NSEvent) -> Bool {
+        if handleQuietShortcut(event) { return true }
+        return super.performKeyEquivalent(with: event)
+    }
+
+    override func keyDown(with event: NSEvent) {
+        if handleQuietShortcut(event) { return }
+        super.keyDown(with: event)
+    }
+
+    private func handleQuietShortcut(_ event: NSEvent) -> Bool {
+        let modifiers = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
+        let key = event.charactersIgnoringModifiers?.lowercased()
+        if modifiers == .command {
+            if key == "a" {
+                selectAll(nil)
+                return true
+            }
+            if key == "e" {
+                moveToLineEnd()
+                return true
+            }
+        }
+        if modifiers == .control {
+            if key == "a" {
+                moveToLineStart()
+                return true
+            }
+            if key == "e" {
+                moveToLineEnd()
+                return true
+            }
+        }
+        return false
+    }
+
+    private func moveToLineStart() {
+        let location = QuietTextEditingNavigation.lineStart(in: string as NSString, location: selectedRange().location)
+        setSelectedRange(NSRange(location: location, length: 0))
+        scrollRangeToVisible(selectedRange())
+    }
+
+    private func moveToLineEnd() {
+        let location = QuietTextEditingNavigation.lineEnd(in: string as NSString, location: selectedRange().location)
+        setSelectedRange(NSRange(location: location, length: 0))
+        scrollRangeToVisible(selectedRange())
+    }
+}
+
 #elseif os(iOS)
 import UIKit
 
@@ -119,7 +193,7 @@ struct QuietRichTextEditor: UIViewRepresentable {
     }
 
     func makeUIView(context: Context) -> UITextView {
-        let textView = UITextView()
+        let textView = QuietIOSTextView()
         textView.delegate = context.coordinator
         textView.isEditable = true
         textView.isSelectable = true
@@ -164,6 +238,35 @@ struct QuietRichTextEditor: UIViewRepresentable {
             }
         } else if !isFocused, textView.isFirstResponder {
             textView.resignFirstResponder()
+        }
+    }
+
+    private final class QuietIOSTextView: UITextView {
+        override var keyCommands: [UIKeyCommand]? {
+            var commands = super.keyCommands ?? []
+            commands.append(UIKeyCommand(input: "a", modifierFlags: .command, action: #selector(selectAllCommand(_:))))
+            commands.append(UIKeyCommand(input: "e", modifierFlags: .command, action: #selector(moveToLineEndCommand(_:))))
+            commands.append(UIKeyCommand(input: "a", modifierFlags: .control, action: #selector(moveToLineStartCommand(_:))))
+            commands.append(UIKeyCommand(input: "e", modifierFlags: .control, action: #selector(moveToLineEndCommand(_:))))
+            return commands
+        }
+
+        @objc private func selectAllCommand(_ sender: UIKeyCommand) {
+            selectAll(nil)
+        }
+
+        @objc private func moveToLineStartCommand(_ sender: UIKeyCommand) {
+            selectedRange = NSRange(
+                location: QuietTextEditingNavigation.lineStart(in: text as NSString, location: selectedRange.location),
+                length: 0
+            )
+        }
+
+        @objc private func moveToLineEndCommand(_ sender: UIKeyCommand) {
+            selectedRange = NSRange(
+                location: QuietTextEditingNavigation.lineEnd(in: text as NSString, location: selectedRange.location),
+                length: 0
+            )
         }
     }
 
