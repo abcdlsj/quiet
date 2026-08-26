@@ -80,33 +80,3 @@ public struct QuietTable: Codable, Equatable, Hashable, Identifiable, Sendable {
         case hasHeader = "has_header"
     }
 }
-
-public extension QuietTable {
-    /// A compact, selectable preview used inside the native text view. The
-    /// whole preview is one link-like block; tapping it opens the real cell
-    /// editor instead of exposing an unusable stream of delimiters.
-    var previewText: String {
-        let width = max(8, rows.flatMap { $0 }.map(\.count).max() ?? 8)
-        let cellWidth = min(max(width, 8), 18)
-        func line(_ junction: String, _ fill: String) -> String {
-            junction + Array(repeating: String(repeating: fill, count: cellWidth), count: columnCount).joined(separator: junction) + junction
-        }
-        func row(_ values: [String]) -> String {
-            let cells = (0..<columnCount).map { index in
-                let value = index < values.count ? values[index] : ""
-                let clipped = String(value.prefix(cellWidth))
-                return " " + clipped.padding(toLength: cellWidth, withPad: " ", startingAt: 0) + " "
-            }
-            return "│" + cells.joined(separator: "│") + "│"
-        }
-
-        guard let first = rows.first else { return "▦ 空表格" }
-        var lines = [line("┌", "─"), row(first)]
-        if rows.count > 1 {
-            lines.append(line("├", "─"))
-            lines.append(contentsOf: rows.dropFirst().map(row))
-        }
-        lines.append(line("└", "─"))
-        return lines.joined(separator: "\n") + "\n▦ 点击编辑表格"
-    }
-}

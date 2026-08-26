@@ -56,7 +56,7 @@ swift test
 QUIET_SERVER=http://127.0.0.1:8080 swift run QuietMac
 ```
 
-iPhone 使用全屏 composer，编辑 toolbar 固定在顶部；macOS 使用独立编辑 sheet。编辑区使用 UIKit/AppKit 原生富文本视图，粗体、斜体、下划线、标题、列表、任务清单、引用和链接直接作用于属性字符串，输入时不会显示 Markdown 标记；任务清单支持点击/轻触切换状态、回车连续创建下一项，并投影为 ProseMirror `task_list/task_item` 与 Markdown `- [ ]` / `- [x]`。工具栏的表格按钮会插入标准 ProseMirror `table/table_row/table_cell`，点击表格预览打开共享的原生 SwiftUI 单元格编辑器，可增删行列并导出 GFM Markdown。`⌘A` 选择全部，`⌘E` 跳到当前行末，`Ctrl-A/Ctrl-E` 提供 Unix/Emacs 风格的行首/行末移动。图片按钮调用系统图片选择器，选择后通过 `/v1/attachments` 上传并把附件 ID/URL 写入文档。保存时由 `QuietRichTextCodec` 投影为 ProseMirror JSON、纯文本和 Markdown。当前不引入没有完整跨平台表格语义的第三方 Swift 编辑器；若未来需要合并单元格、嵌套块和协同编辑，可在同一节点模型上接入 Tiptap/ProseMirror WebKit。
+iPhone 使用全屏 composer，编辑 toolbar 固定在顶部；macOS 使用独立编辑 sheet。编辑区使用 UIKit/AppKit 原生富文本视图，粗体、斜体、下划线、标题、列表、任务清单、引用和链接直接作用于属性字符串，输入时不会显示 Markdown 标记；任务清单支持点击/轻触切换状态、回车连续创建下一项，并投影为 ProseMirror `task_list/task_item` 与 Markdown `- [ ]` / `- [x]`。工具栏的表格按钮会插入标准 ProseMirror `table/table_row/table_cell`，表格在编辑器中直接渲染为原生表格附件，不再注册 `quiet://` 链接或触发系统弹窗；选中表格后再次点击表格按钮可打开共享的原生 SwiftUI 单元格编辑器，可增删行列并导出 GFM Markdown。`⌘A` 选择全部，`⌘E` 跳到当前行末，`Ctrl-A/Ctrl-E` 提供 Unix/Emacs 风格的行首/行末移动。图片按钮调用系统图片选择器，选择后通过 `/v1/attachments` 上传并把附件 ID/URL 写入文档。保存时由 `QuietRichTextCodec` 投影为 ProseMirror JSON、纯文本和 Markdown。当前不引入没有完整跨平台表格语义的第三方 Swift 编辑器；若未来需要合并单元格、嵌套块和协同编辑，可在同一节点模型上接入 Tiptap/ProseMirror WebKit。
 
 首次连接到空服务端时，Apple 客户端会显示 5 条本地入门示例，覆盖短句、阅读流、`+` 写入、搜索和之后整理的用法；这些示例不会上传，保存第一条自己的内容后会自动隐藏。macOS/iOS SwiftUI 共享静态 demo 的纸白背景、`quiet.` 字标、顶部搜索/标签/目录入口、连续流留白和独立圆形写入入口；阅读列、写作列和顶部工具栏保持同一最大内容宽度，工具栏与主写入入口使用 SF Symbols。
 

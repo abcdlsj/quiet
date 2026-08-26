@@ -28,7 +28,6 @@ enum QuietRichTextCodec {
     static let tableIDAttribute = NSAttributedString.Key("quiet.tableID")
     static let tableAttribute = NSAttributedString.Key("quiet.table")
     static let taskToggleURL = URL(string: "quiet://task-toggle")!
-    static let tableEditURLPrefix = "quiet://table/"
     static let baseFontSize: CGFloat = 22
     static let headingFontSize: CGFloat = 30
 
@@ -156,9 +155,8 @@ enum QuietRichTextCodec {
             if let tableValue = table(in: attributes), isTableOnly(attributedText, range: contentRange) {
                 blocks.append(tableNode(tableValue))
                 var next = NSMaxRange(paragraphRange)
-                // The native preview is intentionally multi-line. Consume
-                // all of its visual lines as one document block rather than
-                // serializing each line as a duplicate table node.
+                // Keep this tolerant of older preview-based documents: if a
+                // stored marker spans visual lines, consume them as one block.
                 while next < attributedText.length {
                     let nextRange = string.paragraphRange(for: NSRange(location: next, length: 0))
                     let nextAttributes = nextRange.length > 0 ? attributedText.attributes(at: nextRange.location, effectiveRange: nil) : [:]
@@ -569,10 +567,10 @@ enum QuietRichTextCodec {
         attributes[tableAttribute] = table
         attributes[tableIDAttribute] = table.id
         attributes[blockTypeAttribute] = "table"
-        attributes[.link] = URL(string: tableEditURLPrefix + table.id)
+        attributes[.attachment] = QuietTableRenderer.attachment(for: table)
         attributes[.font] = systemFont(size: 14)
         attributes[.foregroundColor] = inkColor
-        return NSAttributedString(string: table.previewText, attributes: attributes)
+        return NSAttributedString(string: "\u{FFFC}", attributes: attributes)
     }
 
     static func tableID(in attributedText: NSAttributedString, at location: Int) -> String? {

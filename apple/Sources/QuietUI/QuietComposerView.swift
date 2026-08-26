@@ -66,8 +66,7 @@ public struct QuietComposerView: View {
                 typingAttributes: $typingAttributes,
                 isFocused: $isEditorFocused,
                 historyCommand: historyCommand,
-                historyToken: historyToken,
-                onTable: { id in editingTable = tables[id] }
+                historyToken: historyToken
             )
                 .contentShape(Rectangle())
                 .overlay(alignment: .topLeading) {
@@ -149,6 +148,12 @@ public struct QuietComposerView: View {
             isEditorFocused = true
             return
         }
+        if command == .table,
+           let tableID = selectedTableID {
+            editingTable = tables[tableID]
+            isEditorFocused = false
+            return
+        }
         let result = QuietRichTextCodec.applying(
             command,
             to: attributedText,
@@ -161,9 +166,18 @@ public struct QuietComposerView: View {
         if command == .table,
            let tableID = QuietRichTextCodec.tableID(in: result.attributedText, at: max(0, result.selectedRange.location - 1)) {
             tables[tableID] = QuietRichTextCodec.tables(from: QuietRichTextCodec.document(from: result.attributedText))[tableID]
-            editingTable = tables[tableID]
         }
         isEditorFocused = true
+    }
+
+    private var selectedTableID: String? {
+        let locations = [selectedRange.location, max(0, selectedRange.location - 1)]
+        for location in locations {
+            if let id = QuietRichTextCodec.tableID(in: attributedText, at: location) {
+                return id
+            }
+        }
+        return nil
     }
 
     private func commitTable(_ table: QuietTable) {

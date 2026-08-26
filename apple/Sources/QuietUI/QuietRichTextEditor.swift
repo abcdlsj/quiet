@@ -1,13 +1,6 @@
 import SwiftUI
 import Foundation
 
-private func quietTableID(from url: URL) -> String? {
-    let value = url.absoluteString
-    guard value.hasPrefix(QuietRichTextCodec.tableEditURLPrefix) else { return nil }
-    let id = String(value.dropFirst(QuietRichTextCodec.tableEditURLPrefix.count))
-    return id.isEmpty ? nil : id
-}
-
 /// Line-boundary movement shared by the AppKit and UIKit text-view wrappers.
 /// The native controls already provide the usual Command-A select-all action;
 /// these helpers add Command-E and the Unix/Emacs Control-A/Control-E pair
@@ -42,7 +35,6 @@ struct QuietRichTextEditor: NSViewRepresentable {
     @Binding var isFocused: Bool
     let historyCommand: EditorCommand?
     let historyToken: Int
-    let onTable: ((String) -> Void)?
 
     func makeCoordinator() -> Coordinator {
         Coordinator(self)
@@ -139,10 +131,6 @@ struct QuietRichTextEditor: NSViewRepresentable {
 
         func textView(_ textView: NSTextView, clickedOnLink link: Any, at charIndex: Int) -> Bool {
             guard let url = link as? URL else { return true }
-            if let tableID = quietTableID(from: url) {
-                parent.onTable?(tableID)
-                return false
-            }
             guard url == QuietRichTextCodec.taskToggleURL else { return true }
             parent.attributedText = QuietRichTextCodec.toggledTask(in: textView.attributedString(), at: charIndex)
             parent.selectedRange = textView.selectedRange()
@@ -231,7 +219,6 @@ struct QuietRichTextEditor: UIViewRepresentable {
     @Binding var isFocused: Bool
     let historyCommand: EditorCommand?
     let historyToken: Int
-    let onTable: ((String) -> Void)?
 
     func makeCoordinator() -> Coordinator {
         Coordinator(self)
@@ -340,10 +327,6 @@ struct QuietRichTextEditor: UIViewRepresentable {
         @available(iOS 17.0, *)
         func textView(_ textView: UITextView, primaryActionFor textItem: UITextItem, defaultAction: UIAction) -> UIAction? {
             guard case .link(let url) = textItem.content else { return defaultAction }
-            if let tableID = quietTableID(from: url) {
-                parent.onTable?(tableID)
-                return nil
-            }
             guard url == QuietRichTextCodec.taskToggleURL else { return defaultAction }
             parent.attributedText = QuietRichTextCodec.toggledTask(in: textView.attributedText, at: textItem.range.location)
             parent.selectedRange = textView.selectedRange

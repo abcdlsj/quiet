@@ -81,6 +81,8 @@ final class QuietSharedTests: XCTestCase {
             selectedRange: NSRange(location: 0, length: 0),
             typingAttributes: QuietRichTextCodec.defaultTypingAttributes
         )
+        XCTAssertNotNil(inserted.attributedText.attribute(.attachment, at: 0, effectiveRange: nil))
+        XCTAssertNil(inserted.attributedText.attribute(.link, at: 0, effectiveRange: nil))
         let tableID = try XCTUnwrap(QuietRichTextCodec.tableID(in: inserted.attributedText, at: max(0, inserted.selectedRange.location - 1)))
         let table = QuietTable(id: tableID, rows: [["姓名", "状态"], ["小 quiet", "进行中"]])
         let edited = QuietRichTextCodec.updating(table: table, in: inserted.attributedText)
