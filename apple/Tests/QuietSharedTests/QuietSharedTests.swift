@@ -1,6 +1,29 @@
 import XCTest
+import Foundation
 @testable import QuietShared
 @testable import QuietUI
+
+private final class QuietRecordingURLProtocol: URLProtocol {
+    static var handler: ((URLRequest) -> (HTTPURLResponse, Data))?
+    static var request: URLRequest?
+
+    override class func canInit(with request: URLRequest) -> Bool { true }
+    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+
+    override func startLoading() {
+        Self.request = request
+        guard let handler = Self.handler else {
+            client?.urlProtocol(self, didFailWithError: URLError(.badServerResponse))
+            return
+        }
+        let response = handler(request)
+        client?.urlProtocol(self, didReceive: response.0, cacheStoragePolicy: .notAllowed)
+        client?.urlProtocol(self, didLoad: response.1)
+        client?.urlProtocolDidFinishLoading(self)
+    }
+
+    override func stopLoading() {}
+}
 
 final class QuietSharedTests: XCTestCase {
     func testJSONValueAndMarkdownBridgeRoundTrip() throws {
@@ -128,6 +151,53 @@ final class QuietSharedTests: XCTestCase {
         let object = try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String: Any])
         XCTAssertEqual(object["mutation_id"] as? String, "m-1")
         XCTAssertEqual(object["container_ids"] as? [String], ["box-1"])
+    }
+
+    func testAPIClientUploadsAttachmentWithAuthAndMultipartHeaders() async throws {
+        let attachment = QuietAttachment(
+            id: "att-upload",
+            filename: "photo.jpg",
+            mimeType: "image/jpeg",
+            size: 3,
+            sha256: "abc",
+            url: "/v1/attachments/att-upload"
+        )
+        let responseData = try QuietJSON.encoder().encode(attachment)
+        QuietRecordingURLProtocol.handler = { request in
+            let response = HTTPURLResponse(
+                url: request.url!,
+                statusCode: 201,
+                httpVersion: nil,
+                headerFields: ["Content-Type": "application/json"]
+            )!
+            return (response, responseData)
+        }
+        QuietRecordingURLProtocol.request = nil
+        defer {
+            QuietRecordingURLProtocol.handler = nil
+            QuietRecordingURLProtocol.request = nil
+        }
+
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.protocolClasses = [QuietRecordingURLProtocol.self]
+        let session = URLSession(configuration: configuration)
+        let api = QuietAPIClient(
+            baseURL: URL(string: "http://quiet.test")!,
+            token: "secret-token",
+            session: session
+        )
+        let result = try await api.uploadAttachment(
+            data: Data([0xFF, 0xD8, 0xFF]),
+            filename: "../photo.jpg",
+            mimeType: "image/jpeg"
+        )
+
+        XCTAssertEqual(result.id, attachment.id)
+        let request = try XCTUnwrap(QuietRecordingURLProtocol.request)
+        XCTAssertEqual(request.httpMethod, "POST")
+        XCTAssertEqual(request.value(forHTTPHeaderField: "Authorization"), "Bearer secret-token")
+        XCTAssertTrue(request.value(forHTTPHeaderField: "Content-Type")?.hasPrefix("multipart/form-data; boundary=") == true)
+        XCTAssertEqual(request.value(forHTTPHeaderField: "Accept"), "application/json")
     }
 
     func testDemoDataIsLocalAndNamespaced() {

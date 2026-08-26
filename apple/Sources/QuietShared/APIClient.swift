@@ -61,20 +61,22 @@ public actor QuietAPIClient {
         var request = URLRequest(url: baseURL.appendingPathComponent("v1/attachments"))
         request.httpMethod = "POST"
         request.setValue("multipart/form-data; boundary=\(boundary)", forHTTPHeaderField: "Content-Type")
+        request.setValue("application/json", forHTTPHeaderField: "Accept")
+        request.timeoutInterval = 120
 
         var body = Data()
         appendMultipartField("mutation_id", value: mutationID, boundary: boundary, to: &body)
         if let contentID, !contentID.isEmpty {
             appendMultipartField("content_id", value: contentID, boundary: boundary, to: &body)
         }
-        let safeFilename = filename.replacingOccurrences(of: "\"", with: "")
+        let safeFilename = multipartFilename(filename)
+        let safeMimeType = multipartMimeType(mimeType)
         body.append(Data("--\(boundary)\r\n".utf8))
         body.append(Data("Content-Disposition: form-data; name=\"file\"; filename=\"\(safeFilename)\"\r\n".utf8))
-        body.append(Data("Content-Type: \(mimeType)\r\n\r\n".utf8))
+        body.append(Data("Content-Type: \(safeMimeType)\r\n\r\n".utf8))
         body.append(data)
         body.append(Data("\r\n--\(boundary)--\r\n".utf8))
-        request.httpBody = body
-        return try await perform(request)
+        return try await perform(request, uploadBody: body)
     }
 
     public func sync(cursor: String = "0", limit: Int = 100) async throws -> SyncResponse {
@@ -100,23 +102,53 @@ public actor QuietAPIClient {
         return try await perform(request)
     }
 
-    private func perform<T: Decodable>(_ request: URLRequest) async throws -> T {
+    private func perform<T: Decodable>(_ request: URLRequest, uploadBody: Data? = nil) async throws -> T {
         var request = request
         if let token, !token.isEmpty { request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization") }
         let data: Data
         let response: URLResponse
         do {
-            (data, response) = try await session.data(for: request)
+            if let uploadBody {
+                (data, response) = try await session.upload(for: request, from: uploadBody)
+            } else {
+                (data, response) = try await session.data(for: request)
+            }
         } catch {
             throw QuietAPIError.transport(error.localizedDescription)
         }
         guard let http = response as? HTTPURLResponse else { throw QuietAPIError.invalidResponse }
         guard (200..<300).contains(http.statusCode) else {
             if let error = try? QuietJSON.decoder().decode(ErrorResponse.self, from: data) { throw QuietAPIError.server(error) }
-            throw QuietAPIError.invalidResponse
+            let detail = String(data: data, encoding: .utf8)?.trimmingCharacters(in: .whitespacesAndNewlines)
+            if let detail, !detail.isEmpty {
+                throw QuietAPIError.transport("HTTP \(http.statusCode): \(detail)")
+            }
+            throw QuietAPIError.transport("HTTP \(http.statusCode)")
         }
         do { return try QuietJSON.decoder().decode(T.self, from: data) }
         catch { throw QuietAPIError.transport("decode response: \(error.localizedDescription)") }
+    }
+
+    /// Multipart headers are parsed by both Go's MIME reader and URLSession.
+    /// Strip path components/control characters so a user-provided filename
+    /// cannot break the part headers or escape the server's attachment dir.
+    private func multipartFilename(_ filename: String) -> String {
+        let path = filename.replacingOccurrences(of: "\\", with: "/")
+        let component = path.split(separator: "/", omittingEmptySubsequences: true).last.map(String.init) ?? ""
+        let cleaned = component
+            .replacingOccurrences(of: "\r", with: "")
+            .replacingOccurrences(of: "\n", with: "")
+            .replacingOccurrences(of: "\"", with: "")
+        return cleaned.isEmpty ? "attachment" : cleaned
+    }
+
+    private func multipartMimeType(_ mimeType: String) -> String {
+        let candidate = mimeType.split(separator: ";", maxSplits: 1, omittingEmptySubsequences: true).first.map(String.init)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        guard !candidate.isEmpty,
+              candidate.allSatisfy({ $0.isASCII && !$0.isWhitespace && $0 != "\r" && $0 != "\n" }) else {
+            return "application/octet-stream"
+        }
+        return candidate
     }
 
     private func appendMultipartField(_ name: String, value: String, boundary: String, to body: inout Data) {

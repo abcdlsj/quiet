@@ -14,10 +14,14 @@ public struct SyncReport: Sendable {
 
 public enum QuietAttachmentError: Error, LocalizedError, Sendable {
     case unavailable
+    case tooLarge(maxBytes: Int64)
 
     public var errorDescription: String? {
         switch self {
         case .unavailable: return "图片上传需要连接到 quiet 服务端"
+        case .tooLarge(let maxBytes):
+            let megabytes = Double(maxBytes) / 1_048_576
+            return String(format: "图片太大，不能超过 %.0f MB", megabytes)
         }
     }
 }

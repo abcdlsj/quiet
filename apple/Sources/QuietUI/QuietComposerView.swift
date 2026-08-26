@@ -5,9 +5,12 @@ import Foundation
 #if os(macOS)
 import AppKit
 import UniformTypeIdentifiers
+import ImageIO
 #elseif os(iOS)
 import PhotosUI
 import UniformTypeIdentifiers
+import ImageIO
+import UIKit
 #endif
 
 public struct QuietComposerView: View {
@@ -26,6 +29,8 @@ public struct QuietComposerView: View {
     private let bridge: any QuietEditorBridge
     private let uploadAttachment: ((Data, String, String) async throws -> QuietAttachment)?
     private let onSaveRichText: (String, JSONValue, String) -> Void
+
+    private static let maxAttachmentBytes: Int64 = 50 * 1024 * 1024
 
     /// Compatibility initializer for callers that only need the plain text
     /// and body projections.
@@ -148,14 +153,23 @@ public struct QuietComposerView: View {
         panel.allowsMultipleSelection = false
         panel.canChooseDirectories = false
         guard panel.runModal() == .OK, let url = panel.url else { return }
+        let hasSecurityScope = url.startAccessingSecurityScopedResource()
+        defer {
+            if hasSecurityScope { url.stopAccessingSecurityScopedResource() }
+        }
         do {
-            let data = try Data(contentsOf: url)
+            let rawData = try Data(contentsOf: url, options: [.mappedIfSafe])
             let type = UTType(filenameExtension: url.pathExtension)
+            let image = normalizedImage(
+                data: rawData,
+                filename: url.lastPathComponent,
+                mimeType: type?.preferredMIMEType ?? "image/jpeg"
+            )
             Task {
                 await uploadImage(
-                    data: data,
-                    filename: url.lastPathComponent,
-                    mimeType: type?.preferredMIMEType ?? "image/jpeg"
+                    data: image.data,
+                    filename: image.filename,
+                    mimeType: image.mimeType
                 )
             }
         } catch {
@@ -171,10 +185,15 @@ public struct QuietComposerView: View {
                 throw QuietAttachmentError.unavailable
             }
             let type = item.supportedContentTypes.first ?? .jpeg
-            await uploadImage(
+            let image = normalizedImage(
                 data: data,
                 filename: "image-\(UUID().uuidString).\(type.preferredFilenameExtension ?? "jpg")",
                 mimeType: type.preferredMIMEType ?? "image/jpeg"
+            )
+            await uploadImage(
+                data: image.data,
+                filename: image.filename,
+                mimeType: image.mimeType
             )
         } catch {
             attachmentError = error.localizedDescription
@@ -186,6 +205,14 @@ public struct QuietComposerView: View {
     private func uploadImage(data: Data, filename: String, mimeType: String) async {
         guard let uploadAttachment else {
             attachmentError = QuietAttachmentError.unavailable.localizedDescription
+            return
+        }
+        guard !data.isEmpty else {
+            attachmentError = "没有读取到图片内容，请重新选择"
+            return
+        }
+        guard Int64(data.count) <= Self.maxAttachmentBytes else {
+            attachmentError = QuietAttachmentError.tooLarge(maxBytes: Self.maxAttachmentBytes).localizedDescription
             return
         }
         do {
@@ -202,6 +229,41 @@ public struct QuietComposerView: View {
         } catch {
             attachmentError = error.localizedDescription
         }
+    }
+
+    private struct NormalizedImage {
+        let data: Data
+        let filename: String
+        let mimeType: String
+    }
+
+    /// Photos on iPhone and macOS are often HEIC. The server can store any
+    /// MIME type, but WebKit cannot render every camera format consistently.
+    /// Transcode only formats that are not reliably displayable, preserving
+    /// PNG/JPEG/GIF/WebP bytes and their filenames whenever possible.
+    private func normalizedImage(data: Data, filename: String, mimeType: String) -> NormalizedImage {
+        let lowerMIMEType = mimeType.lowercased().split(separator: ";", maxSplits: 1).first.map(String.init) ?? ""
+        let displayable = ["image/jpeg", "image/png", "image/gif", "image/webp"].contains(lowerMIMEType)
+        guard !displayable,
+              let jpeg = makeJPEG(data: data),
+              !jpeg.isEmpty else {
+            return NormalizedImage(data: data, filename: filename, mimeType: mimeType)
+        }
+
+        let originalURL = URL(fileURLWithPath: filename)
+        let stem = originalURL.deletingPathExtension().lastPathComponent
+        let safeStem = stem.isEmpty ? "image" : stem
+        return NormalizedImage(data: jpeg, filename: "\(safeStem).jpg", mimeType: "image/jpeg")
+    }
+
+    private func makeJPEG(data: Data) -> Data? {
+        guard let source = CGImageSourceCreateWithData(data as CFData, nil),
+              let image = CGImageSourceCreateImageAtIndex(source, 0, nil) else { return nil }
+        let output = NSMutableData()
+        guard let destination = CGImageDestinationCreateWithData(output, "public.jpeg" as CFString, 1, nil) else { return nil }
+        CGImageDestinationAddImage(destination, image, [kCGImageDestinationLossyCompressionQuality: 0.88] as CFDictionary)
+        guard CGImageDestinationFinalize(destination) else { return nil }
+        return output as Data
     }
 
     private func attachmentSource(for attachment: QuietAttachment) -> String {

@@ -5,6 +5,7 @@ import (
 	"flag"
 	"fmt"
 	"log"
+	"net"
 	"net/http"
 	"os"
 	"os/signal"
@@ -31,9 +32,13 @@ func main() {
 	defer quiet.Close()
 
 	httpServer := &http.Server{Addr: *addr, Handler: quiet.Handler(), ReadHeaderTimeout: 5 * time.Second}
+	listener, err := net.Listen("tcp", *addr)
+	if err != nil {
+		log.Fatalf("quiet: listen on %s: %v", *addr, err)
+	}
 	go func() {
 		log.Printf("quiet server listening on %s (data %s)", *addr, filepath.Clean(*dataDir))
-		if err := httpServer.ListenAndServe(); err != nil && err != http.ErrServerClosed {
+		if err := httpServer.Serve(listener); err != nil && err != http.ErrServerClosed {
 			log.Printf("quiet: %v", err)
 		}
 	}()
