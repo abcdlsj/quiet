@@ -1,3 +1,6 @@
 # Local server state (SQLite, WAL files and uploaded attachments).
 data/
 backups/
+
+# Local dependencies used to bundle the offline Apple Tiptap editor.
+apple/Editor/node_modules/

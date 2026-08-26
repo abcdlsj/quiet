@@ -12,17 +12,14 @@ import UniformTypeIdentifiers
 
 public struct QuietComposerView: View {
     @Environment(\.dismiss) private var dismiss
-    @State private var attributedText: NSAttributedString
-    @State private var selectedRange = NSRange(location: 0, length: 0)
-    @State private var typingAttributes: [NSAttributedString.Key: Any]
+    @State private var latestValue: QuietEditorValue
     @State private var selectedCommand: EditorCommand?
-    @State private var isEditorFocused = false
-    @State private var historyCommand: EditorCommand?
-    @State private var historyToken = 0
     @State private var attachmentError: String?
-    @State private var tables: [String: QuietTable]
-    @State private var editingTable: QuietTable?
-#if os(iOS)
+    @State private var editorError: String?
+    @StateObject private var editorController: QuietWebEditorController
+    private let initialText: String
+    private let initialBody: JSONValue?
+    #if os(iOS)
     @State private var isImagePickerPresented = false
     @State private var selectedPhotoItem: PhotosPickerItem?
 #endif
@@ -42,50 +39,44 @@ public struct QuietComposerView: View {
     /// document when editing an existing item; Markdown remains the exchange
     /// projection used by export and backup.
     public init(initialText: String = "", initialBody: JSONValue? = nil, bridge: any QuietEditorBridge = MarkdownEditorBridge(), uploadAttachment: ((Data, String, String) async throws -> QuietAttachment)? = nil, onSave: @escaping (String, JSONValue, String) -> Void) {
-        let initialAttributedText: NSAttributedString
         if let initialBody {
-            initialAttributedText = QuietRichTextCodec.attributedText(from: initialText, body: initialBody)
+            _latestValue = State(initialValue: QuietEditorValue(
+                body: initialBody,
+                plainText: bridge.plainText(from: initialBody),
+                markdown: ""
+            ))
         } else {
-            initialAttributedText = QuietRichTextCodec.attributedText(from: initialText)
+            _latestValue = State(initialValue: QuietEditorValue(
+                body: bridge.document(from: initialText),
+                plainText: initialText,
+                markdown: initialText
+            ))
         }
-        _attributedText = State(initialValue: initialAttributedText)
-        _typingAttributes = State(initialValue: QuietRichTextCodec.defaultTypingAttributes)
-        _tables = State(initialValue: QuietRichTextCodec.tables(from: QuietRichTextCodec.document(from: initialAttributedText)))
+        self.initialText = initialText
+        self.initialBody = initialBody
         self.bridge = bridge
         self.uploadAttachment = uploadAttachment
         self.onSaveRichText = onSave
+        _editorController = StateObject(wrappedValue: QuietWebEditorController())
     }
 
     public var body: some View {
         VStack(spacing: 0) {
             QuietEditorToolbar(selectedCommand: $selectedCommand, onClose: { dismiss() }, onImage: chooseImage, onSave: save)
                 .zIndex(1)
-            QuietRichTextEditor(
-                attributedText: $attributedText,
-                selectedRange: $selectedRange,
-                typingAttributes: $typingAttributes,
-                isFocused: $isEditorFocused,
-                historyCommand: historyCommand,
-                historyToken: historyToken
+            QuietWebEditor(
+                initialBody: initialBody,
+                initialMarkdown: initialBody == nil ? initialText : nil,
+                initialText: initialText,
+                token: ProcessInfo.processInfo.environment["QUIET_TOKEN"],
+                baseURL: ProcessInfo.processInfo.environment["QUIET_SERVER"] ?? "http://127.0.0.1:8080",
+                controller: editorController,
+                onChange: { value in latestValue = value },
+                onError: { editorError = $0 }
             )
                 .contentShape(Rectangle())
-                .overlay(alignment: .topLeading) {
-                    if attributedText.length == 0 {
-                        Text("写下此刻想留下的东西…")
-                            .font(.system(size: 22, design: .serif))
-                            .foregroundStyle(Color.quietMuted)
-                            .padding(.top, QuietLayout.editorTextInsetTop)
-                            .padding(.leading, QuietLayout.editorTextInsetLeading)
-                            .allowsHitTesting(false)
-                    }
-                }
                 .frame(maxWidth: QuietLayout.writingColumn, maxHeight: .infinity, alignment: .topLeading)
                 .layoutPriority(1)
-                .onChange(of: selectedCommand) { _, command in
-                    guard let command else { return }
-                    selectedCommand = nil
-                    apply(command)
-                }
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
                 .padding(.horizontal, QuietLayout.contentPadding)
                 .padding(.top, 32)
@@ -93,17 +84,17 @@ public struct QuietComposerView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(Color.quietPaper)
         .contentShape(Rectangle())
+        .onChange(of: selectedCommand) { _, command in
+            guard let command else { return }
+            selectedCommand = nil
+            editorController.perform(command)
+        }
         .onAppear {
-            // A new sheet should be ready for typing immediately. This also
-            // avoids relying on a platform-specific first-click focus quirk.
-            isEditorFocused = true
+            editorController.focus()
         }
         .task {
-            // A sheet's native window is attached after `onAppear`; retry on
-            // the next run-loop turn so the native editor can become first
-            // responder on both macOS and iOS.
             await Task.yield()
-            isEditorFocused = true
+            editorController.focus()
         }
 #if os(iOS)
         .photosPicker(isPresented: $isImagePickerPresented, selection: $selectedPhotoItem, matching: .images)
@@ -120,10 +111,13 @@ public struct QuietComposerView: View {
         } message: {
             Text(attachmentError ?? "请稍后重试")
         }
-        .sheet(item: $editingTable) { table in
-            QuietTableEditor(table: table) { updated in
-                commitTable(updated)
-            }
+        .alert("编辑器错误", isPresented: Binding(
+            get: { editorError != nil },
+            set: { if !$0 { editorError = nil } }
+        )) {
+            Button("好", role: .cancel) { editorError = nil }
+        } message: {
+            Text(editorError ?? "请稍后重试")
         }
         #if os(iOS)
         .ignoresSafeArea(edges: .bottom)
@@ -131,60 +125,10 @@ public struct QuietComposerView: View {
     }
 
     private func save() {
-        let value = QuietRichTextCodec.plainText(from: attributedText)
-        guard !value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-                || QuietRichTextCodec.containsImage(in: attributedText)
-                || QuietRichTextCodec.containsTable(in: attributedText) else { return }
-        let document = QuietRichTextCodec.document(from: attributedText)
-        let markdown = QuietRichTextCodec.markdown(from: attributedText)
-        onSaveRichText(value, document, markdown)
+        guard !latestValue.plainText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                || containsImage(in: latestValue.body) else { return }
+        onSaveRichText(latestValue.plainText, latestValue.body, latestValue.markdown)
         dismiss()
-    }
-
-    private func apply(_ command: EditorCommand) {
-        if command == .undo || command == .redo {
-            historyCommand = command
-            historyToken += 1
-            isEditorFocused = true
-            return
-        }
-        if command == .table,
-           let tableID = selectedTableID {
-            editingTable = tables[tableID]
-            isEditorFocused = false
-            return
-        }
-        let result = QuietRichTextCodec.applying(
-            command,
-            to: attributedText,
-            selectedRange: selectedRange,
-            typingAttributes: typingAttributes
-        )
-        attributedText = result.attributedText
-        selectedRange = result.selectedRange
-        typingAttributes = result.typingAttributes
-        if command == .table,
-           let tableID = QuietRichTextCodec.tableID(in: result.attributedText, at: max(0, result.selectedRange.location - 1)) {
-            tables[tableID] = QuietRichTextCodec.tables(from: QuietRichTextCodec.document(from: result.attributedText))[tableID]
-        }
-        isEditorFocused = true
-    }
-
-    private var selectedTableID: String? {
-        let locations = [selectedRange.location, max(0, selectedRange.location - 1)]
-        for location in locations {
-            if let id = QuietRichTextCodec.tableID(in: attributedText, at: location) {
-                return id
-            }
-        }
-        return nil
-    }
-
-    private func commitTable(_ table: QuietTable) {
-        tables[table.id] = table
-        attributedText = QuietRichTextCodec.updating(table: table, in: attributedText)
-        editingTable = nil
-        isEditorFocused = true
     }
 
     private func chooseImage() {
@@ -238,20 +182,31 @@ public struct QuietComposerView: View {
         }
         do {
             let attachment = try await uploadAttachment(data, filename, mimeType)
-            let result = QuietRichTextCodec.applying(
-                .image,
-                to: attributedText,
-                selectedRange: selectedRange,
-                typingAttributes: typingAttributes,
-                imageAttachment: attachment,
-                imageData: data
-            )
-            attributedText = result.attributedText
-            selectedRange = result.selectedRange
-            typingAttributes = result.typingAttributes
-            isEditorFocused = true
+            editorController.insertImage(source: attachmentSource(for: attachment), id: attachment.id, alt: filename, title: filename)
+            editorController.focus()
         } catch {
             attachmentError = error.localizedDescription
+        }
+    }
+
+    private func attachmentSource(for attachment: QuietAttachment) -> String {
+        let path = attachment.url ?? "/v1/attachments/\(attachment.id)"
+        if path.hasPrefix("http://") || path.hasPrefix("https://") || path.hasPrefix("data:") {
+            return path
+        }
+        let base = URL(string: ProcessInfo.processInfo.environment["QUIET_SERVER"] ?? "http://127.0.0.1:8080")!
+        return URL(string: path, relativeTo: base)?.absoluteString ?? path
+    }
+
+    private func containsImage(in value: JSONValue) -> Bool {
+        switch value {
+        case .object(let object):
+            if case .string("image")? = object["type"] { return true }
+            return object.values.contains { containsImage(in: $0) }
+        case .array(let values):
+            return values.contains { containsImage(in: $0) }
+        case .string, .number, .bool, .null:
+            return false
         }
     }
 }

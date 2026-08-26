@@ -1,0 +1,262 @@
+import { Editor } from "@tiptap/core"
+import StarterKit from "@tiptap/starter-kit"
+import { TableKit } from "@tiptap/extension-table"
+import { TaskList } from "@tiptap/extension-task-list"
+import { TaskItem } from "@tiptap/extension-task-item"
+import Image from "@tiptap/extension-image"
+import Link from "@tiptap/extension-link"
+import Underline from "@tiptap/extension-underline"
+import Placeholder from "@tiptap/extension-placeholder"
+import { Markdown } from "@tiptap/markdown"
+import { TextSelection } from "@tiptap/pm/state"
+
+const bridgeName = "quietEditor"
+let serverBaseURL = ""
+let authToken = ""
+
+function post(type, payload = {}) {
+  const message = { type, ...payload }
+  try {
+    if (window.webkit?.messageHandlers?.[bridgeName]) {
+      window.webkit.messageHandlers[bridgeName].postMessage(message)
+    }
+  } catch (error) {
+    // A browser preview does not have the WebKit bridge. Keep editing usable
+    // there and only report bridge failures when a native host is present.
+    console.warn("quiet editor bridge unavailable", error)
+  }
+}
+
+function reportError(error) {
+  const message = error instanceof Error ? error.message : String(error)
+  post("error", { message })
+  console.error("quiet editor error", error)
+}
+
+function publishChange() {
+  if (!editor) return
+  try {
+    post("change", {
+      body: editor.getJSON(),
+      plainText: editor.getText({ blockSeparator: "\n" }),
+      markdown: typeof editor.getMarkdown === "function" ? editor.getMarkdown() : "",
+    })
+  } catch (error) {
+    reportError(error)
+  }
+}
+
+function absoluteAssetURL(source) {
+  if (!source || !serverBaseURL || /^(?:https?:|data:|blob:)/i.test(source)) return source
+  try {
+    return new URL(source, serverBaseURL).toString()
+  } catch {
+    return source
+  }
+}
+
+async function hydrateImages() {
+  const images = document.querySelectorAll(".ProseMirror img")
+  for (const image of images) {
+    if (image.dataset.quietHydrated === "true") continue
+    const original = image.getAttribute("src")
+    const source = absoluteAssetURL(original)
+    if (!source) continue
+    image.dataset.quietHydrated = "true"
+    if (!authToken) {
+      if (source !== original) image.src = source
+      continue
+    }
+    try {
+      const response = await fetch(source, { headers: { Authorization: `Bearer ${authToken}` } })
+      if (!response.ok) throw new Error(`图片加载失败（${response.status}）`)
+      const blob = await response.blob()
+      image.src = URL.createObjectURL(blob)
+    } catch (error) {
+      // Keep the original URL as a useful fallback if a protected asset is
+      // temporarily unavailable; saving still preserves the canonical src.
+      image.src = source
+      console.warn("quiet image hydration failed", error)
+    }
+  }
+}
+
+function cycleHeading() {
+  if (editor.isActive("heading", { level: 2 })) {
+    return editor.chain().focus().toggleHeading({ level: 3 }).run()
+  }
+  if (editor.isActive("heading", { level: 3 })) {
+    return editor.chain().focus().setParagraph().run()
+  }
+  return editor.chain().focus().toggleHeading({ level: 2 }).run()
+}
+
+function runCommand(command) {
+  try {
+    switch (command) {
+      case "bold": return editor.chain().focus().toggleBold().run()
+      case "italic": return editor.chain().focus().toggleItalic().run()
+      case "underline": return editor.chain().focus().toggleUnderline().run()
+      case "heading": return cycleHeading()
+      case "bullet": return editor.chain().focus().toggleBulletList().run()
+      case "task": return editor.chain().focus().toggleTaskList().run()
+      case "quote": return editor.chain().focus().toggleBlockquote().run()
+      case "table":
+        return editor.chain().focus().insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run()
+      case "link": {
+        if (editor.isActive("link")) return editor.chain().focus().unsetLink().run()
+        const url = window.prompt("链接地址", "https://")
+        if (url && url.trim()) return editor.chain().focus().setLink({ href: url.trim() }).run()
+        return false
+      }
+      case "undo": return editor.chain().focus().undo().run()
+      case "redo": return editor.chain().focus().redo().run()
+      default: return false
+    }
+  } catch (error) {
+    reportError(error)
+    return false
+  }
+}
+
+function loadContent(payload = {}) {
+  try {
+    serverBaseURL = typeof payload.baseURL === "string" ? payload.baseURL : ""
+    authToken = typeof payload.token === "string" ? payload.token : ""
+    const options = { emitUpdate: false }
+    if (payload.body && typeof payload.body === "object" && payload.body.type === "doc") {
+      editor.commands.setContent(payload.body, options)
+    } else if (typeof payload.markdown === "string" && payload.markdown.trim()) {
+      editor.commands.setContent(payload.markdown, { ...options, contentType: "markdown" })
+    } else if (typeof payload.text === "string" && payload.text.length) {
+      editor.commands.setContent(payload.text, options)
+    } else {
+      editor.commands.clearContent(options)
+    }
+    publishChange()
+    void hydrateImages()
+    editor.commands.focus("start")
+  } catch (error) {
+    reportError(error)
+  }
+}
+
+function insertImage(payload = {}) {
+  try {
+    if (!payload.src) return false
+    const attrs = {
+      src: String(payload.src),
+      alt: payload.alt ? String(payload.alt) : null,
+      title: payload.title ? String(payload.title) : null,
+      id: payload.id ? String(payload.id) : null,
+    }
+    const inserted = editor.chain().focus().setImage(attrs).run()
+    void hydrateImages()
+    return inserted
+  } catch (error) {
+    reportError(error)
+    return false
+  }
+}
+
+let editor
+
+// The server uses the attachment ID to associate an uploaded binary with its
+// content. Tiptap's stock Image extension intentionally knows only about
+// src/alt/title, so retain the extra canonical attribute without changing its
+// rendering or Markdown projection.
+const QuietImage = Image.extend({
+  addAttributes() {
+    return {
+      ...this.parent?.(),
+      id: { default: null },
+    }
+  },
+})
+
+try {
+  editor = new Editor({
+    element: document.querySelector("#editor"),
+    extensions: [
+      StarterKit.configure({ link: false, underline: false }),
+      TableKit.configure({
+        table: { resizable: true },
+        tableHeader: {},
+        tableCell: {},
+        tableRow: {},
+      }),
+      TaskList,
+      TaskItem.configure({ nested: true }),
+      QuietImage.configure({ allowBase64: false, inline: false }),
+      Link.configure({ openOnClick: false, autolink: true, linkOnPaste: true }),
+      Underline,
+      Placeholder.configure({
+        placeholder: "写下此刻想留下的东西…",
+        showOnlyCurrent: true,
+      }),
+      Markdown,
+    ],
+    content: { type: "doc", content: [{ type: "paragraph" }] },
+    editorProps: {
+      attributes: {
+        spellcheck: "true",
+        autocapitalize: "sentences",
+        autocomplete: "off",
+        autocorrect: "on",
+      },
+      handleKeyDown: (view, event) => {
+        const key = event.key.toLowerCase()
+        const modifier = event.metaKey || event.ctrlKey
+        if (!modifier || event.altKey) return false
+
+        // ProseMirror already handles Mod-A in most hosts. Keeping the
+        // explicit branch makes the behavior consistent in a WKWebView.
+        if (event.metaKey && key === "a") {
+          const { from, to } = view.state.selection
+          if (from !== 1 || to !== view.state.doc.content.size - 1) {
+            view.dispatch(view.state.tr.setSelection(TextSelection.create(view.state.doc, 1, view.state.doc.content.size - 1)))
+          }
+          return true
+        }
+
+        // Emacs/Unix line navigation is useful on both macOS keyboards and
+        // iPad hardware keyboards. Ctrl-A is line start; Cmd/Ctrl-E is line
+        // end. A selection collapses at its head, matching native editors.
+        if (key === "a" && event.ctrlKey && !event.metaKey) {
+          const { $head } = view.state.selection
+          const start = $head.start()
+          view.dispatch(view.state.tr.setSelection(TextSelection.create(view.state.doc, start)))
+          return true
+        }
+        if (key === "e") {
+          const { $head } = view.state.selection
+          const end = $head.end()
+          view.dispatch(view.state.tr.setSelection(TextSelection.create(view.state.doc, end)))
+          return true
+        }
+        return false
+      },
+    },
+    // Defer the handshake until `window.QuietEditor` is assigned below. The
+    // native side may answer the ready message immediately.
+    onCreate: () => queueMicrotask(() => post("ready")),
+    onUpdate: publishChange,
+    onFocus: () => post("focus", { focused: true }),
+    onBlur: () => post("focus", { focused: false }),
+  })
+
+  window.QuietEditor = {
+    load: loadContent,
+    command: runCommand,
+    insertImage,
+    focus: () => editor.commands.focus(),
+    blur: () => editor.commands.blur(),
+    getValue: () => ({
+      body: editor.getJSON(),
+      plainText: editor.getText({ blockSeparator: "\n" }),
+      markdown: typeof editor.getMarkdown === "function" ? editor.getMarkdown() : "",
+    }),
+  }
+} catch (error) {
+  reportError(error)
+}

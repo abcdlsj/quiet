@@ -15,9 +15,20 @@ QUIET_SERVER=http://127.0.0.1:8080 swift run QuietMac
 
 `QUIET_SERVER` 与 `QUIET_TOKEN` 也可用于 iOS scheme 的环境变量；真机调试时请将 `QUIET_SERVER` 换成 Mac/服务器在局域网中的地址，并按需要在 App 的 Info.plist 配置开发环境 HTTP 例外。
 
-编辑器使用 UIKit/AppKit 原生富文本视图实现可运行的所见即所得 MVP：`QuietComposerView` 通过 `QuietRichTextEditor` 编辑属性字符串，工具栏直接作用于选区，输入区不会显示 Markdown 标记；任务清单支持点击/轻触切换、回车连续创建，并保存为 ProseMirror `task_list/task_item` 与 Markdown checkbox。表格按钮会插入标准 `table/table_row/table_cell` 节点，并在编辑器内渲染为原生表格附件，不再使用 `quiet://` 链接或触发系统打开弹窗；选中表格后再次点击表格按钮可打开共享的 `QuietTableEditor`，支持真实单元格输入、增删行列、表头切换和 GFM Markdown 导入导出；详情页使用 SwiftUI 网格阅读表格。`⌘A` 选择全部，`⌘E` 跳到当前行末，`Ctrl-A/Ctrl-E` 提供 Unix/Emacs 风格的行首/行末移动。图片按钮在 iPhone 使用 PhotosUI、macOS 使用 NSOpenPanel，上传到 `/v1/attachments` 后把附件 ID/URL 写入 image 节点；`QuietRichTextCodec` 在保存时输出 ProseMirror JSON、纯文本和 Markdown。
+编辑器使用本地打包的 Tiptap 3 + ProseMirror，通过 `WKWebView` 在 iPhone 与 macOS 共用同一套所见即所得表面。表格（增删行列、表头、合并单元格、列宽）、任务清单、图片、链接、下划线、撤销/重做和 Markdown 投影均由成熟扩展提供；SwiftUI toolbar 仍固定在顶部，通过 `QuietWebEditorController` 转发命令。保存时以 ProseMirror JSON 为 canonical body，同时回传纯文本和 Markdown；旧的 `QuietRichTextCodec` 仅保留作兼容读取/迁移，不再作为新编辑表面。`⌘A`、`⌘E`、`Ctrl-A/Ctrl-E` 在 Web 编辑器内提供选择全部和 Unix/Emacs 行首行末导航。
 
-Apple SDK 没有一个同时覆盖 iOS/macOS、ProseMirror JSON 和成熟表格交互的纯 Swift 编辑器组件；常见 RichTextKit 等库主要解决属性字符串排版。因此当前实现保留 UIKit/AppKit 作为正文编辑表面，用原生 SwiftUI 表格块编辑器补齐可用的表格能力，不把简易网格伪装成 Tiptap。合并单元格、嵌套块和协同编辑仍可在同一节点模型上接入 Tiptap/ProseMirror WebKit。
+编辑器资源不依赖 CDN。首次开发或更新 Tiptap 版本时执行：
+
+```sh
+cd apple/Editor
+npm install
+npm run check
+npm run build
+```
+
+`npm run build` 会把静态 bundle 写入 `QuietUI/Resources/QuietEditor/`，随后由 Swift Package 资源打包。图片仍由系统 PhotosUI/NSOpenPanel 选择并上传到 `/v1/attachments`，上传完成后通过 bridge 插入远程 image 节点。
+
+这不是纯 Swift 原生编辑器：需要在目标平台启用 WebKit，并专项验证中文输入法、VoiceOver、带认证服务端的图片加载。编辑器桥接接口是明确的可替换边界，未来若需要原生实现，服务端模型和 `QuietComposerView` 的保存契约不必改变。
 
 当服务端没有内容时，`QuietReaderModel` 会先展示 `QuietDemoData` 中的 5 条本地教学内容（短句、入门、写入、搜索、整理）。它们使用 `demo-` 命名空间，不会写入 API；用户第一次保存后即从阅读流移除。SwiftUI 共享 HTML demo 的纸白背景、`quiet.` 字标、搜索/标签/目录入口、连续流留白与圆形写入入口；macOS/iOS 的阅读和写作内容列最大宽度统一为 740pt，编辑工具栏固定在顶部并全部使用 SF Symbols。
 

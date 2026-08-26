@@ -14,7 +14,11 @@ let package = Package(
     ],
     targets: [
         .target(name: "QuietShared"),
-        .target(name: "QuietUI", dependencies: ["QuietShared"]),
+        .target(
+            name: "QuietUI",
+            dependencies: ["QuietShared"],
+            resources: [.copy("Resources/QuietEditor")]
+        ),
         .executableTarget(name: "QuietMac", dependencies: ["QuietUI"]),
         .testTarget(name: "QuietSharedTests", dependencies: ["QuietShared", "QuietUI"])
     ]
