@@ -60,8 +60,15 @@ public final class QuietWebEditorController: ObservableObject {
         evaluate("window.QuietEditor?.command(\(json));")
     }
 
-    public func insertImage(source: String, id: String? = nil, alt: String? = nil, title: String? = nil) {
-        let payload = QuietEditorImagePayload(src: source, id: id, alt: alt, title: title)
+    public func insertTable(rows: Int, columns: Int, withHeaderRow: Bool = true) {
+        let payload = QuietEditorTablePayload(rows: rows, cols: columns, withHeaderRow: withHeaderRow)
+        guard let data = try? JSONEncoder().encode(payload),
+              let json = String(data: data, encoding: .utf8) else { return }
+        evaluate("window.QuietEditor?.insertTable(\(json));")
+    }
+
+    public func insertImage(source: String, id: String? = nil, alt: String? = nil, title: String? = nil, previewBase64: String? = nil, previewMimeType: String? = nil) {
+        let payload = QuietEditorImagePayload(src: source, id: id, alt: alt, title: title, previewBase64: previewBase64, previewMimeType: previewMimeType)
         guard let data = try? JSONEncoder().encode(payload),
               let json = String(data: data, encoding: .utf8) else { return }
         evaluate("window.QuietEditor?.insertImage(\(json));")
@@ -95,6 +102,14 @@ private struct QuietEditorImagePayload: Encodable {
     let id: String?
     let alt: String?
     let title: String?
+    let previewBase64: String?
+    let previewMimeType: String?
+}
+
+private struct QuietEditorTablePayload: Encodable {
+    let rows: Int
+    let cols: Int
+    let withHeaderRow: Bool
 }
 
 public struct QuietWebEditor: View {

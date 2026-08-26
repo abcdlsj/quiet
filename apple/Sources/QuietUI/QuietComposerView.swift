@@ -62,7 +62,15 @@ public struct QuietComposerView: View {
 
     public var body: some View {
         VStack(spacing: 0) {
-            QuietEditorToolbar(selectedCommand: $selectedCommand, onClose: { dismiss() }, onImage: chooseImage, onSave: save)
+            QuietEditorToolbar(
+                selectedCommand: $selectedCommand,
+                onClose: { dismiss() },
+                onImage: chooseImage,
+                onTable: { columns, rows in
+                    editorController.insertTable(rows: rows, columns: columns)
+                },
+                onSave: save
+            )
                 .zIndex(1)
             QuietWebEditor(
                 initialBody: initialBody,
@@ -182,7 +190,14 @@ public struct QuietComposerView: View {
         }
         do {
             let attachment = try await uploadAttachment(data, filename, mimeType)
-            editorController.insertImage(source: attachmentSource(for: attachment), id: attachment.id, alt: filename, title: filename)
+            editorController.insertImage(
+                source: attachmentSource(for: attachment),
+                id: attachment.id,
+                alt: filename,
+                title: filename,
+                previewBase64: data.count <= 8 * 1024 * 1024 ? data.base64EncodedString() : nil,
+                previewMimeType: data.count <= 8 * 1024 * 1024 ? mimeType : nil
+            )
             editorController.focus()
         } catch {
             attachmentError = error.localizedDescription

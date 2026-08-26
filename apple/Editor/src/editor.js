@@ -158,8 +158,7 @@ function runCommand(command) {
       case "bullet": return editor.chain().focus().toggleBulletList().run()
       case "task": return editor.chain().focus().toggleTaskList().run()
       case "quote": return editor.chain().focus().toggleBlockquote().run()
-      case "table":
-        return editor.chain().focus().insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run()
+      case "table": return insertTable({ rows: 2, cols: 3, withHeaderRow: true })
       case "link": {
         if (editor.isActive("link")) return editor.chain().focus().unsetLink().run()
         const url = window.prompt("链接地址", "https://")
@@ -170,6 +169,18 @@ function runCommand(command) {
       case "redo": return editor.chain().focus().redo().run()
       default: return false
     }
+  } catch (error) {
+    reportError(error)
+    return false
+  }
+}
+
+function insertTable(payload = {}) {
+  try {
+    const rows = Math.max(1, Math.min(30, Number.parseInt(payload.rows, 10) || 2))
+    const cols = Math.max(1, Math.min(16, Number.parseInt(payload.cols, 10) || 3))
+    const withHeaderRow = payload.withHeaderRow !== false
+    return editor.chain().focus().insertTable({ rows, cols, withHeaderRow }).run()
   } catch (error) {
     reportError(error)
     return false
@@ -208,6 +219,17 @@ function insertImage(payload = {}) {
       id: payload.id ? String(payload.id) : null,
     }
     const inserted = editor.chain().focus().setImage(attrs).run()
+    if (inserted && payload.previewBase64) {
+      const preview = `data:${payload.previewMimeType || "image/jpeg"};base64,${payload.previewBase64}`
+      // Keep the remote src in ProseMirror JSON, but show the selected bytes
+      // immediately while the server URL/authenticated fetch settles.
+      const images = document.querySelectorAll(".ProseMirror img")
+      const image = images[images.length - 1]
+      if (image) {
+        image.src = preview
+        image.dataset.quietHydrated = "true"
+      }
+    }
     void hydrateImages()
     return inserted
   } catch (error) {
@@ -302,6 +324,7 @@ try {
   window.QuietEditor = {
     load: loadContent,
     command: runCommand,
+    insertTable,
     insertImage,
     focus: () => editor.commands.focus(),
     blur: () => editor.commands.blur(),

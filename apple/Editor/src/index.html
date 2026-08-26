@@ -53,10 +53,14 @@
     }
     .ProseMirror ul, .ProseMirror ol { margin: 0 0 14px; padding-left: 28px; }
     .ProseMirror ul[data-type="taskList"] { padding-left: 0; list-style: none; }
-    .ProseMirror li[data-type="taskItem"] { display: flex; gap: 9px; align-items: flex-start; }
-    .ProseMirror li[data-type="taskItem"] > label { flex: 0 0 auto; margin-top: 8px; }
-    .ProseMirror li[data-type="taskItem"] > div { flex: 1 1 auto; }
-    .ProseMirror li[data-type="taskItem"] > label input { width: 17px; height: 17px; accent-color: var(--ink); }
+    /* TaskItem's editable NodeView identifies the row with data-checked
+       (rather than data-type). Keep the checkbox and its paragraph in one
+       flex row so the control never wraps onto the preceding line. */
+    .ProseMirror li[data-checked] { display: flex; gap: 9px; align-items: flex-start; margin: 0 0 8px; }
+    .ProseMirror li[data-checked] > label { flex: 0 0 20px; display: flex; align-items: flex-start; justify-content: center; margin: 0; padding-top: 9px; }
+    .ProseMirror li[data-checked] > div { flex: 1 1 auto; min-width: 0; }
+    .ProseMirror li[data-checked] > div > p { margin: 0 0 8px; }
+    .ProseMirror li[data-checked] > label input { display: block; width: 17px; height: 17px; margin: 0; accent-color: var(--ink); }
     .ProseMirror img { display: block; max-width: 100%; height: auto; margin: 14px 0; }
     .ProseMirror table {
       width: 100%;
@@ -94,6 +98,7 @@
     }
     @media (max-width: 700px) {
       .ProseMirror { padding: 8px 5px 80px; font-size: 20px; }
+      .ProseMirror li[data-checked] > label { padding-top: 8px; }
       .ProseMirror table { font-size: 14px; overflow-x: auto; }
       .ProseMirror th, .ProseMirror td { min-width: 110px; padding: 8px; }
     }

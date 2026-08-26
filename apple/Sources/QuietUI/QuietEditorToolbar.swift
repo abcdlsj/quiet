@@ -40,14 +40,20 @@ public enum EditorCommand: String, CaseIterable, Identifiable, Sendable {
 
 public struct QuietEditorToolbar: View {
     @Binding var selectedCommand: EditorCommand?
+    @State private var isTablePickerPresented = false
     let onClose: () -> Void
     let onImage: () -> Void
+    /// Called with (columns, rows) when the table picker confirms a size.
+    /// Kept optional so existing toolbar clients retain the old command-only
+    /// behavior.
+    let onTable: ((Int, Int) -> Void)?
     let onSave: () -> Void
 
-    public init(selectedCommand: Binding<EditorCommand?>, onClose: @escaping () -> Void, onImage: @escaping () -> Void = {}, onSave: @escaping () -> Void) {
+    public init(selectedCommand: Binding<EditorCommand?>, onClose: @escaping () -> Void, onImage: @escaping () -> Void = {}, onTable: ((Int, Int) -> Void)? = nil, onSave: @escaping () -> Void) {
         _selectedCommand = selectedCommand
         self.onClose = onClose
         self.onImage = onImage
+        self.onTable = onTable
         self.onSave = onSave
     }
 
@@ -99,7 +105,16 @@ public struct QuietEditorToolbar: View {
         .accessibilityLabel("编辑工具栏，固定在顶部")
     }
 
+    @ViewBuilder
     private func commandButton(_ command: EditorCommand) -> some View {
+        if command == .table, let onTable {
+            tableButton(command, onTable: onTable)
+        } else {
+            standardCommandButton(command)
+        }
+    }
+
+    private func standardCommandButton(_ command: EditorCommand) -> some View {
         Button {
             if command == .image { onImage() }
             else { selectedCommand = command }
@@ -112,5 +127,62 @@ public struct QuietEditorToolbar: View {
         .foregroundStyle(Color.quietMuted)
         .contentShape(RoundedRectangle(cornerRadius: 7))
         .accessibilityLabel(command.accessibilityTitle)
+    }
+
+    private func tableButton(_ command: EditorCommand, onTable: @escaping (Int, Int) -> Void) -> some View {
+        Button {
+            isTablePickerPresented = true
+        } label: {
+            Image(systemName: command.systemImage)
+                .font(.system(size: 14, weight: .medium))
+                .frame(width: QuietLayout.toolbarButtonSize, height: QuietLayout.toolbarButtonSize)
+        }
+        .buttonStyle(.plain)
+        .foregroundStyle(Color.quietMuted)
+        .contentShape(RoundedRectangle(cornerRadius: 7))
+        .accessibilityLabel(command.accessibilityTitle)
+        .popover(isPresented: $isTablePickerPresented, arrowEdge: .top) {
+            QuietTableSizePicker { columns, rows in
+                isTablePickerPresented = false
+                onTable(columns, rows)
+            }
+        }
+    }
+}
+
+private struct QuietTableSizePicker: View {
+    @State private var columns = 3
+    @State private var rows = 2
+    let onInsert: (Int, Int) -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Text("插入表格")
+                .font(.system(size: 15, weight: .medium))
+                .foregroundStyle(Color.quietInk)
+
+            Text("\(columns) 列 × \(rows) 行")
+                .font(.system(size: 12, design: .monospaced))
+                .foregroundStyle(Color.quietMuted)
+
+            Stepper(value: $columns, in: 1...16) {
+                Label("列", systemImage: "arrow.left.and.right")
+            }
+            .font(.system(size: 13))
+
+            Stepper(value: $rows, in: 1...30) {
+                Label("行", systemImage: "arrow.up.and.down")
+            }
+            .font(.system(size: 13))
+
+            HStack {
+                Spacer()
+                Button("插入") { onInsert(columns, rows) }
+                    .buttonStyle(QuietActionButtonStyle(role: .primary))
+            }
+        }
+        .padding(18)
+        .frame(width: 230)
+        .background(Color.quietPaper)
     }
 }
