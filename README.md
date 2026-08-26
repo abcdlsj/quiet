@@ -56,7 +56,7 @@ swift test
 QUIET_SERVER=http://127.0.0.1:8080 swift run QuietMac
 ```
 
-iPhone 使用全屏 composer，编辑 toolbar 固定在顶部；macOS 使用独立编辑 sheet。编辑表面是随 Swift Package 离线打包的 Tiptap 3 + ProseMirror `WKWebView`，两端共用 JSON 模型与交互：表格（表头、增删行列、合并单元格、列宽）、任务清单、图片、链接、下划线、撤销/重做和 Markdown 投影由成熟扩展提供。SwiftUI toolbar 通过 bridge 转发命令，保存时以 ProseMirror JSON 为 canonical body，同时回传纯文本和 Markdown；`QuietRichTextCodec` 仅负责旧数据兼容读取。编辑器支持 `⌘A`、`⌘E`、`Ctrl-A/Ctrl-E` 的选择全部和 Unix/Emacs 行导航，图片选择后上传到 `/v1/attachments` 并插入 image 节点。
+iPhone 使用全屏 composer，编辑 toolbar 固定在顶部；macOS 使用独立编辑 sheet。编辑表面是随 Swift Package 离线打包的 Tiptap 3 + ProseMirror `WKWebView`，两端共用 JSON 模型与交互：表格插入时可选 1–16 列、1–30 行，并支持表头、增删行列、合并单元格、列宽；任务清单、图片、链接、下划线、撤销/重做和 Markdown 投影由成熟扩展提供。SwiftUI toolbar 通过 bridge 转发命令，保存时以 ProseMirror JSON 为 canonical body，同时回传纯文本和 Markdown；`QuietRichTextCodec` 仅负责旧数据兼容读取。编辑器支持 `⌘A`、`⌘E`、`Ctrl-A/Ctrl-E` 的选择全部和 Unix/Emacs 行导航，图片选择后上传到 `/v1/attachments` 并插入 image 节点。
 
 编辑器 bundle 不依赖 CDN。更新依赖或源码后运行 `cd apple/Editor && npm install && npm run check && npm run build`，构建产物会复制到 `QuietUI/Resources/QuietEditor/` 并由 Swift Package 带入 App。WebKit bridge 是清晰的可替换边界；中文输入法、VoiceOver、认证服务端的图片加载仍需在真实 iPhone/macOS 环境专项验证。
 

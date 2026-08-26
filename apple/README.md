@@ -15,7 +15,7 @@ QUIET_SERVER=http://127.0.0.1:8080 swift run QuietMac
 
 `QUIET_SERVER` 与 `QUIET_TOKEN` 也可用于 iOS scheme 的环境变量；真机调试时请将 `QUIET_SERVER` 换成 Mac/服务器在局域网中的地址，并按需要在 App 的 Info.plist 配置开发环境 HTTP 例外。
 
-编辑器使用本地打包的 Tiptap 3 + ProseMirror，通过 `WKWebView` 在 iPhone 与 macOS 共用同一套所见即所得表面。表格（增删行列、表头、合并单元格、列宽）、任务清单、图片、链接、下划线、撤销/重做和 Markdown 投影均由成熟扩展提供；SwiftUI toolbar 仍固定在顶部，通过 `QuietWebEditorController` 转发命令。保存时以 ProseMirror JSON 为 canonical body，同时回传纯文本和 Markdown；旧的 `QuietRichTextCodec` 仅保留作兼容读取/迁移，不再作为新编辑表面。`⌘A`、`⌘E`、`Ctrl-A/Ctrl-E` 在 Web 编辑器内提供选择全部和 Unix/Emacs 行首行末导航。
+编辑器使用本地打包的 Tiptap 3 + ProseMirror，通过 `WKWebView` 在 iPhone 与 macOS 共用同一套所见即所得表面。表格（插入时可选 1–16 列、1–30 行，表头、合并单元格、列宽）、任务清单、图片、链接、下划线、撤销/重做和 Markdown 投影均由成熟扩展提供；SwiftUI toolbar 仍固定在顶部，通过 `QuietWebEditorController` 转发命令。保存时以 ProseMirror JSON 为 canonical body，同时回传纯文本和 Markdown；旧的 `QuietRichTextCodec` 仅保留作兼容读取/迁移，不再作为新编辑表面。`⌘A`、`⌘E`、`Ctrl-A/Ctrl-E` 在 Web 编辑器内提供选择全部和 Unix/Emacs 行首行末导航。
 
 编辑器资源不依赖 CDN。首次开发或更新 Tiptap 版本时执行：
 
