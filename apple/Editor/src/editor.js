@@ -124,7 +124,7 @@ async function hydrateImages() {
   const images = document.querySelectorAll(".ProseMirror img")
   for (const image of images) {
     if (image.dataset.quietHydrated === "true") continue
-    const original = image.getAttribute("src")
+    const original = image.dataset.quietSource || image.getAttribute("src")
     const source = absoluteAssetURL(original)
     if (!source) continue
     image.dataset.quietHydrated = "true"
@@ -234,8 +234,8 @@ function insertImage(payload = {}) {
       const images = document.querySelectorAll(".ProseMirror img")
       const image = images[images.length - 1]
       if (image) {
+        image.dataset.quietSource = attrs.src
         image.src = preview
-        image.dataset.quietHydrated = "true"
       }
     }
     void hydrateImages()
