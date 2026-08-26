@@ -62,15 +62,22 @@
     .ProseMirror li[data-checked] > div > p { margin: 0 0 8px; }
     .ProseMirror li[data-checked] > label input { display: block; width: 17px; height: 17px; margin: 0; accent-color: var(--ink); }
     .ProseMirror img { display: block; max-width: 100%; height: auto; margin: 14px 0; }
+    .ProseMirror .tableWrapper {
+      max-width: 100%;
+      margin: 14px 0 20px;
+      overflow-x: auto;
+      -webkit-overflow-scrolling: touch;
+    }
     .ProseMirror table {
       width: 100%;
-      margin: 14px 0 20px;
+      margin: 0;
       border-collapse: separate;
       border-spacing: 0;
       table-layout: fixed;
       font: 14px/1.5 -apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", sans-serif;
     }
     .ProseMirror th, .ProseMirror td {
+      position: relative;
       min-width: 92px;
       padding: 8px 9px;
       border: 0;
@@ -82,7 +89,7 @@
     .ProseMirror tr:first-child th:first-child { border-top-left-radius: 7px; }
     .ProseMirror tr:first-child th:last-child { border-top-right-radius: 7px; }
     .ProseMirror tr:last-child td { border-bottom-color: transparent; }
-    .ProseMirror .selectedCell { background: rgba(160, 170, 190, .22); }
+    .ProseMirror .selectedCell { background: rgba(160, 170, 190, .22) !important; }
     .ProseMirror .column-resize-handle {
       position: absolute;
       top: 0;
@@ -93,6 +100,45 @@
       pointer-events: none;
     }
     .ProseMirror.resize-cursor { cursor: col-resize; }
+    #table-controls {
+      position: fixed;
+      z-index: 20;
+      display: flex;
+      align-items: center;
+      gap: 2px;
+      max-width: calc(100vw - 16px);
+      padding: 4px;
+      border: 1px solid var(--line);
+      border-radius: 9px;
+      background: rgba(248, 248, 246, .98);
+      box-shadow: 0 5px 18px rgba(41, 41, 39, .12);
+      -webkit-backdrop-filter: blur(12px);
+      backdrop-filter: blur(12px);
+      white-space: nowrap;
+    }
+    #table-controls[hidden] { display: none; }
+    #table-controls .table-controls-label {
+      padding: 0 7px 0 6px;
+      color: var(--muted);
+      font-size: 11px;
+      line-height: 28px;
+    }
+    #table-controls button {
+      min-width: 28px;
+      height: 28px;
+      padding: 0 7px;
+      border: 0;
+      border-radius: 6px;
+      background: transparent;
+      color: var(--ink);
+      font: 12px/1 -apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", sans-serif;
+      cursor: pointer;
+      touch-action: manipulation;
+    }
+    #table-controls button:hover,
+    #table-controls button:focus-visible { background: var(--wash); outline: none; }
+    #table-controls button:active { background: rgba(41, 41, 39, .16); transform: scale(.96); }
+    #table-controls button[data-table-command="deleteTable"] { color: #a44; }
     .ProseMirror a { color: inherit; text-decoration: underline; text-decoration-color: var(--muted); }
     .ProseMirror p.is-editor-empty:first-child::before {
       content: attr(data-placeholder);
@@ -104,8 +150,11 @@
     @media (max-width: 700px) {
       .ProseMirror { padding: 8px 5px 80px; font-size: 20px; }
       .ProseMirror li[data-checked] > label { padding-top: 8px; }
-      .ProseMirror table { font-size: 14px; overflow-x: auto; }
+      .ProseMirror table { font-size: 14px; }
       .ProseMirror th, .ProseMirror td { min-width: 104px; padding: 8px; }
+      #table-controls { overflow-x: auto; scrollbar-width: none; }
+      #table-controls::-webkit-scrollbar { display: none; }
+      #table-controls > * { flex: 0 0 auto; }
     }
     body[data-quiet-font="serif"] .ProseMirror {
       font-family: Georgia, "Songti SC", serif;
@@ -117,6 +166,16 @@
 </head>
 <body>
   <div id="editor" aria-label="Quiet 富文本编辑器"></div>
+  <div id="table-controls" hidden aria-label="表格工具">
+    <span class="table-controls-label">表格</span>
+    <button type="button" data-table-command="addRowAfter" aria-label="添加行" title="添加行">+ 行</button>
+    <button type="button" data-table-command="addColumnAfter" aria-label="添加列" title="添加列">+ 列</button>
+    <button type="button" data-table-command="deleteRow" aria-label="删除行" title="删除行">− 行</button>
+    <button type="button" data-table-command="deleteColumn" aria-label="删除列" title="删除列">− 列</button>
+    <button type="button" data-table-command="toggleHeaderRow" aria-label="切换表头" title="切换表头">表头</button>
+    <button type="button" data-table-command="mergeOrSplit" aria-label="合并或拆分单元格" title="合并或拆分单元格">合并</button>
+    <button type="button" data-table-command="deleteTable" aria-label="删除表格" title="删除表格">删除</button>
+  </div>
   <script src="editor.js"></script>
 </body>
 </html>

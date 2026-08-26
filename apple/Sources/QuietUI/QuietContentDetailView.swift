@@ -5,17 +5,26 @@ struct QuietContentDetailView: View {
     @Environment(\.dismiss) private var dismiss
     let content: QuietContent
     let fontChoice: QuietFontChoice
+    let onBackToAll: () -> Void
     let onEdit: () -> Void
 
-    init(content: QuietContent, fontChoice: QuietFontChoice = .system, onEdit: @escaping () -> Void) {
+    init(content: QuietContent, fontChoice: QuietFontChoice = .system, onBackToAll: @escaping () -> Void, onEdit: @escaping () -> Void) {
         self.content = content
         self.fontChoice = fontChoice
+        self.onBackToAll = onBackToAll
         self.onEdit = onEdit
     }
 
     var body: some View {
         VStack(spacing: 0) {
             HStack(alignment: .center, spacing: 10) {
+                Button(action: onBackToAll) {
+                    Label("全部", systemImage: "arrow.left")
+                }
+                .buttonStyle(QuietToolbarButtonStyle())
+                .accessibilityLabel("回到全部内容")
+                .help("回到全部内容")
+
                 Label("内容详情", systemImage: "doc.text")
                     .font(.system(size: 13, weight: .medium))
                     .foregroundStyle(Color.quietMuted)

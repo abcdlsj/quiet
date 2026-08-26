@@ -239,7 +239,7 @@ public struct QuietReaderView: View {
     private func sheetContent(_ sheet: QuietPresentedSheet) -> some View {
         switch sheet {
         case .detail(let content):
-            QuietContentDetailView(content: content, fontChoice: fontChoice) {
+            QuietContentDetailView(content: content, fontChoice: fontChoice, onBackToAll: returnToAll) {
                 presentedSheet = .composer(content)
                 model.isComposerPresented = true
             }
@@ -261,6 +261,17 @@ public struct QuietReaderView: View {
     private func dismissSheet() {
         model.isComposerPresented = false
         presentedSheet = nil
+    }
+
+    private func returnToAll() {
+        model.activeTag = nil
+        model.activeContainer = nil
+        model.searchText = ""
+        isSearchPresented = false
+        isTagPopoverPresented = false
+        isContainerPopoverPresented = false
+        isSettingsPopoverPresented = false
+        dismissSheet()
     }
 }
 

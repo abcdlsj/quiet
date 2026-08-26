@@ -200,6 +200,40 @@ final class QuietSharedTests: XCTestCase {
         XCTAssertEqual(request.value(forHTTPHeaderField: "Accept"), "application/json")
     }
 
+    func testAPIClientExplainsUnauthorizedAttachmentResponse() async throws {
+        let responseData = try QuietJSON.encoder().encode(ErrorResponse(
+            error: "authentication required",
+            code: "unauthorized",
+            message: "authentication required",
+            requestID: "req-test"
+        ))
+        QuietRecordingURLProtocol.handler = { request in
+            let response = HTTPURLResponse(
+                url: request.url!,
+                statusCode: 401,
+                httpVersion: nil,
+                headerFields: ["Content-Type": "application/json"]
+            )!
+            return (response, responseData)
+        }
+        defer {
+            QuietRecordingURLProtocol.handler = nil
+            QuietRecordingURLProtocol.request = nil
+        }
+
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.protocolClasses = [QuietRecordingURLProtocol.self]
+        let session = URLSession(configuration: configuration)
+        let api = QuietAPIClient(baseURL: URL(string: "http://quiet.test")!, session: session)
+
+        do {
+            _ = try await api.uploadAttachment(data: Data([0x01]), filename: "photo.jpg", mimeType: "image/jpeg")
+            XCTFail("expected unauthorized response")
+        } catch {
+            XCTAssertEqual(error.localizedDescription, "没有权限：请检查客户端 QUIET_TOKEN（或服务端 QUIET_AUTH_TOKEN）是否一致")
+        }
+    }
+
     func testDemoDataIsLocalAndNamespaced() {
         let contents = QuietDemoData.contents
         XCTAssertGreaterThanOrEqual(contents.count, 4)

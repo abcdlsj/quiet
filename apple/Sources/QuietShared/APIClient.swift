@@ -11,7 +11,11 @@ public enum QuietAPIError: Error, LocalizedError, Sendable {
     public var errorDescription: String? {
         switch self {
         case .invalidResponse: return "quiet returned an invalid response"
-        case .server(let response): return response.message ?? response.error
+        case .server(let response):
+            if response.code == "unauthorized" || response.code == "forbidden" {
+                return "没有权限：请检查客户端 QUIET_TOKEN（或服务端 QUIET_AUTH_TOKEN）是否一致"
+            }
+            return response.message ?? response.error
         case .transport(let message): return message
         }
     }
@@ -119,6 +123,9 @@ public actor QuietAPIClient {
         guard let http = response as? HTTPURLResponse else { throw QuietAPIError.invalidResponse }
         guard (200..<300).contains(http.statusCode) else {
             if let error = try? QuietJSON.decoder().decode(ErrorResponse.self, from: data) { throw QuietAPIError.server(error) }
+            if http.statusCode == 401 || http.statusCode == 403 {
+                throw QuietAPIError.transport("没有权限：请检查客户端 QUIET_TOKEN（或服务端 QUIET_AUTH_TOKEN）是否一致")
+            }
             let detail = String(data: data, encoding: .utf8)?.trimmingCharacters(in: .whitespacesAndNewlines)
             if let detail, !detail.isEmpty {
                 throw QuietAPIError.transport("HTTP \(http.statusCode): \(detail)")

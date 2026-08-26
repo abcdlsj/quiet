@@ -26,9 +26,9 @@ npm run check
 npm run build
 ```
 
-`npm run build` 会把静态 bundle 写入 `QuietUI/Resources/QuietEditor/`，随后由 Swift Package 资源打包。图片由系统 PhotosUI/NSOpenPanel 选择后通过 multipart 上传到 `/v1/attachments`；HEIC 等 WebKit 不稳定的相机会被转成 JPEG，上传完成后通过 bridge 插入远程 image 节点。macOS 沙盒下会使用 security-scoped URL 读取用户选中的文件。
+`npm run build` 会把静态 bundle 写入 `QuietUI/Resources/QuietEditor/`，随后由 Swift Package 资源打包。图片由系统 PhotosUI/NSOpenPanel 选择后通过 multipart 上传到 `/v1/attachments`；HEIC 等 WebKit 不稳定的相机会被转成 JPEG，上传完成后通过 bridge 插入远程 image 节点。客户端同时识别 `QUIET_TOKEN` 和 `QUIET_AUTH_TOKEN`，避免服务端开启 Bearer 认证时误报无权限。macOS 沙盒下会使用 security-scoped URL 读取用户选中的文件；打包 App 时将 `Clients/macOS/QuietMac.entitlements` 与 `Clients/macOS/Info.plist` 加入 target，即可授予用户选择文件读取和网络访问权限。iOS 工程需把 `Clients/iOS/Info.plist` 加入 App target。
 
-如果上传提示未授权或返回 HTML/非 quiet JSON，先访问 `QUIET_SERVER/healthz` 确认返回 `{"status":"ok","service":"quiet"}`。`quiet-server` 现在会在端口被占用时直接退出并打印原因；不要把客户端指向 code-server、mitmweb 等也常用 `8080` 的服务。可换端口运行：
+如果上传提示未授权或返回 HTML/非 quiet JSON，先访问 `QUIET_SERVER/healthz` 确认返回 `{"status":"ok","service":"quiet"}`，再确认客户端 token 与服务端 token 一致。`quiet-server` 现在会在端口被占用时直接退出并打印原因；不要把客户端指向 code-server、mitmweb 等也常用 `8080` 的服务。可换端口运行：
 
 ```sh
 go run ./cmd/quiet-server -addr 127.0.0.1:18080 -data ./data

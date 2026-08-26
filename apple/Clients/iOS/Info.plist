@@ -4,6 +4,8 @@
 <dict>
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>quiet 需要访问本地 quiet 服务来同步内容和上传图片。</string>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>quiet 需要读取你选择的图片并上传到 quiet 服务。</string>
 	<key>NSAppTransportSecurity</key>
 	<dict>
 		<key>NSAllowsLocalNetworking</key>

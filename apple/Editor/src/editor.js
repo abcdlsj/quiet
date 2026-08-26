@@ -195,6 +195,99 @@ function insertTable(payload = {}) {
   }
 }
 
+let tableControls
+let activeTableWrapper
+
+function selectionTableContext() {
+  if (!editor) return false
+  const { $from } = editor.state.selection
+  for (let depth = $from.depth; depth >= 0; depth -= 1) {
+    if ($from.node(depth)?.type?.name === "table") return true
+  }
+  return false
+}
+
+function tableWrapperForSelection() {
+  const selection = window.getSelection?.()
+  let node = selection?.anchorNode
+  if (!node && editor?.view) {
+    try {
+      node = editor.view.domAtPos(editor.state.selection.from).node
+    } catch {
+      node = null
+    }
+  }
+  if (node && node.nodeType !== 1) node = node.parentElement
+  return node?.closest?.(".tableWrapper") || null
+}
+
+function hideTableControls() {
+  if (!tableControls) return
+  activeTableWrapper = undefined
+  tableControls.hidden = true
+}
+
+function positionTableControls() {
+  if (!tableControls || tableControls.hidden || !activeTableWrapper?.isConnected) return
+  const tableRect = activeTableWrapper.getBoundingClientRect()
+  const controlsRect = tableControls.getBoundingClientRect()
+  const gap = 8
+  const maxLeft = Math.max(8, window.innerWidth - controlsRect.width - 8)
+  const left = Math.min(Math.max(8, tableRect.left), maxLeft)
+  let top = tableRect.top - controlsRect.height - gap
+  if (top < 8) top = Math.min(window.innerHeight - controlsRect.height - 8, tableRect.bottom + gap)
+  tableControls.style.transform = `translate(${Math.round(left)}px, ${Math.round(Math.max(8, top))}px)`
+}
+
+function updateTableControls() {
+  if (!tableControls) return
+  if (!selectionTableContext()) {
+    hideTableControls()
+    return
+  }
+  const wrapper = tableWrapperForSelection()
+  if (!wrapper) {
+    hideTableControls()
+    return
+  }
+  activeTableWrapper = wrapper
+  tableControls.hidden = false
+  // Measure after the hidden attribute is removed, then place the controls
+  // above the active table (or below it when there is no room above).
+  requestAnimationFrame(positionTableControls)
+}
+
+function runTableControl(event) {
+  const button = event.target.closest?.("[data-table-command]")
+  if (!button || !editor || !selectionTableContext()) return
+  event.preventDefault()
+  const command = button.dataset.tableCommand
+  const chain = editor.chain().focus()
+  if (typeof chain[command] !== "function") return
+  chain[command]().run()
+  updateTableControls()
+}
+
+function installTableControls() {
+  tableControls = document.querySelector("#table-controls")
+  if (!tableControls) return
+  tableControls.addEventListener("pointerdown", (event) => {
+    // Keep the cell selection/caret alive while pressing a control.
+    if (event.target.closest?.("button")) event.preventDefault()
+  })
+  tableControls.addEventListener("click", runTableControl)
+  editor.on("selectionUpdate", updateTableControls)
+  editor.on("update", updateTableControls)
+  editor.on("focus", updateTableControls)
+  editor.on("blur", () => {
+    window.setTimeout(() => {
+      if (!tableControls.matches(":hover")) updateTableControls()
+    }, 120)
+  })
+  document.querySelector("#editor")?.addEventListener("scroll", positionTableControls, { passive: true })
+  window.addEventListener("resize", positionTableControls, { passive: true })
+}
+
 function loadContent(payload = {}) {
   try {
     serverBaseURL = typeof payload.baseURL === "string" ? payload.baseURL : ""
@@ -325,10 +418,15 @@ try {
     // Defer the handshake until `window.QuietEditor` is assigned below. The
     // native side may answer the ready message immediately.
     onCreate: () => queueMicrotask(() => post("ready")),
-    onUpdate: publishChange,
+    onUpdate: () => {
+      publishChange()
+      updateTableControls()
+    },
     onFocus: () => post("focus", { focused: true }),
     onBlur: () => post("focus", { focused: false }),
   })
+
+  installTableControls()
 
   window.QuietEditor = {
     load: loadContent,

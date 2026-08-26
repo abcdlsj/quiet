@@ -20,6 +20,13 @@ public struct QuietClientConfiguration: Sendable {
         #else
         cacheRoot = fileManager.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
         #endif
-        return QuietClientConfiguration(baseURL: baseURL, token: environment["QUIET_TOKEN"], cacheURL: cacheRoot.appendingPathComponent("quiet/cache.json"))
+        // Keep the client convenient for local development: the server uses
+        // QUIET_AUTH_TOKEN while the clients historically used QUIET_TOKEN.
+        // Accept both names so starting the server with one token variable
+        // does not silently turn image uploads and writes into 401 responses.
+        let token = [environment["QUIET_TOKEN"], environment["QUIET_AUTH_TOKEN"]]
+            .compactMap { $0?.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .first { !$0.isEmpty }
+        return QuietClientConfiguration(baseURL: baseURL, token: token, cacheURL: cacheRoot.appendingPathComponent("quiet/cache.json"))
     }
 }

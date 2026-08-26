@@ -84,7 +84,7 @@ public struct QuietComposerView: View {
                 initialMarkdown: initialBody == nil ? initialText : nil,
                 initialText: initialText,
                 fontChoice: fontChoice,
-                token: ProcessInfo.processInfo.environment["QUIET_TOKEN"],
+                token: environmentToken,
                 baseURL: ProcessInfo.processInfo.environment["QUIET_SERVER"] ?? "http://127.0.0.1:8080",
                 controller: editorController,
                 onChange: { value in latestValue = value },
@@ -176,7 +176,7 @@ public struct QuietComposerView: View {
                 )
             }
         } catch {
-            attachmentError = error.localizedDescription
+            attachmentError = fileAccessErrorMessage(error)
         }
 #endif
     }
@@ -199,7 +199,7 @@ public struct QuietComposerView: View {
                 mimeType: image.mimeType
             )
         } catch {
-            attachmentError = error.localizedDescription
+            attachmentError = fileAccessErrorMessage(error)
         }
         selectedPhotoItem = nil
     }
@@ -276,6 +276,27 @@ public struct QuietComposerView: View {
         }
         let base = URL(string: ProcessInfo.processInfo.environment["QUIET_SERVER"] ?? "http://127.0.0.1:8080")!
         return URL(string: path, relativeTo: base)?.absoluteString ?? path
+    }
+
+    private var environmentToken: String? {
+        let environment = ProcessInfo.processInfo.environment
+        return [environment["QUIET_TOKEN"], environment["QUIET_AUTH_TOKEN"]]
+            .compactMap { $0?.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .first { !$0.isEmpty }
+    }
+
+    private func fileAccessErrorMessage(_ error: Error) -> String {
+        let nsError = error as NSError
+#if os(macOS)
+        if nsError.domain == NSCocoaErrorDomain && nsError.code == NSFileReadNoPermissionError {
+            return QuietAttachmentError.permissionDenied.localizedDescription
+        }
+#elseif os(iOS)
+        if nsError.domain == "PHPhotosErrorDomain" {
+            return QuietAttachmentError.permissionDenied.localizedDescription
+        }
+#endif
+        return error.localizedDescription
     }
 
     private func containsImage(in value: JSONValue) -> Bool {
