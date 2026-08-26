@@ -269,10 +269,7 @@ try {
         // ProseMirror already handles Mod-A in most hosts. Keeping the
         // explicit branch makes the behavior consistent in a WKWebView.
         if (event.metaKey && key === "a") {
-          const { from, to } = view.state.selection
-          if (from !== 1 || to !== view.state.doc.content.size - 1) {
-            view.dispatch(view.state.tr.setSelection(TextSelection.create(view.state.doc, 1, view.state.doc.content.size - 1)))
-          }
+          editor.commands.selectAll()
           return true
         }
 
