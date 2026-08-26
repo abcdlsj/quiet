@@ -45,11 +45,14 @@ enum QuietRichTextCodec {
         ]
     }
 
-    static func attributedText(from markdown: String, body: JSONValue? = nil) -> NSAttributedString {
+    static func attributedText(from markdown: String, body: JSONValue? = nil, fontChoice: QuietFontChoice = .system) -> NSAttributedString {
+        let result: NSAttributedString
         if let body, let document = attributedText(fromDocument: body) {
-            return document
+            result = document
+        } else {
+            result = attributedText(fromMarkdown: markdown)
         }
-        return attributedText(fromMarkdown: markdown)
+        return applying(fontChoice: fontChoice, to: result)
     }
 
     static func applying(
@@ -199,6 +202,25 @@ enum QuietRichTextCodec {
 
     static func plainText(from attributedText: NSAttributedString) -> String {
         MarkdownEditorBridge().plainText(from: document(from: attributedText))
+    }
+
+    /// Replaces only the family of stored font runs, retaining point size and
+    /// bold/italic traits. This lets the settings popover change a document's
+    /// presentation without changing its canonical ProseMirror body.
+    private static func applying(fontChoice: QuietFontChoice, to attributedText: NSAttributedString) -> NSAttributedString {
+        guard attributedText.length > 0 else { return attributedText }
+        let mutable = (attributedText.mutableCopy() as? NSMutableAttributedString) ?? NSMutableAttributedString(attributedString: attributedText)
+        attributedText.enumerateAttribute(.font, in: NSRange(location: 0, length: attributedText.length), options: []) { value, range, _ in
+            let old = value as? QuietNativeFont
+            let traits = fontTraits(old)
+            let size = old?.pointSize ?? baseFontSize
+            mutable.addAttribute(
+                .font,
+                value: font(size: size, bold: traits.bold, italic: traits.italic, choice: fontChoice),
+                range: range
+            )
+        }
+        return mutable
     }
 
     static func containsImage(in attributedText: NSAttributedString) -> Bool {
@@ -992,16 +1014,24 @@ enum QuietRichTextCodec {
 #endif
     }
 
-    private static func font(size: CGFloat, bold: Bool = false, italic: Bool = false) -> QuietNativeFont {
+    private static func font(size: CGFloat, bold: Bool = false, italic: Bool = false, choice: QuietFontChoice = .system) -> QuietNativeFont {
 #if os(iOS)
-        let base = UIFont(name: "Georgia", size: size) ?? UIFont.systemFont(ofSize: size)
+        let base: UIFont
+        switch choice {
+        case .system: base = UIFont.systemFont(ofSize: size)
+        case .serif: base = UIFont(name: "Georgia", size: size) ?? UIFont.systemFont(ofSize: size)
+        }
         var traits: UIFontDescriptor.SymbolicTraits = []
         if bold { traits.insert(.traitBold) }
         if italic { traits.insert(.traitItalic) }
         if let descriptor = base.fontDescriptor.withSymbolicTraits(traits) { return UIFont(descriptor: descriptor, size: size) }
         return base
 #else
-        let base = NSFont(name: "Georgia", size: size) ?? NSFont.systemFont(ofSize: size)
+        let base: NSFont
+        switch choice {
+        case .system: base = NSFont.systemFont(ofSize: size)
+        case .serif: base = NSFont(name: "Georgia", size: size) ?? NSFont.systemFont(ofSize: size)
+        }
         var traits: NSFontDescriptor.SymbolicTraits = []
         if bold { traits.insert(.bold) }
         if italic { traits.insert(.italic) }

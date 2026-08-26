@@ -93,6 +93,7 @@ private struct QuietEditorLoadPayload: Encodable {
     let body: JSONValue?
     let markdown: String?
     let text: String
+    let fontChoice: String
     let token: String?
     let baseURL: String?
 }
@@ -116,6 +117,7 @@ public struct QuietWebEditor: View {
     private let initialBody: JSONValue?
     private let initialMarkdown: String?
     private let initialText: String
+    private let fontChoice: QuietFontChoice
     private let token: String?
     private let baseURL: String?
     private let controller: QuietWebEditorController
@@ -127,6 +129,7 @@ public struct QuietWebEditor: View {
         initialBody: JSONValue? = nil,
         initialMarkdown: String? = nil,
         initialText: String = "",
+        fontChoice: QuietFontChoice = .system,
         token: String? = nil,
         baseURL: String? = nil,
         controller: QuietWebEditorController,
@@ -137,6 +140,7 @@ public struct QuietWebEditor: View {
         self.initialBody = initialBody
         self.initialMarkdown = initialMarkdown
         self.initialText = initialText
+        self.fontChoice = fontChoice
         self.token = token
         self.baseURL = baseURL
         self.controller = controller
@@ -151,6 +155,7 @@ public struct QuietWebEditor: View {
             initialBody: initialBody,
             initialMarkdown: initialMarkdown,
             initialText: initialText,
+            fontChoice: fontChoice,
             token: token,
             baseURL: baseURL,
             controller: controller,
@@ -163,6 +168,7 @@ public struct QuietWebEditor: View {
             initialBody: initialBody,
             initialMarkdown: initialMarkdown,
             initialText: initialText,
+            fontChoice: fontChoice,
             token: token,
             baseURL: baseURL,
             controller: controller,
@@ -179,6 +185,7 @@ private struct QuietWebEditorRepresentable: UIViewRepresentable {
     let initialBody: JSONValue?
     let initialMarkdown: String?
     let initialText: String
+    let fontChoice: QuietFontChoice
     let token: String?
     let baseURL: String?
     let controller: QuietWebEditorController
@@ -191,6 +198,7 @@ private struct QuietWebEditorRepresentable: UIViewRepresentable {
             initialBody: initialBody,
             initialMarkdown: initialMarkdown,
             initialText: initialText,
+            fontChoice: fontChoice,
             token: token,
             baseURL: baseURL,
             controller: controller,
@@ -239,6 +247,7 @@ private struct QuietWebEditorRepresentable: NSViewRepresentable {
     let initialBody: JSONValue?
     let initialMarkdown: String?
     let initialText: String
+    let fontChoice: QuietFontChoice
     let token: String?
     let baseURL: String?
     let controller: QuietWebEditorController
@@ -251,6 +260,7 @@ private struct QuietWebEditorRepresentable: NSViewRepresentable {
             initialBody: initialBody,
             initialMarkdown: initialMarkdown,
             initialText: initialText,
+            fontChoice: fontChoice,
             token: token,
             baseURL: baseURL,
             controller: controller,
@@ -297,6 +307,7 @@ private final class QuietWebEditorCoordinator: NSObject, WKScriptMessageHandler,
     let initialBody: JSONValue?
     let initialMarkdown: String?
     let initialText: String
+    let fontChoice: QuietFontChoice
     let token: String?
     let baseURL: String?
     let controller: QuietWebEditorController
@@ -310,6 +321,7 @@ private final class QuietWebEditorCoordinator: NSObject, WKScriptMessageHandler,
         initialBody: JSONValue?,
         initialMarkdown: String?,
         initialText: String,
+        fontChoice: QuietFontChoice,
         token: String?,
         baseURL: String?,
         controller: QuietWebEditorController,
@@ -320,6 +332,7 @@ private final class QuietWebEditorCoordinator: NSObject, WKScriptMessageHandler,
         self.initialBody = initialBody
         self.initialMarkdown = initialMarkdown
         self.initialText = initialText
+        self.fontChoice = fontChoice
         self.token = token
         self.baseURL = baseURL
         self.controller = controller
@@ -338,7 +351,7 @@ private final class QuietWebEditorCoordinator: NSObject, WKScriptMessageHandler,
             controller.markReady()
             guard !didLoadInitialContent else { return }
             didLoadInitialContent = true
-            controller.load(QuietEditorLoadPayload(body: initialBody, markdown: initialMarkdown, text: initialText, token: token, baseURL: baseURL))
+            controller.load(QuietEditorLoadPayload(body: initialBody, markdown: initialMarkdown, text: initialText, fontChoice: fontChoice.cssFamily, token: token, baseURL: baseURL))
         case "change":
             guard let value = decodeValue(object) else { return }
             onChange(value)

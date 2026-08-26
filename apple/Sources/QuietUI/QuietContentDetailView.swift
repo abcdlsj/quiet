@@ -4,7 +4,14 @@ import QuietShared
 struct QuietContentDetailView: View {
     @Environment(\.dismiss) private var dismiss
     let content: QuietContent
+    let fontChoice: QuietFontChoice
     let onEdit: () -> Void
+
+    init(content: QuietContent, fontChoice: QuietFontChoice = .system, onEdit: @escaping () -> Void) {
+        self.content = content
+        self.fontChoice = fontChoice
+        self.onEdit = onEdit
+    }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -22,8 +29,7 @@ struct QuietContentDetailView: View {
                     Image(systemName: "xmark")
                         .frame(width: QuietLayout.detailActionHeight, height: QuietLayout.detailActionHeight)
                 }
-                .buttonStyle(.plain)
-                .foregroundStyle(Color.quietMuted)
+                .buttonStyle(QuietToolbarButtonStyle())
                 .accessibilityLabel("关闭详情")
             }
             .frame(maxWidth: QuietLayout.detailColumn)
@@ -40,11 +46,11 @@ struct QuietContentDetailView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
                     if let body = content.body {
-                        QuietDocumentView(document: body)
+                        QuietDocumentView(document: body, fontChoice: fontChoice)
                             .padding(.bottom, 34)
                     } else {
                         Text(content.plainText)
-                            .font(.system(size: 20, design: .serif))
+                            .font(fontChoice.font(size: 19))
                             .foregroundStyle(Color.quietInk)
                             .lineSpacing(16)
                             .fixedSize(horizontal: false, vertical: true)

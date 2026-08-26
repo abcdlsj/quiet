@@ -37,6 +37,6 @@ QUIET_SERVER=http://127.0.0.1:18080 swift run QuietMac
 
 这不是纯 Swift 原生编辑器：需要在目标平台启用 WebKit，并专项验证中文输入法、VoiceOver、带认证服务端的图片加载。编辑器桥接接口是明确的可替换边界，未来若需要原生实现，服务端模型和 `QuietComposerView` 的保存契约不必改变。
 
-当服务端没有内容时，`QuietReaderModel` 会先展示 `QuietDemoData` 中的 5 条本地教学内容（短句、入门、写入、搜索、整理）。它们使用 `demo-` 命名空间，不会写入 API；用户第一次保存后即从阅读流移除。SwiftUI 共享 HTML demo 的纸白背景、`quiet.` 字标、搜索/标签/目录入口、连续流留白与圆形写入入口；macOS/iOS 的阅读和写作内容列最大宽度统一为 740pt，编辑工具栏固定在顶部并全部使用 SF Symbols。
+当服务端没有内容时，`QuietReaderModel` 会先展示 `QuietDemoData` 中的 5 条本地教学内容（短句、入门、写入、搜索、整理）。它们使用 `demo-` 命名空间，不会写入 API；用户第一次保存后即从阅读流移除。SwiftUI 共享 HTML demo 的纸白背景、`quiet.` 字标、搜索/标签/目录/设置入口、连续流留白与圆形写入入口；默认字体是 SF Pro，可在右上角设置切换 serif；macOS/iOS 的阅读和写作内容列最大宽度统一为 740pt，编辑工具栏固定在顶部并全部使用 SF Symbols。
 
 条目详情不是默认导航层级：macOS 悬停内容后会出现 `arrow.up.right` 详情按钮，iOS 直接显示同一按钮；详情页包含正文、Tag、更新时间、revision 和附件，并可用 Edit 回填原文修改（在线直接 PATCH，离线进入 pending mutation）。标签与目录使用共享 popover，空态和计数均有明确文案。

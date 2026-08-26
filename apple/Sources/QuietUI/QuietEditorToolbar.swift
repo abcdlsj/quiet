@@ -64,8 +64,7 @@ public struct QuietEditorToolbar: View {
                     .font(.system(size: 14, weight: .medium))
                     .frame(width: QuietLayout.toolbarButtonSize, height: QuietLayout.toolbarButtonSize)
             }
-            .buttonStyle(.plain)
-            .foregroundStyle(Color.quietMuted)
+            .buttonStyle(QuietToolbarButtonStyle())
             .contentShape(RoundedRectangle(cornerRadius: 7))
             .accessibilityLabel("关闭")
 
@@ -123,8 +122,7 @@ public struct QuietEditorToolbar: View {
                 .font(.system(size: 14, weight: .medium))
                 .frame(width: QuietLayout.toolbarButtonSize, height: QuietLayout.toolbarButtonSize)
         }
-        .buttonStyle(.plain)
-        .foregroundStyle(Color.quietMuted)
+        .buttonStyle(QuietToolbarButtonStyle())
         .contentShape(RoundedRectangle(cornerRadius: 7))
         .accessibilityLabel(command.accessibilityTitle)
     }
@@ -137,8 +135,7 @@ public struct QuietEditorToolbar: View {
                 .font(.system(size: 14, weight: .medium))
                 .frame(width: QuietLayout.toolbarButtonSize, height: QuietLayout.toolbarButtonSize)
         }
-        .buttonStyle(.plain)
-        .foregroundStyle(Color.quietMuted)
+        .buttonStyle(QuietToolbarButtonStyle())
         .contentShape(RoundedRectangle(cornerRadius: 7))
         .accessibilityLabel(command.accessibilityTitle)
         .popover(isPresented: $isTablePickerPresented, arrowEdge: .top) {

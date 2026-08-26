@@ -199,6 +199,7 @@ function loadContent(payload = {}) {
   try {
     serverBaseURL = typeof payload.baseURL === "string" ? payload.baseURL : ""
     authToken = typeof payload.token === "string" ? payload.token : ""
+    document.body.dataset.quietFont = payload.fontChoice === "serif" ? "serif" : "system"
     const options = { emitUpdate: false }
     if (payload.body && typeof payload.body === "object" && payload.body.type === "doc") {
       editor.commands.setContent(fromCanonicalJSON(payload.body), options)

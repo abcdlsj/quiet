@@ -1,5 +1,43 @@
 import SwiftUI
 
+/// The reading and writing surfaces use SF Pro by default. A serif face is
+/// still available for long-form reading and is persisted by the app's
+/// settings popover.
+public enum QuietFontChoice: String, CaseIterable, Identifiable, Sendable {
+    case system
+    case serif
+
+    public var id: String { rawValue }
+
+    public var title: String {
+        switch self {
+        case .system: return "SF Pro"
+        case .serif: return "Serif"
+        }
+    }
+
+    public var subtitle: String {
+        switch self {
+        case .system: return "清晰、紧凑，适合日常记录"
+        case .serif: return "更舒展，适合长文阅读"
+        }
+    }
+
+    public var cssFamily: String {
+        switch self {
+        case .system: return "system"
+        case .serif: return "serif"
+        }
+    }
+
+    public func font(size: CGFloat, weight: Font.Weight = .regular) -> Font {
+        switch self {
+        case .system: return .system(size: size, weight: weight, design: .default)
+        case .serif: return .system(size: size, weight: weight, design: .serif)
+        }
+    }
+}
+
 enum QuietLayout {
     static let readingColumn: CGFloat = 740
     static let writingColumn: CGFloat = 740
@@ -164,9 +202,46 @@ private struct QuietActionButtonLabel: View {
                     .stroke(border.opacity(role == .primary ? 0.9 : 0.8), lineWidth: 1)
             }
             .contentShape(RoundedRectangle(cornerRadius: 5, style: .continuous))
-            .scaleEffect(configuration.isPressed ? 0.97 : 1)
-            .animation(.easeOut(duration: 0.14), value: isHighlighted)
-            .animation(.easeOut(duration: 0.1), value: configuration.isPressed)
+            .scaleEffect(configuration.isPressed ? 0.96 : (isHovering ? 1.015 : 1))
+            .shadow(color: Color.quietInk.opacity(isHighlighted ? 0.12 : 0), radius: isHighlighted ? 7 : 0, y: 2)
+            .animation(.spring(response: 0.24, dampingFraction: 0.78), value: isHighlighted)
+            .animation(.spring(response: 0.18, dampingFraction: 0.8), value: configuration.isPressed)
+            .onHover { isHovering = $0 }
+    }
+}
+
+/// Small toolbar controls share one interaction language: a soft hover wash,
+/// an unmistakable pressed scale, and a subtle focus-like outline.
+struct QuietToolbarButtonStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        QuietToolbarButtonLabel(configuration: configuration)
+    }
+}
+
+struct QuietPressFeedbackStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .scaleEffect(configuration.isPressed ? 0.92 : 1)
+            .animation(.spring(response: 0.18, dampingFraction: 0.72), value: configuration.isPressed)
+    }
+}
+
+private struct QuietToolbarButtonLabel: View {
+    let configuration: ButtonStyle.Configuration
+    @State private var isHovering = false
+
+    private var highlighted: Bool { isHovering || configuration.isPressed }
+
+    var body: some View {
+        configuration.label
+            .foregroundStyle(highlighted ? Color.quietInk : Color.quietMuted)
+            .background(highlighted ? Color.quietInk.opacity(0.075) : .clear, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+            .overlay {
+                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                    .stroke(Color.quietInk.opacity(configuration.isPressed ? 0.18 : 0), lineWidth: 1)
+            }
+            .scaleEffect(configuration.isPressed ? 0.9 : (isHovering ? 1.04 : 1))
+            .animation(.spring(response: 0.22, dampingFraction: 0.72), value: highlighted)
             .onHover { isHovering = $0 }
     }
 }

@@ -7,16 +7,17 @@ import QuietShared
 /// flow.
 struct QuietDocumentView: View {
     let document: JSONValue
+    var fontChoice: QuietFontChoice = .system
 
     var body: some View {
         let nodes = contentNodes(document)
         VStack(alignment: .leading, spacing: 22) {
             ForEach(Array(nodes.enumerated()), id: \.offset) { _, node in
                 if let table = table(from: node) {
-                    QuietTableReadView(table: table)
+                    QuietTableReadView(table: table, fontChoice: fontChoice)
                 } else {
-                    Text(AttributedString(QuietRichTextCodec.attributedText(from: "", body: doc(with: node))))
-                        .font(.system(size: 20, design: .serif))
+                    Text(AttributedString(QuietRichTextCodec.attributedText(from: "", body: doc(with: node), fontChoice: fontChoice)))
+                        .font(fontChoice.font(size: 19))
                         .foregroundStyle(Color.quietInk)
                         .lineSpacing(16)
                         .fixedSize(horizontal: false, vertical: true)
@@ -66,6 +67,7 @@ struct QuietDocumentView: View {
 
 private struct QuietTableReadView: View {
     let table: QuietTable
+    let fontChoice: QuietFontChoice
 
     var body: some View {
         ScrollView(.horizontal, showsIndicators: false) {
@@ -74,13 +76,17 @@ private struct QuietTableReadView: View {
                     HStack(spacing: 0) {
                         ForEach(table.rows[row].indices, id: \.self) { column in
                             Text(table.rows[row][column].isEmpty ? " " : table.rows[row][column])
-                                .font(.system(size: 15, weight: table.hasHeader && row == 0 ? .semibold : .regular, design: .serif))
+                                .font(fontChoice.font(size: 14, weight: table.hasHeader && row == 0 ? .semibold : .regular))
                                 .foregroundStyle(Color.quietInk)
                                 .multilineTextAlignment(.leading)
-                                .frame(minWidth: 120, maxWidth: 220, minHeight: 44, alignment: .leading)
-                                .padding(.horizontal, 10)
-                                .background(table.hasHeader && row == 0 ? Color.quietFaint.opacity(0.45) : Color.clear)
-                                .overlay { Rectangle().stroke(Color.quietLine, lineWidth: 1) }
+                                .frame(minWidth: 108, maxWidth: 220, minHeight: 38, alignment: .leading)
+                                .padding(.horizontal, 9)
+                                .background(table.hasHeader && row == 0 ? Color.quietFaint.opacity(0.22) : Color.clear)
+                                .overlay(alignment: .bottom) {
+                                    Rectangle()
+                                        .fill(Color.quietLine)
+                                        .frame(height: 1)
+                                }
                         }
                     }
                 }

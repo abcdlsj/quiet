@@ -11,7 +11,7 @@
       --ink: rgb(41, 41, 39);
       --muted: rgb(153, 153, 148);
       --line: rgba(41, 41, 39, .12);
-      --wash: rgba(216, 216, 210, .42);
+      --wash: rgba(216, 216, 210, .22);
     }
     * { box-sizing: border-box; }
     html, body, #editor { width: 100%; height: 100%; margin: 0; }
@@ -33,7 +33,7 @@
       outline: none;
       white-space: pre-wrap;
       word-wrap: break-word;
-      font: 22px/1.8 Georgia, "Songti SC", serif;
+      font: 19px/1.75 -apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", sans-serif;
       caret-color: var(--ink);
     }
     .ProseMirror p { margin: 0 0 14px; }
@@ -64,19 +64,24 @@
     .ProseMirror img { display: block; max-width: 100%; height: auto; margin: 14px 0; }
     .ProseMirror table {
       width: 100%;
-      margin: 16px 0 22px;
-      border-collapse: collapse;
+      margin: 14px 0 20px;
+      border-collapse: separate;
+      border-spacing: 0;
       table-layout: fixed;
-      font: 15px/1.45 Georgia, "Songti SC", serif;
+      font: 14px/1.5 -apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", sans-serif;
     }
     .ProseMirror th, .ProseMirror td {
-      min-width: 96px;
-      padding: 10px;
-      border: 1px solid var(--line);
+      min-width: 92px;
+      padding: 8px 9px;
+      border: 0;
+      border-bottom: 1px solid var(--line);
       vertical-align: top;
       text-align: left;
     }
     .ProseMirror th { background: var(--wash); font-weight: 600; }
+    .ProseMirror tr:first-child th:first-child { border-top-left-radius: 7px; }
+    .ProseMirror tr:first-child th:last-child { border-top-right-radius: 7px; }
+    .ProseMirror tr:last-child td { border-bottom-color: transparent; }
     .ProseMirror .selectedCell { background: rgba(160, 170, 190, .22); }
     .ProseMirror .column-resize-handle {
       position: absolute;
@@ -100,7 +105,13 @@
       .ProseMirror { padding: 8px 5px 80px; font-size: 20px; }
       .ProseMirror li[data-checked] > label { padding-top: 8px; }
       .ProseMirror table { font-size: 14px; overflow-x: auto; }
-      .ProseMirror th, .ProseMirror td { min-width: 110px; padding: 8px; }
+      .ProseMirror th, .ProseMirror td { min-width: 104px; padding: 8px; }
+    }
+    body[data-quiet-font="serif"] .ProseMirror {
+      font-family: Georgia, "Songti SC", serif;
+    }
+    body[data-quiet-font="serif"] .ProseMirror table {
+      font-family: Georgia, "Songti SC", serif;
     }
   </style>
 </head>

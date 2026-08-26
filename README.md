@@ -60,6 +60,6 @@ iPhone 使用全屏 composer，编辑 toolbar 固定在顶部；macOS 使用独�
 
 编辑器 bundle 不依赖 CDN。更新依赖或源码后运行 `cd apple/Editor && npm install && npm run check && npm run build`，构建产物会复制到 `QuietUI/Resources/QuietEditor/` 并由 Swift Package 带入 App。图片选择通过 multipart 上传到 `/v1/attachments`；HEIC 等 WebKit 不稳定的格式会在 Apple 客户端转成 JPEG，并保留远程附件 URL。WebKit bridge 是清晰的可替换边界；中文输入法、VoiceOver、认证服务端的图片加载仍需在真实 iPhone/macOS 环境专项验证。
 
-首次连接到空服务端时，Apple 客户端会显示 5 条本地入门示例，覆盖短句、阅读流、`+` 写入、搜索和之后整理的用法；这些示例不会上传，保存第一条自己的内容后会自动隐藏。macOS/iOS SwiftUI 共享静态 demo 的纸白背景、`quiet.` 字标、顶部搜索/标签/目录入口、连续流留白和独立圆形写入入口；阅读列、写作列和顶部工具栏保持同一最大内容宽度，工具栏与主写入入口使用 SF Symbols。
+首次连接到空服务端时，Apple 客户端会显示 5 条本地入门示例，覆盖短句、阅读流、`+` 写入、搜索和之后整理的用法；这些示例不会上传，保存第一条自己的内容后会自动隐藏。macOS/iOS SwiftUI 共享静态 demo 的纸白背景、`quiet.` 字标、顶部搜索/标签/目录/设置入口、连续流留白和独立圆形写入入口；默认使用 SF Pro，可在右上角设置切换 serif；阅读列、写作列和顶部工具栏保持同一最大内容宽度，工具栏与主写入入口使用 SF Symbols。
 
 macOS 在内容条目悬停时显示详情入口，iOS 保留同一入口；详情页展示正文、标签、更新时间、revision 和附件，并可通过 Edit 回填原文继续修改。标签、目录采用统一的 popover 筛选，不依赖系统菜单自动拼接文案。

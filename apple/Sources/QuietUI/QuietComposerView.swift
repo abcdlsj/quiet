@@ -22,6 +22,7 @@ public struct QuietComposerView: View {
     @StateObject private var editorController: QuietWebEditorController
     private let initialText: String
     private let initialBody: JSONValue?
+    private let fontChoice: QuietFontChoice
     #if os(iOS)
     @State private var isImagePickerPresented = false
     @State private var selectedPhotoItem: PhotosPickerItem?
@@ -43,7 +44,7 @@ public struct QuietComposerView: View {
     /// Rich-text initializer. `body` is the canonical ProseMirror-shaped
     /// document when editing an existing item; Markdown remains the exchange
     /// projection used by export and backup.
-    public init(initialText: String = "", initialBody: JSONValue? = nil, bridge: any QuietEditorBridge = MarkdownEditorBridge(), uploadAttachment: ((Data, String, String) async throws -> QuietAttachment)? = nil, onSave: @escaping (String, JSONValue, String) -> Void) {
+    public init(initialText: String = "", initialBody: JSONValue? = nil, fontChoice: QuietFontChoice = .system, bridge: any QuietEditorBridge = MarkdownEditorBridge(), uploadAttachment: ((Data, String, String) async throws -> QuietAttachment)? = nil, onSave: @escaping (String, JSONValue, String) -> Void) {
         if let initialBody {
             _latestValue = State(initialValue: QuietEditorValue(
                 body: initialBody,
@@ -59,6 +60,7 @@ public struct QuietComposerView: View {
         }
         self.initialText = initialText
         self.initialBody = initialBody
+        self.fontChoice = fontChoice
         self.bridge = bridge
         self.uploadAttachment = uploadAttachment
         self.onSaveRichText = onSave
@@ -81,6 +83,7 @@ public struct QuietComposerView: View {
                 initialBody: initialBody,
                 initialMarkdown: initialBody == nil ? initialText : nil,
                 initialText: initialText,
+                fontChoice: fontChoice,
                 token: ProcessInfo.processInfo.environment["QUIET_TOKEN"],
                 baseURL: ProcessInfo.processInfo.environment["QUIET_SERVER"] ?? "http://127.0.0.1:8080",
                 controller: editorController,
