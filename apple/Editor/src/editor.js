@@ -93,10 +93,18 @@ function reportError(error) {
 function publishChange() {
   if (!editor) return
   try {
+    let markdown = ""
+    try {
+      markdown = typeof editor.getMarkdown === "function" ? editor.getMarkdown() : ""
+    } catch (error) {
+      // A malformed legacy extension should not hide an otherwise valid JSON
+      // edit (notably an uploaded image) from the native save pipeline.
+      reportError(error)
+    }
     post("change", {
       body: toCanonicalJSON(editor.getJSON()),
       plainText: editor.getText({ blockSeparator: "\n" }),
-      markdown: typeof editor.getMarkdown === "function" ? editor.getMarkdown() : "",
+      markdown,
     })
   } catch (error) {
     reportError(error)
