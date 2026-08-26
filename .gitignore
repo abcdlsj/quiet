@@ -1,0 +1,3 @@
+# Local server state (SQLite, WAL files and uploaded attachments).
+data/
+backups/
