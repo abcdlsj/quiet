@@ -14,6 +14,63 @@ const bridgeName = "quietEditor"
 let serverBaseURL = ""
 let authToken = ""
 
+// Tiptap uses JavaScript-friendly camelCase extension names internally. The
+// RFC wire format (and the existing Go/Swift codec) uses snake_case node names
+// and ProseMirror's conventional `strong`/`em` mark names. Convert only at
+// the bridge so the editor keeps its native command/schema behavior while the
+// API remains backwards compatible.
+const canonicalNodeNames = {
+  bulletList: "bullet_list",
+  orderedList: "ordered_list",
+  listItem: "list_item",
+  codeBlock: "code_block",
+  hardBreak: "hard_break",
+  horizontalRule: "horizontal_rule",
+  tableRow: "table_row",
+  tableHeader: "table_header",
+  tableCell: "table_cell",
+  taskList: "task_list",
+  taskItem: "task_item",
+}
+
+const canonicalMarkNames = {
+  bold: "strong",
+  italic: "em",
+}
+
+const tiptapNodeNames = Object.fromEntries(Object.entries(canonicalNodeNames).map(([key, value]) => [value, key]))
+const tiptapMarkNames = Object.fromEntries(Object.entries(canonicalMarkNames).map(([key, value]) => [value, key]))
+
+function toCanonicalJSON(value) {
+  if (Array.isArray(value)) return value.map(toCanonicalJSON)
+  if (!value || typeof value !== "object") return value
+  const result = { ...value }
+  if (typeof result.type === "string") result.type = canonicalNodeNames[result.type] || result.type
+  if (Array.isArray(result.marks)) {
+    result.marks = result.marks.map((mark) => ({
+      ...mark,
+      type: canonicalMarkNames[mark.type] || mark.type,
+    }))
+  }
+  if (Array.isArray(result.content)) result.content = result.content.map(toCanonicalJSON)
+  return result
+}
+
+function fromCanonicalJSON(value) {
+  if (Array.isArray(value)) return value.map(fromCanonicalJSON)
+  if (!value || typeof value !== "object") return value
+  const result = { ...value }
+  if (typeof result.type === "string") result.type = tiptapNodeNames[result.type] || result.type
+  if (Array.isArray(result.marks)) {
+    result.marks = result.marks.map((mark) => ({
+      ...mark,
+      type: tiptapMarkNames[mark.type] || mark.type,
+    }))
+  }
+  if (Array.isArray(result.content)) result.content = result.content.map(fromCanonicalJSON)
+  return result
+}
+
 function post(type, payload = {}) {
   const message = { type, ...payload }
   try {
@@ -37,7 +94,7 @@ function publishChange() {
   if (!editor) return
   try {
     post("change", {
-      body: editor.getJSON(),
+      body: toCanonicalJSON(editor.getJSON()),
       plainText: editor.getText({ blockSeparator: "\n" }),
       markdown: typeof editor.getMarkdown === "function" ? editor.getMarkdown() : "",
     })
@@ -125,7 +182,7 @@ function loadContent(payload = {}) {
     authToken = typeof payload.token === "string" ? payload.token : ""
     const options = { emitUpdate: false }
     if (payload.body && typeof payload.body === "object" && payload.body.type === "doc") {
-      editor.commands.setContent(payload.body, options)
+      editor.commands.setContent(fromCanonicalJSON(payload.body), options)
     } else if (typeof payload.markdown === "string" && payload.markdown.trim()) {
       editor.commands.setContent(payload.markdown, { ...options, contentType: "markdown" })
     } else if (typeof payload.text === "string" && payload.text.length) {
@@ -252,7 +309,7 @@ try {
     focus: () => editor.commands.focus(),
     blur: () => editor.commands.blur(),
     getValue: () => ({
-      body: editor.getJSON(),
+      body: toCanonicalJSON(editor.getJSON()),
       plainText: editor.getText({ blockSeparator: "\n" }),
       markdown: typeof editor.getMarkdown === "function" ? editor.getMarkdown() : "",
     }),
