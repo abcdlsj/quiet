@@ -45,14 +45,14 @@ enum QuietRichTextCodec {
         ]
     }
 
-    static func attributedText(from markdown: String, body: JSONValue? = nil, fontChoice: QuietFontChoice = .system) -> NSAttributedString {
+    static func attributedText(from markdown: String, body: JSONValue? = nil, fontChoice: QuietFontChoice = .system, presentationBaseSize: CGFloat? = nil) -> NSAttributedString {
         let result: NSAttributedString
         if let body, let document = attributedText(fromDocument: body) {
             result = document
         } else {
             result = attributedText(fromMarkdown: markdown)
         }
-        return applying(fontChoice: fontChoice, to: result)
+        return applying(fontChoice: fontChoice, to: result, presentationBaseSize: presentationBaseSize)
     }
 
     static func applying(
@@ -207,13 +207,14 @@ enum QuietRichTextCodec {
     /// Replaces only the family of stored font runs, retaining point size and
     /// bold/italic traits. This lets the settings popover change a document's
     /// presentation without changing its canonical ProseMirror body.
-    private static func applying(fontChoice: QuietFontChoice, to attributedText: NSAttributedString) -> NSAttributedString {
+    private static func applying(fontChoice: QuietFontChoice, to attributedText: NSAttributedString, presentationBaseSize: CGFloat? = nil) -> NSAttributedString {
         guard attributedText.length > 0 else { return attributedText }
         let mutable = (attributedText.mutableCopy() as? NSMutableAttributedString) ?? NSMutableAttributedString(attributedString: attributedText)
         attributedText.enumerateAttribute(.font, in: NSRange(location: 0, length: attributedText.length), options: []) { value, range, _ in
             let old = value as? QuietNativeFont
             let traits = fontTraits(old)
-            let size = old?.pointSize ?? baseFontSize
+            let originalSize = old?.pointSize ?? baseFontSize
+            let size = presentationBaseSize.map { originalSize * $0 / baseFontSize } ?? originalSize
             mutable.addAttribute(
                 .font,
                 value: font(size: size, bold: traits.bold, italic: traits.italic, choice: fontChoice),

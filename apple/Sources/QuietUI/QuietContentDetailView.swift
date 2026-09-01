@@ -59,9 +59,9 @@ struct QuietContentDetailView: View {
                             .padding(.bottom, 34)
                     } else {
                         Text(content.plainText)
-                            .font(fontChoice.font(size: 19))
+                            .font(fontChoice.font(size: QuietLayout.detailBodyFontSize))
                             .foregroundStyle(Color.quietInk)
-                            .lineSpacing(16)
+                            .lineSpacing(QuietLayout.detailBodyLineSpacing)
                             .fixedSize(horizontal: false, vertical: true)
                             .padding(.bottom, 34)
                     }

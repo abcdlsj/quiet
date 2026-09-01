@@ -16,10 +16,15 @@ struct QuietDocumentView: View {
                 if let table = table(from: node) {
                     QuietTableReadView(table: table, fontChoice: fontChoice)
                 } else {
-                    Text(AttributedString(QuietRichTextCodec.attributedText(from: "", body: doc(with: node), fontChoice: fontChoice)))
-                        .font(fontChoice.font(size: 19))
+                    Text(AttributedString(QuietRichTextCodec.attributedText(
+                        from: "",
+                        body: doc(with: node),
+                        fontChoice: fontChoice,
+                        presentationBaseSize: QuietLayout.detailBodyFontSize
+                    )))
+                        .font(fontChoice.font(size: QuietLayout.detailBodyFontSize))
                         .foregroundStyle(Color.quietInk)
-                        .lineSpacing(16)
+                        .lineSpacing(QuietLayout.detailBodyLineSpacing)
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }

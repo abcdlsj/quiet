@@ -13,7 +13,17 @@ public struct QuietClientConfiguration: Sendable {
 
     public static func environment(defaultBaseURL: URL = URL(string: "http://127.0.0.1:8080")!, fileManager: FileManager = .default) -> QuietClientConfiguration {
         let environment = ProcessInfo.processInfo.environment
-        let baseURL = URL(string: environment["QUIET_SERVER"] ?? defaultBaseURL.absoluteString) ?? defaultBaseURL
+        // Installed iOS apps do not inherit the environment variables used by
+        // `swift run` or an Xcode scheme. Keep a build-time endpoint in the
+        // app's Info.plist as the next fallback so a phone can reach a local
+        // Mac server without requiring a separate settings screen.
+        let configuredBaseURL = [
+            environment["QUIET_SERVER"],
+            Bundle.main.object(forInfoDictionaryKey: "QuietServerURL") as? String
+        ]
+        .compactMap { $0?.trimmingCharacters(in: .whitespacesAndNewlines) }
+        .first { !$0.isEmpty }
+        let baseURL = URL(string: configuredBaseURL ?? defaultBaseURL.absoluteString) ?? defaultBaseURL
         let cacheRoot: URL
         #if os(iOS)
         cacheRoot = fileManager.urls(for: .cachesDirectory, in: .userDomainMask)[0]

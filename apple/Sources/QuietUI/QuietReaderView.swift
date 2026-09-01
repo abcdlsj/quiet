@@ -162,6 +162,7 @@ public struct QuietReaderView: View {
             .background(Color.quietPaper)
             .scrollIndicators(.hidden)
         }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .background(Color.quietPaper.ignoresSafeArea())
         .task { model.load() }
         #if os(iOS)
@@ -402,8 +403,10 @@ private struct QuietTopBar: View {
                 Text(".")
                     .foregroundStyle(Color.quietAccent)
             }
-            .font(.system(size: 22, weight: .regular, design: .serif))
+            .font(.system(size: QuietLayout.brandFontSize, weight: .regular, design: .serif))
             .kerning(-0.8)
+            .lineLimit(1)
+            .minimumScaleFactor(0.7)
             .foregroundStyle(Color.quietInk)
             .accessibilityLabel("quiet")
 
@@ -685,7 +688,7 @@ private struct QuietComposeButton: View {
             Image(systemName: "plus")
                 .font(.system(size: 20, weight: .light))
                 .foregroundStyle(isHovering ? Color.quietPaper : Color.quietInk)
-                .frame(width: 58, height: 58)
+                .frame(width: QuietLayout.composeButtonSize, height: QuietLayout.composeButtonSize)
                 .contentShape(Circle())
         }
         .buttonStyle(QuietPressFeedbackStyle())
@@ -779,21 +782,50 @@ private struct QuietContentRow: View {
     }
 
     private var font: Font {
+        #if os(iOS)
+        if isShort { return fontChoice.font(size: 24, weight: .regular) }
+        if isLong { return fontChoice.font(size: 16, weight: .regular) }
+        return fontChoice.font(size: 15, weight: .regular)
+        #else
         if isShort { return fontChoice.font(size: 30, weight: .regular) }
         if isLong { return fontChoice.font(size: 18, weight: .regular) }
         return fontChoice.font(size: 17, weight: .regular)
+        #endif
     }
 
     private var lineSpacing: CGFloat {
+        #if os(iOS)
+        if isShort { return 5 }
+        if isLong { return 9 }
+        return 7
+        #else
         if isShort { return 8 }
         if isLong { return 18 }
         return 14
+        #endif
+    }
+
+    private var readingBaseFontSize: CGFloat {
+        #if os(iOS)
+        if isShort { return 24 }
+        if isLong { return 16 }
+        return 15
+        #else
+        if isShort { return 30 }
+        if isLong { return 18 }
+        return 17
+        #endif
     }
 
     @ViewBuilder
     private var contentText: some View {
         if let body = content.body {
-            Text(AttributedString(QuietRichTextCodec.attributedText(from: content.plainText, body: body, fontChoice: fontChoice)))
+            Text(AttributedString(QuietRichTextCodec.attributedText(
+                from: content.plainText,
+                body: body,
+                fontChoice: fontChoice,
+                presentationBaseSize: readingBaseFontSize
+            )))
         } else {
             Text(content.plainText)
         }

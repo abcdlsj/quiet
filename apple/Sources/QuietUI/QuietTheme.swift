@@ -42,86 +42,114 @@ enum QuietLayout {
     static let readingColumn: CGFloat = 740
     static let writingColumn: CGFloat = 740
     static let detailColumn: CGFloat = 680
+    static let brandFontSize: CGFloat = {
+        #if os(iOS)
+        return 20
+        #else
+        return 22
+        #endif
+    }()
+    static let detailBodyFontSize: CGFloat = {
+        #if os(iOS)
+        return 16
+        #else
+        return 19
+        #endif
+    }()
+    static let detailBodyLineSpacing: CGFloat = {
+        #if os(iOS)
+        return 8
+        #else
+        return 16
+        #endif
+    }()
+    static let composeButtonSize: CGFloat = {
+        #if os(iOS)
+        return 52
+        #else
+        return 58
+        #endif
+    }()
     static let topBarHeight: CGFloat = {
         #if os(iOS)
-        return 60
+        return 52
         #else
         return 72
         #endif
     }()
     static let topBarPadding: CGFloat = {
         #if os(iOS)
-        return 18
+        return 12
         #else
         return 42
         #endif
     }()
     static let contentPadding: CGFloat = {
         #if os(iOS)
-        return 18
+        return 16
         #else
         return 24
         #endif
     }()
     static let streamTopPadding: CGFloat = {
         #if os(iOS)
-        return 52
+        return 32
         #else
         return 62
         #endif
     }()
     static let rowTopPadding: CGFloat = {
         #if os(iOS)
-        return 37
+        return 28
         #else
         return 48
         #endif
     }()
     static let rowBottomPadding: CGFloat = {
         #if os(iOS)
-        return 43
+        return 32
         #else
         return 54
         #endif
     }()
     static let composeTrailingPadding: CGFloat = {
         #if os(iOS)
-        return 20
+        return 16
         #else
         return 40
         #endif
     }()
     static let composeBottomPadding: CGFloat = {
         #if os(iOS)
-        return 22
+        return 18
         #else
         return 36
         #endif
     }()
     static let iconButtonSize: CGFloat = {
         #if os(iOS)
-        return 44
+        return 34
         #else
         return 34
         #endif
     }()
     static let toolbarButtonSize: CGFloat = {
         #if os(iOS)
-        return 44
+        return 36
         #else
         return 36
         #endif
     }()
     static let detailActionHeight: CGFloat = {
         #if os(iOS)
-        return 44
+        return 36
         #else
         return 34
         #endif
     }()
     static let actionButtonHeight: CGFloat = {
         #if os(iOS)
-        return 44
+        return 40
         #else
         return 36
         #endif

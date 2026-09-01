@@ -58,6 +58,8 @@ swift test
 QUIET_SERVER=http://127.0.0.1:8080 swift run QuietMac
 ```
 
+iOS 真机工程位于 `apple/quiet.xcodeproj`；默认真机地址由 `apple/project.yml` 的 `QUIET_SERVER_URL` 注入（当前示例为 Mac 局域网 `10.23.138.63:18080`）。服务端需用 `-addr 0.0.0.0:18080` 监听，手机通过 host IP 访问 Mac 本地 `data/` SQLite 与附件目录。图标源稿为 `apple/Clients/iOS/Brand/quiet-icon.svg`。
+
 iPhone 使用全屏 composer，编辑 toolbar 固定在顶部；macOS 使用独立编辑 sheet。编辑表面是随 Swift Package 离线打包的 Tiptap 3 + ProseMirror `WKWebView`，两端共用 JSON 模型与交互：表格插入时可选 1–16 列、1–30 行，选中表格后会显示轻量工具条，可增删行列、切换表头、合并/拆分单元格和删除表格；任务清单、图片、链接、下划线、撤销/重做和 Markdown 投影由成熟扩展提供。SwiftUI toolbar 通过 bridge 转发命令，保存时以 ProseMirror JSON 为 canonical body，同时回传纯文本和 Markdown；`QuietRichTextCodec` 仅负责旧数据兼容读取。编辑器支持 `⌘A`、`⌘E`、`Ctrl-A/Ctrl-E` 的选择全部和 Unix/Emacs 行导航，图片选择后上传到 `/v1/attachments` 并插入 image 节点。
 
 编辑器 bundle 不依赖 CDN。更新依赖或源码后运行 `cd apple/Editor && npm install && npm run check && npm run build`，构建产物会复制到 `QuietUI/Resources/QuietEditor/` 并由 Swift Package 带入 App。图片选择通过 multipart 上传到 `/v1/attachments`；HEIC 等 WebKit 不稳定的格式会在 Apple 客户端转成 JPEG，并保留远程附件 URL。WebKit bridge 是清晰的可替换边界；中文输入法、VoiceOver、认证服务端的图片加载仍需在真实 iPhone/macOS 环境专项验证。

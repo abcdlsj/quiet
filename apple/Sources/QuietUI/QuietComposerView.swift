@@ -85,7 +85,7 @@ public struct QuietComposerView: View {
                 initialText: initialText,
                 fontChoice: fontChoice,
                 token: environmentToken,
-                baseURL: ProcessInfo.processInfo.environment["QUIET_SERVER"] ?? "http://127.0.0.1:8080",
+                baseURL: clientConfiguration.baseURL.absoluteString,
                 controller: editorController,
                 onChange: { value in latestValue = value },
                 onError: { editorError = $0 }
@@ -274,15 +274,16 @@ public struct QuietComposerView: View {
         if path.hasPrefix("http://") || path.hasPrefix("https://") || path.hasPrefix("data:") {
             return path
         }
-        let base = URL(string: ProcessInfo.processInfo.environment["QUIET_SERVER"] ?? "http://127.0.0.1:8080")!
+        let base = clientConfiguration.baseURL
         return URL(string: path, relativeTo: base)?.absoluteString ?? path
     }
 
     private var environmentToken: String? {
-        let environment = ProcessInfo.processInfo.environment
-        return [environment["QUIET_TOKEN"], environment["QUIET_AUTH_TOKEN"]]
-            .compactMap { $0?.trimmingCharacters(in: .whitespacesAndNewlines) }
-            .first { !$0.isEmpty }
+        clientConfiguration.token
+    }
+
+    private var clientConfiguration: QuietClientConfiguration {
+        QuietClientConfiguration.environment()
     }
 
     private func fileAccessErrorMessage(_ error: Error) -> String {
