@@ -11,7 +11,7 @@ struct QuietDocumentView: View {
 
     var body: some View {
         let nodes = contentNodes(document)
-        VStack(alignment: .leading, spacing: 22) {
+        VStack(alignment: .leading, spacing: QuietLayout.documentBlockSpacing) {
             ForEach(Array(nodes.enumerated()), id: \.offset) { _, node in
                 if let table = table(from: node) {
                     QuietTableReadView(table: table, fontChoice: fontChoice)

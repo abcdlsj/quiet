@@ -27,6 +27,42 @@ public struct QuietTableEditor: View {
 
     public var body: some View {
         VStack(spacing: 0) {
+#if os(iOS)
+            HStack(spacing: 10) {
+                Button(action: { dismiss() }) {
+                    Image(systemName: "xmark")
+                        .font(.system(size: 16, weight: .medium))
+                        .frame(width: 44, height: 44)
+                }
+                .buttonStyle(QuietToolbarButtonStyle())
+                .accessibilityLabel("取消")
+
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("编辑表格")
+                        .font(.system(size: 17, weight: .semibold))
+                        .foregroundStyle(Color.quietInk)
+                    Text("单元格内容会保存为 ProseMirror table 节点")
+                        .font(.system(size: 11))
+                        .foregroundStyle(Color.quietMuted)
+                        .lineLimit(1)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+
+                Button {
+                    draft.normalize()
+                    onSave(draft)
+                } label: {
+                    Label("完成", systemImage: "checkmark")
+                }
+                .buttonStyle(QuietActionButtonStyle(role: .primary))
+            }
+            .padding(.horizontal, 16)
+            .padding(.vertical, 6)
+            .frame(minHeight: 64)
+            .overlay(alignment: .bottom) {
+                Rectangle().fill(Color.quietLine).frame(height: 1)
+            }
+#else
             HStack(spacing: 12) {
                 VStack(alignment: .leading, spacing: 3) {
                     Text("编辑表格")
@@ -53,6 +89,7 @@ public struct QuietTableEditor: View {
             .overlay(alignment: .bottom) {
                 Rectangle().fill(Color.quietLine).frame(height: 1)
             }
+#endif
 
             ScrollView([.horizontal, .vertical], showsIndicators: true) {
                 VStack(alignment: .leading, spacing: 0) {
@@ -96,6 +133,39 @@ public struct QuietTableEditor: View {
                 .padding(20)
             }
 
+#if os(iOS)
+            VStack(alignment: .leading, spacing: 10) {
+                HStack(spacing: 10) {
+                    Button {
+                        draft.addRow()
+                    } label: {
+                        Label("添加行", systemImage: "plus")
+                            .frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(QuietSecondaryActionButtonStyle())
+
+                    Button {
+                        draft.addColumn()
+                    } label: {
+                        Label("添加列", systemImage: "rectangle.split.3x1")
+                            .frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(QuietSecondaryActionButtonStyle())
+                }
+
+                Toggle("首行为表头", isOn: $draft.hasHeader)
+                    .toggleStyle(.switch)
+                    .font(.system(size: 13))
+                    .foregroundStyle(Color.quietInk)
+                    .tint(Color.quietInk)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .padding(.horizontal, 16)
+            .padding(.vertical, 12)
+            .overlay(alignment: .top) {
+                Rectangle().fill(Color.quietLine).frame(height: 1)
+            }
+#else
             HStack(spacing: 12) {
                 Button {
                     draft.addRow()
@@ -124,12 +194,14 @@ public struct QuietTableEditor: View {
             .overlay(alignment: .top) {
                 Rectangle().fill(Color.quietLine).frame(height: 1)
             }
+#endif
         }
         .frame(minWidth: Self.minimumWidth, minHeight: 360)
         .background(Color.quietPaper)
 #if os(iOS)
         .presentationDetents([.medium])
         .presentationDragIndicator(.visible)
+        .presentationBackground(Color.quietPaper)
 #endif
     }
 
@@ -148,7 +220,13 @@ public struct QuietTableEditor: View {
 }
 
 private struct QuietTableCell: View {
-    static let width: CGFloat = 168
+    static var width: CGFloat {
+#if os(iOS)
+        return 152
+#else
+        return 168
+#endif
+    }
     @Binding var text: String
     let isHeader: Bool
 
@@ -159,7 +237,11 @@ private struct QuietTableCell: View {
             .lineLimit(1...4)
             .textFieldStyle(.plain)
             .padding(.horizontal, 10)
+#if os(iOS)
+            .frame(width: Self.width, height: 48, alignment: .leading)
+#else
             .frame(width: Self.width, height: 44, alignment: .leading)
+#endif
             .background(isHeader ? Color.quietFaint.opacity(0.45) : Color.quietPaper)
             .overlay {
                 Rectangle()
@@ -174,7 +256,7 @@ private struct QuietSecondaryActionButtonStyle: ButtonStyle {
             .font(.system(size: 12, weight: .medium))
             .foregroundStyle(foreground)
             .padding(.horizontal, 11)
-            .frame(minHeight: 32)
+            .frame(minHeight: minimumHeight)
             .background(background)
             .clipShape(RoundedRectangle(cornerRadius: 7))
             .opacity(configuration.isPressed ? 0.65 : 1)
@@ -194,5 +276,13 @@ private struct QuietSecondaryActionButtonStyle: ButtonStyle {
         #else
         return Color.quietFaint.opacity(0.45)
         #endif
+    }
+
+    private var minimumHeight: CGFloat {
+#if os(iOS)
+        return 44
+#else
+        return 32
+#endif
     }
 }

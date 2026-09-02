@@ -94,8 +94,13 @@ public struct QuietComposerView: View {
                 .frame(maxWidth: QuietLayout.writingColumn, maxHeight: .infinity, alignment: .topLeading)
                 .layoutPriority(1)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+#if os(iOS)
+                .padding(.horizontal, QuietLayout.sheetHorizontalPadding)
+                .padding(.top, 12)
+#else
                 .padding(.horizontal, QuietLayout.contentPadding)
                 .padding(.top, 32)
+#endif
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(Color.quietPaper)

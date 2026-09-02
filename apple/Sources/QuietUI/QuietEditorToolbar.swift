@@ -77,6 +77,14 @@ public struct QuietEditorToolbar: View {
     }
 
     public var body: some View {
+#if os(iOS)
+        mobileBody
+#else
+        desktopBody
+#endif
+    }
+
+    private var desktopBody: some View {
         HStack(spacing: 10) {
             Button(action: onClose) {
                 Image(systemName: "xmark")
@@ -123,6 +131,61 @@ public struct QuietEditorToolbar: View {
         .accessibilityLabel("编辑工具栏，固定在顶部")
     }
 
+#if os(iOS)
+    private var mobileBody: some View {
+        VStack(spacing: 0) {
+            HStack(spacing: 10) {
+                Button(action: onClose) {
+                    Image(systemName: "xmark")
+                        .font(.system(size: 16, weight: .medium))
+                        .frame(width: QuietLayout.toolbarButtonSize, height: QuietLayout.toolbarButtonSize)
+                }
+                .buttonStyle(QuietToolbarButtonStyle())
+                .accessibilityLabel("关闭")
+
+                Text("编辑")
+                    .font(.system(size: 17, weight: .semibold))
+                    .foregroundStyle(Color.quietInk)
+
+                Spacer(minLength: 8)
+
+                Button(action: onSave) {
+                    Label("保存", systemImage: "checkmark")
+                        .labelStyle(.titleAndIcon)
+                }
+                .buttonStyle(QuietActionButtonStyle(role: .primary))
+                .accessibilityLabel("保存")
+            }
+            .padding(.horizontal, QuietLayout.sheetHorizontalPadding)
+            .padding(.vertical, 4)
+            .frame(maxWidth: .infinity, minHeight: 52)
+
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 4) {
+                    ForEach([EditorCommand.bold, .italic, .underline, .heading, .bullet, .task, .quote, .table], id: \.self, content: commandButton)
+                    Rectangle()
+                        .fill(Color.quietLine)
+                        .frame(width: 1, height: 24)
+                        .padding(.horizontal, 4)
+                    ForEach([EditorCommand.image, .link, .undo, .redo], id: \.self, content: commandButton)
+                }
+                .padding(.horizontal, 12)
+            }
+            .frame(height: 52)
+            .background(Color.quietPaper)
+        }
+        .frame(maxWidth: .infinity)
+        .background(Color.quietPaper)
+        .overlay(alignment: .bottom) {
+            Rectangle()
+                .fill(Color.quietLine)
+                .frame(height: 1)
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("编辑工具栏，固定在顶部")
+    }
+#endif
+
     @ViewBuilder
     private func commandButton(_ command: EditorCommand) -> some View {
         if command == .table, let onTable {
@@ -139,7 +202,11 @@ public struct QuietEditorToolbar: View {
         } label: {
             VStack(spacing: 4) {
                 Image(systemName: command.systemImage)
+#if os(iOS)
+                    .font(.system(size: 16, weight: .medium))
+#else
                     .font(.system(size: 14, weight: .medium))
+#endif
                 #if os(macOS)
                 if let shortcutKey = command.shortcutKey {
                     Text("⌘\(shortcutKey)")
@@ -161,7 +228,11 @@ public struct QuietEditorToolbar: View {
             isTablePickerPresented = true
         } label: {
             Image(systemName: command.systemImage)
+#if os(iOS)
+                .font(.system(size: 16, weight: .medium))
+#else
                 .font(.system(size: 14, weight: .medium))
+#endif
                 .frame(width: QuietLayout.toolbarButtonSize, height: QuietLayout.toolbarButtonSize)
         }
         .buttonStyle(QuietToolbarButtonStyle())
@@ -175,6 +246,7 @@ public struct QuietEditorToolbar: View {
             }
             .presentationDetents([.medium])
             .presentationDragIndicator(.visible)
+            .presentationBackground(Color.quietPaper)
         }
 #else
         .popover(isPresented: $isTablePickerPresented, arrowEdge: .top) {
@@ -208,6 +280,9 @@ private struct QuietTableSizePicker: View {
             }
             .font(.system(size: 13))
             .tint(Color.quietInk)
+#if os(iOS)
+            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+#endif
 
             Stepper(value: $rows, in: 1...30) {
                 Label("行", systemImage: "arrow.up.and.down")
@@ -215,17 +290,27 @@ private struct QuietTableSizePicker: View {
             }
             .font(.system(size: 13))
             .tint(Color.quietInk)
+#if os(iOS)
+            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+#endif
 
+#if os(iOS)
+            Button("插入") { onInsert(columns, rows) }
+                .buttonStyle(QuietActionButtonStyle(role: .primary))
+                .frame(maxWidth: .infinity)
+#else
             HStack {
                 Spacer()
                 Button("插入") { onInsert(columns, rows) }
                     .buttonStyle(QuietActionButtonStyle(role: .primary))
             }
+#endif
         }
-        .padding(18)
 #if os(iOS)
-        .frame(maxWidth: .infinity)
+        .padding(20)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
 #else
+        .padding(18)
         .frame(width: 230)
 #endif
         .background(Color.quietPaper)

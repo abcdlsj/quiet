@@ -63,6 +63,13 @@ enum QuietLayout {
         return 16
         #endif
     }()
+    static let documentBlockSpacing: CGFloat = {
+        #if os(iOS)
+        return 16
+        #else
+        return 22
+        #endif
+    }()
     static let composeButtonSize: CGFloat = {
         #if os(iOS)
         return 52
@@ -89,6 +96,36 @@ enum QuietLayout {
         return 16
         #else
         return 24
+        #endif
+    }()
+    /// The sheet surfaces use a little more breathing room than the stream,
+    /// while still leaving enough width for an iPhone's compact layout.
+    static let sheetHorizontalPadding: CGFloat = {
+        #if os(iOS)
+        return 20
+        #else
+        return 24
+        #endif
+    }()
+    static let sheetContentTopPadding: CGFloat = {
+        #if os(iOS)
+        return 20
+        #else
+        return 48
+        #endif
+    }()
+    static let sheetContentBottomPadding: CGFloat = {
+        #if os(iOS)
+        return 32
+        #else
+        return 80
+        #endif
+    }()
+    static let detailBodyBottomPadding: CGFloat = {
+        #if os(iOS)
+        return 24
+        #else
+        return 34
         #endif
     }()
     static let streamTopPadding: CGFloat = {
@@ -128,28 +165,28 @@ enum QuietLayout {
     }()
     static let iconButtonSize: CGFloat = {
         #if os(iOS)
-        return 34
+        return 40
         #else
         return 34
         #endif
     }()
     static let toolbarButtonSize: CGFloat = {
         #if os(iOS)
-        return 36
+        return 44
         #else
         return 36
         #endif
     }()
     static let detailActionHeight: CGFloat = {
         #if os(iOS)
-        return 36
+        return 44
         #else
         return 34
         #endif
     }()
     static let actionButtonHeight: CGFloat = {
         #if os(iOS)
-        return 40
+        return 44
         #else
         return 36
         #endif

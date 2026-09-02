@@ -19,6 +19,56 @@ struct QuietContentDetailView: View {
 
     var body: some View {
         VStack(spacing: 0) {
+#if os(iOS)
+            HStack(spacing: 8) {
+                Button(action: onBackToAll) {
+                    Image(systemName: "arrow.left")
+                        .font(.system(size: 16, weight: .medium))
+                        .frame(width: QuietLayout.detailActionHeight, height: QuietLayout.detailActionHeight)
+                }
+                .buttonStyle(QuietToolbarButtonStyle())
+                .accessibilityLabel("回到全部内容")
+                .help("回到全部内容")
+
+                Text("内容详情")
+                    .font(.system(size: 17, weight: .semibold))
+                    .foregroundStyle(Color.quietInk)
+                    .lineLimit(1)
+
+                Spacer(minLength: 8)
+
+                Button(action: {
+                    withAnimation(.spring(response: 0.25)) {
+                        isEditing.toggle()
+                    }
+                    onEdit()
+                }) {
+                    Label("编辑", systemImage: "pencil")
+                        .labelStyle(.titleAndIcon)
+                }
+                .buttonStyle(QuietActionButtonStyle(role: .secondary))
+                .accessibilityLabel("编辑内容")
+                .help("编辑内容")
+
+                Button(action: { dismiss() }) {
+                    Image(systemName: "xmark")
+                        .font(.system(size: 15, weight: .medium))
+                        .frame(width: QuietLayout.detailActionHeight, height: QuietLayout.detailActionHeight)
+                }
+                .buttonStyle(QuietToolbarButtonStyle())
+                .accessibilityLabel("关闭详情")
+                .help("关闭详情")
+            }
+            .padding(.horizontal, QuietLayout.sheetHorizontalPadding)
+            .padding(.vertical, 4)
+            .frame(maxWidth: .infinity, minHeight: 52)
+            .background(Color.quietPaper)
+            .overlay(alignment: .bottom) {
+                Rectangle()
+                    .fill(Color.quietLine)
+                    .frame(height: 1)
+            }
+#else
             HStack(alignment: .center, spacing: 12) {
                 Button(action: onBackToAll) {
                     Label("全部", systemImage: "arrow.left")
@@ -67,19 +117,20 @@ struct QuietContentDetailView: View {
                     .fill(Color.quietLine)
                     .frame(height: 1.5)
             }
+#endif
 
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
                     if let body = content.body {
                         QuietDocumentView(document: body, fontChoice: fontChoice)
-                            .padding(.bottom, 34)
+                            .padding(.bottom, QuietLayout.detailBodyBottomPadding)
                     } else {
                         Text(content.plainText)
                             .font(fontChoice.font(size: QuietLayout.detailBodyFontSize))
                             .foregroundStyle(Color.quietInk)
                             .lineSpacing(QuietLayout.detailBodyLineSpacing)
                             .fixedSize(horizontal: false, vertical: true)
-                            .padding(.bottom, 34)
+                            .padding(.bottom, QuietLayout.detailBodyBottomPadding)
                     }
 
                     if !content.tags.isEmpty {
@@ -103,9 +154,9 @@ struct QuietContentDetailView: View {
                 }
                 .frame(maxWidth: QuietLayout.detailColumn, alignment: .leading)
                 .frame(maxWidth: .infinity, alignment: .center)
-                .padding(.horizontal, QuietLayout.contentPadding)
-                .padding(.top, 48)
-                .padding(.bottom, 80)
+                .padding(.horizontal, QuietLayout.sheetHorizontalPadding)
+                .padding(.top, QuietLayout.sheetContentTopPadding)
+                .padding(.bottom, QuietLayout.sheetContentBottomPadding)
             }
             .background(Color.quietPaper)
         }
@@ -124,6 +175,26 @@ private struct QuietDetailMetadataRow<Content: View>: View {
     @State private var isHovering = false
 
     var body: some View {
+#if os(iOS)
+        HStack(alignment: .top, spacing: 10) {
+            Image(systemName: systemImage)
+                .font(.system(size: 12, weight: .medium))
+                .frame(width: 20)
+                .foregroundStyle(Color.quietMuted)
+
+            VStack(alignment: .leading, spacing: 4) {
+                Text(title)
+                    .font(.system(size: 12, weight: .medium))
+                    .foregroundStyle(Color.quietMuted)
+                content()
+                    .font(.system(size: 13))
+                    .foregroundStyle(Color.quietInk)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .padding(.vertical, 10)
+#else
         HStack(alignment: .firstTextBaseline, spacing: 12) {
             Image(systemName: systemImage)
                 .font(.system(size: 12, weight: .medium))
@@ -143,5 +214,6 @@ private struct QuietDetailMetadataRow<Content: View>: View {
                 isHovering = hovering
             }
         }
+#endif
     }
 }

@@ -170,6 +170,8 @@ public struct QuietReaderView: View {
             sheetContent(sheet)
                 .presentationDetents([.medium, .large])
                 .presentationDragIndicator(.visible)
+                .presentationContentInteraction(.scrolls)
+                .presentationBackground(Color.quietPaper)
         }
         #else
         .sheet(item: $presentedSheet, onDismiss: dismissSheet) { sheet in
@@ -314,6 +316,31 @@ private struct QuietFilterPopover: View {
     let onSelect: (String?) -> Void
 
     var body: some View {
+#if os(iOS)
+        VStack(alignment: .leading, spacing: 0) {
+            Label(title, systemImage: systemImage)
+                .font(.system(size: 17, weight: .semibold))
+                .foregroundStyle(Color.quietInk)
+                .padding(.horizontal, QuietLayout.sheetHorizontalPadding)
+                .padding(.top, 6)
+                .padding(.bottom, 14)
+
+            Rectangle()
+                .fill(Color.quietLine)
+                .frame(height: 1)
+
+            ScrollView {
+                LazyVStack(alignment: .leading, spacing: 4) {
+                    filterRows
+                }
+                .padding(.horizontal, 16)
+                .padding(.vertical, 12)
+            }
+            .scrollIndicators(.hidden)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        .background(Color.quietPaper)
+#else
         VStack(alignment: .leading, spacing: 0) {
             Label(title, systemImage: systemImage)
                 .font(.system(size: 13, weight: .medium))
@@ -347,13 +374,36 @@ private struct QuietFilterPopover: View {
             }
         }
         .padding(16)
-#if os(iOS)
-        .frame(maxWidth: .infinity)
-#else
         .frame(minWidth: 230, maxWidth: 280)
-#endif
         .background(Color.quietPaper)
         .quietGlass(in: RoundedRectangle(cornerRadius: 22, style: .continuous), tint: Color.quietPaper.opacity(0.2))
+#endif
+    }
+
+    @ViewBuilder
+    private var filterRows: some View {
+        QuietFilterRow(title: "全部", count: nil, isSelected: selectedName == nil) {
+            onSelect(nil)
+        }
+
+        if options.isEmpty {
+            Text(emptyMessage)
+                .font(.system(size: 13))
+                .foregroundStyle(Color.quietMuted)
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(.horizontal, 12)
+                .padding(.vertical, 16)
+        } else {
+            ForEach(options) { option in
+                QuietFilterRow(
+                    title: option.displayName,
+                    count: option.count,
+                    isSelected: selectedName == option.name
+                ) {
+                    onSelect(option.name)
+                }
+            }
+        }
     }
 }
 
@@ -380,7 +430,12 @@ private struct QuietFilterRow: View {
             }
             .font(.system(size: 13))
             .foregroundStyle(Color.quietInk)
+#if os(iOS)
+            .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)
+            .padding(.horizontal, 12)
+#else
             .frame(minHeight: 34)
+#endif
             .contentShape(Rectangle())
         }
         .buttonStyle(QuietListButtonStyle())
@@ -402,8 +457,6 @@ private struct QuietTopBar: View {
     let onSelectContainer: (String?) -> Void
     let onSelectFont: (QuietFontChoice) -> Void
     let onSynchronize: () -> Void
-
-    @State private var isSyncing = false
 
     var body: some View {
         HStack(spacing: 6) {
@@ -444,6 +497,8 @@ private struct QuietTopBar: View {
                     )
                     .presentationDetents([.medium])
                     .presentationDragIndicator(.visible)
+                    .presentationContentInteraction(.scrolls)
+                    .presentationBackground(Color.quietPaper)
                 }
 #else
                 .popover(isPresented: $isTagPopoverPresented, arrowEdge: .top) {
@@ -480,6 +535,8 @@ private struct QuietTopBar: View {
                     )
                     .presentationDetents([.medium])
                     .presentationDragIndicator(.visible)
+                    .presentationContentInteraction(.scrolls)
+                    .presentationBackground(Color.quietPaper)
                 }
 #else
                 .popover(isPresented: $isContainerPopoverPresented, arrowEdge: .top) {
@@ -496,36 +553,11 @@ private struct QuietTopBar: View {
                 .help("目录")
                 .accessibilityLabel("目录")
 
-                if isSyncing {
-                    ProgressView()
-                        .tint(Color.quietMuted)
-                        .frame(width: QuietLayout.iconButtonSize, height: QuietLayout.iconButtonSize)
-                        .buttonStyle(QuietIconButtonStyle())
-                        .help("正在同步")
-                        .accessibilityLabel("正在同步")
-                } else {
-                    quietIconButton(
-                        systemImage: isOffline ? "icloud.slash" : "arrow.clockwise",
-                        label: isOffline ? "离线，重新同步" : "同步",
-                        action: onSynchronize
-                    )
-                }
-
-                Button {
-                    Task {
-                        withAnimation(.easeInOut(duration: 0.3)) {
-                            isSyncing = true
-                        }
-                        await withTaskCancellationHandler {
-                            try? await Task.sleep(for: .milliseconds(50))
-                            onSynchronize()
-                        } onCancel: {
-                            withAnimation(.easeInOut(duration: 0.3)) {
-                                isSyncing = false
-                            }
-                        }
-                    }
-                } label: {}
+                quietIconButton(
+                    systemImage: isOffline ? "icloud.slash" : "arrow.clockwise",
+                    label: isOffline ? "离线，重新同步" : "同步",
+                    action: onSynchronize
+                )
 
                 Button {
                     isSettingsPopoverPresented.toggle()
@@ -539,6 +571,7 @@ private struct QuietTopBar: View {
                     QuietSettingsPopover(selected: fontChoice, onSelectFont: onSelectFont)
                         .presentationDetents([.medium])
                         .presentationDragIndicator(.visible)
+                        .presentationBackground(Color.quietPaper)
                 }
 #else
                 .popover(isPresented: $isSettingsPopoverPresented, arrowEdge: .top) {
@@ -627,6 +660,31 @@ private struct QuietSettingsPopover: View {
     let onSelectFont: (QuietFontChoice) -> Void
 
     var body: some View {
+#if os(iOS)
+        VStack(alignment: .leading, spacing: 0) {
+            Label("显示设置", systemImage: "gearshape")
+                .font(.system(size: 17, weight: .semibold))
+                .foregroundStyle(Color.quietInk)
+                .padding(.horizontal, QuietLayout.sheetHorizontalPadding)
+                .padding(.top, 6)
+                .padding(.bottom, 8)
+
+            Text("阅读与编辑字体")
+                .font(.system(size: 13))
+                .foregroundStyle(Color.quietMuted)
+                .padding(.horizontal, QuietLayout.sheetHorizontalPadding)
+                .padding(.bottom, 14)
+
+            VStack(spacing: 4) {
+                ForEach(QuietFontChoice.allCases) { choice in
+                    fontChoiceButton(choice)
+                }
+            }
+            .padding(.horizontal, 16)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        .background(Color.quietPaper)
+#else
         VStack(alignment: .leading, spacing: 16) {
             Label("显示设置", systemImage: "gearshape")
                 .font(.system(size: 13, weight: .semibold))
@@ -682,6 +740,42 @@ private struct QuietSettingsPopover: View {
 #endif
         .background(Color.quietPaper)
         .quietGlass(in: RoundedRectangle(cornerRadius: 22, style: .continuous), tint: Color.quietPaper.opacity(0.24))
+#endif
+    }
+
+    private func fontChoiceButton(_ choice: QuietFontChoice) -> some View {
+        Button {
+            onSelectFont(choice)
+        } label: {
+            HStack(spacing: 12) {
+                Image(systemName: choice == .system ? "textformat" : "textformat.size")
+                    .frame(width: 24)
+                    .foregroundStyle(Color.quietInk)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(choice.title)
+                        .font(choice.font(size: 14, weight: .medium))
+                        .foregroundStyle(Color.quietInk)
+                    Text(choice.subtitle)
+                        .font(.system(size: 11))
+                        .foregroundStyle(Color.quietMuted)
+                }
+                Spacer(minLength: 10)
+                if choice == selected {
+                    Image(systemName: "checkmark.circle.fill")
+                        .font(.system(size: 16, weight: .semibold))
+                        .foregroundStyle(Color.quietInk)
+                }
+            }
+            .padding(.horizontal, 12)
+            .padding(.vertical, 10)
+#if os(iOS)
+            .frame(maxWidth: .infinity, minHeight: 56, alignment: .leading)
+#else
+            .frame(minHeight: 52)
+#endif
+            .contentShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+        }
+        .buttonStyle(QuietListButtonStyle(selected: choice == selected))
     }
 }
 
@@ -734,6 +828,9 @@ private struct QuietSearchBar: View {
                     }
                 } label: {
                     Image(systemName: "xmark.circle.fill")
+#if os(iOS)
+                        .frame(width: QuietLayout.toolbarButtonSize, height: QuietLayout.toolbarButtonSize)
+#endif
                 }
                 .buttonStyle(QuietToolbarButtonStyle())
                 .foregroundStyle(Color.quietInk)
@@ -741,6 +838,9 @@ private struct QuietSearchBar: View {
             }
             Button(action: onClose) {
                 Image(systemName: "xmark")
+#if os(iOS)
+                    .frame(width: QuietLayout.toolbarButtonSize, height: QuietLayout.toolbarButtonSize)
+#endif
             }
             .buttonStyle(QuietToolbarButtonStyle())
             .foregroundStyle(Color.quietInk)
@@ -755,7 +855,11 @@ private struct QuietSearchBar: View {
                 .fill(Color.quietInk.opacity(isFocused ? 0.9 : 0.6))
                 .frame(height: 2)
         }
+#if os(macOS)
         .quietGlass(in: RoundedRectangle(cornerRadius: 16, style: .continuous), tint: Color.quietPaper.opacity(0.18))
+#else
+        .background(Color.quietPaper)
+#endif
         .frame(maxWidth: .infinity)
         .padding(.bottom, 10)
         .onAppear {
@@ -787,6 +891,9 @@ private struct QuietStreamHeader: View {
                     .buttonStyle(QuietToolbarButtonStyle())
                     .font(.system(size: 12))
                     .foregroundStyle(Color.quietAccent)
+#if os(iOS)
+                    .frame(minHeight: QuietLayout.toolbarButtonSize)
+#endif
                     .accessibilityLabel("清除\(activeFilterLabel)")
                 }
                 Spacer(minLength: 0)
