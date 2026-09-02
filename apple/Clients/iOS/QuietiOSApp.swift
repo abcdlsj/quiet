@@ -5,7 +5,7 @@ import QuietUI
 
 /// Add this file to an iOS 17+ SwiftUI application target and link the
 /// QuietApple package. It intentionally shares the same reader/composer views
-/// as macOS; `.fullScreenCover` makes the composer an iPhone full-screen page.
+/// as macOS; iPhone presentations use a medium sheet by default.
 @main
 struct QuietiOSApp: App {
     private let model: QuietReaderModel

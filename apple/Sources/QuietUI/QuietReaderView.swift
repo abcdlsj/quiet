@@ -166,8 +166,10 @@ public struct QuietReaderView: View {
         .background(Color.quietPaper.ignoresSafeArea())
         .task { model.load() }
         #if os(iOS)
-        .fullScreenCover(item: $presentedSheet, onDismiss: dismissSheet) { sheet in
+        .sheet(item: $presentedSheet, onDismiss: dismissSheet) { sheet in
             sheetContent(sheet)
+                .presentationDetents([.medium, .large])
+                .presentationDragIndicator(.visible)
         }
         #else
         .sheet(item: $presentedSheet, onDismiss: dismissSheet) { sheet in
@@ -345,7 +347,11 @@ private struct QuietFilterPopover: View {
             }
         }
         .padding(16)
+#if os(iOS)
+        .frame(maxWidth: .infinity)
+#else
         .frame(minWidth: 230, maxWidth: 280)
+#endif
         .background(Color.quietPaper)
         .quietGlass(in: RoundedRectangle(cornerRadius: 22, style: .continuous), tint: Color.quietPaper.opacity(0.2))
     }
@@ -426,6 +432,20 @@ private struct QuietTopBar: View {
                         .frame(width: QuietLayout.iconButtonSize, height: QuietLayout.iconButtonSize)
                 }
                 .buttonStyle(QuietIconButtonStyle(isSelected: activeTag != nil))
+#if os(iOS)
+                .sheet(isPresented: $isTagPopoverPresented) {
+                    QuietFilterPopover(
+                        title: "标签",
+                        systemImage: "tag",
+                        options: tags,
+                        selectedName: activeTag,
+                        emptyMessage: "保存内容后，标签会出现在这里。",
+                        onSelect: onSelectTag
+                    )
+                    .presentationDetents([.medium])
+                    .presentationDragIndicator(.visible)
+                }
+#else
                 .popover(isPresented: $isTagPopoverPresented, arrowEdge: .top) {
                     QuietFilterPopover(
                         title: "标签",
@@ -436,6 +456,7 @@ private struct QuietTopBar: View {
                         onSelect: onSelectTag
                     )
                 }
+#endif
                 .help("标签")
                 .accessibilityLabel("标签")
 
@@ -447,6 +468,20 @@ private struct QuietTopBar: View {
                         .frame(width: QuietLayout.iconButtonSize, height: QuietLayout.iconButtonSize)
                 }
                 .buttonStyle(QuietIconButtonStyle(isSelected: activeContainer != nil))
+#if os(iOS)
+                .sheet(isPresented: $isContainerPopoverPresented) {
+                    QuietFilterPopover(
+                        title: "目录",
+                        systemImage: "folder",
+                        options: containers,
+                        selectedName: activeContainer,
+                        emptyMessage: "保存内容后，目录会出现在这里。",
+                        onSelect: onSelectContainer
+                    )
+                    .presentationDetents([.medium])
+                    .presentationDragIndicator(.visible)
+                }
+#else
                 .popover(isPresented: $isContainerPopoverPresented, arrowEdge: .top) {
                     QuietFilterPopover(
                         title: "目录",
@@ -457,6 +492,7 @@ private struct QuietTopBar: View {
                         onSelect: onSelectContainer
                     )
                 }
+#endif
                 .help("目录")
                 .accessibilityLabel("目录")
 
@@ -498,9 +534,17 @@ private struct QuietTopBar: View {
                         .frame(width: QuietLayout.iconButtonSize, height: QuietLayout.iconButtonSize)
                 }
                 .buttonStyle(QuietIconButtonStyle(isSelected: isSettingsPopoverPresented || fontChoice != .system))
+#if os(iOS)
+                .sheet(isPresented: $isSettingsPopoverPresented) {
+                    QuietSettingsPopover(selected: fontChoice, onSelectFont: onSelectFont)
+                        .presentationDetents([.medium])
+                        .presentationDragIndicator(.visible)
+                }
+#else
                 .popover(isPresented: $isSettingsPopoverPresented, arrowEdge: .top) {
                     QuietSettingsPopover(selected: fontChoice, onSelectFont: onSelectFont)
                 }
+#endif
                 .help("设置")
                 .accessibilityLabel("设置")
             }
@@ -631,7 +675,11 @@ private struct QuietSettingsPopover: View {
             }
         }
         .padding(20)
+#if os(iOS)
+        .frame(maxWidth: .infinity)
+#else
         .frame(width: 280)
+#endif
         .background(Color.quietPaper)
         .quietGlass(in: RoundedRectangle(cornerRadius: 22, style: .continuous), tint: Color.quietPaper.opacity(0.24))
     }

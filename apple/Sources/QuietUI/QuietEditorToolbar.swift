@@ -167,12 +167,23 @@ public struct QuietEditorToolbar: View {
         .buttonStyle(QuietToolbarButtonStyle())
         .contentShape(RoundedRectangle(cornerRadius: 7))
         .accessibilityLabel(command.accessibilityTitle)
+#if os(iOS)
+        .sheet(isPresented: $isTablePickerPresented) {
+            QuietTableSizePicker { columns, rows in
+                isTablePickerPresented = false
+                onTable(columns, rows)
+            }
+            .presentationDetents([.medium])
+            .presentationDragIndicator(.visible)
+        }
+#else
         .popover(isPresented: $isTablePickerPresented, arrowEdge: .top) {
             QuietTableSizePicker { columns, rows in
                 isTablePickerPresented = false
                 onTable(columns, rows)
             }
         }
+#endif
     }
 }
 
@@ -212,7 +223,11 @@ private struct QuietTableSizePicker: View {
             }
         }
         .padding(18)
+#if os(iOS)
+        .frame(maxWidth: .infinity)
+#else
         .frame(width: 230)
+#endif
         .background(Color.quietPaper)
     }
 }

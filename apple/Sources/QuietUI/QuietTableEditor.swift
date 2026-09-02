@@ -128,6 +128,7 @@ public struct QuietTableEditor: View {
         .frame(minWidth: Self.minimumWidth, minHeight: 360)
         .background(Color.quietPaper)
 #if os(iOS)
+        .presentationDetents([.medium])
         .presentationDragIndicator(.visible)
 #endif
     }
