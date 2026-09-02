@@ -176,6 +176,10 @@ extension Color {
     static let quietFaint = Color(red: 216 / 255, green: 216 / 255, blue: 210 / 255)
     static let quietLine = quietInk.opacity(0.09)
     static let quietAccent = Color(red: 103 / 255, green: 104 / 255, blue: 97 / 255)
+
+    // Enhanced accent colors for better visual feedback
+    static let quietHighlight = Color(red: 103 / 255, green: 104 / 255, blue: 97 / 255).opacity(0.12)
+    static let quietLoading = Color(red: 103 / 255, green: 104 / 255, blue: 97 / 255).opacity(0.3)
 }
 
 /// Applies Apple's Liquid Glass surface when the app runs on iOS 26 or
@@ -263,13 +267,13 @@ private struct QuietActionButtonLabel: View {
             .foregroundStyle(foreground)
             .padding(.horizontal, role == .primary ? 16 : 13)
             .frame(minHeight: QuietLayout.actionButtonHeight)
-            .background(fill, in: RoundedRectangle(cornerRadius: 5, style: .continuous))
+            .background(fill, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
             .overlay {
-                RoundedRectangle(cornerRadius: 5, style: .continuous)
+                RoundedRectangle(cornerRadius: 8, style: .continuous)
                     .stroke(border.opacity(role == .primary ? 0.9 : 0.8), lineWidth: 1)
             }
-            .contentShape(RoundedRectangle(cornerRadius: 5, style: .continuous))
-            .scaleEffect(configuration.isPressed ? 0.96 : (isHovering ? 1.015 : 1))
+            .contentShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+            .scaleEffect(configuration.isPressed ? 0.96 : (isHovering ? 1.02 : 1))
             .shadow(color: Color.quietInk.opacity(isHighlighted ? 0.12 : 0), radius: isHighlighted ? 7 : 0, y: 2)
             .quietGlass(
                 in: RoundedRectangle(cornerRadius: 12, style: .continuous),
@@ -306,14 +310,16 @@ private struct QuietToolbarButtonLabel: View {
     var body: some View {
         configuration.label
             .foregroundStyle(highlighted ? Color.quietInk : Color.quietMuted)
-            .background(highlighted ? Color.quietInk.opacity(0.075) : .clear, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+            .background(highlighted ? Color.quietHighlight : .clear, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
             .overlay {
-                RoundedRectangle(cornerRadius: 8, style: .continuous)
-                    .stroke(Color.quietInk.opacity(configuration.isPressed ? 0.18 : 0), lineWidth: 1)
+                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    .stroke(Color.quietInk.opacity(configuration.isPressed ? 0.2 : 0), lineWidth: 1.5)
             }
-            .scaleEffect(configuration.isPressed ? 0.9 : (isHovering ? 1.04 : 1))
-            .quietGlass(in: RoundedRectangle(cornerRadius: 10, style: .continuous), tint: Color.quietPaper.opacity(0.14))
-            .animation(.spring(response: 0.22, dampingFraction: 0.72), value: highlighted)
+            .scaleEffect(configuration.isPressed ? 0.92 : (isHovering ? 1.05 : 1))
+            .quietGlass(in: RoundedRectangle(cornerRadius: 12, style: .continuous), tint: Color.quietPaper.opacity(0.16))
+            .animation(.spring(response: 0.2, dampingFraction: 0.75), value: highlighted)
+            .animation(.spring(response: 0.15, dampingFraction: 0.85), value: configuration.isPressed)
             .onHover { isHovering = $0 }
+            .padding(3)
     }
 }

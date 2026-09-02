@@ -397,6 +397,8 @@ private struct QuietTopBar: View {
     let onSelectFont: (QuietFontChoice) -> Void
     let onSynchronize: () -> Void
 
+    @State private var isSyncing = false
+
     var body: some View {
         HStack(spacing: 6) {
             HStack(spacing: 0) {
@@ -458,11 +460,36 @@ private struct QuietTopBar: View {
                 .help("目录")
                 .accessibilityLabel("目录")
 
-                quietIconButton(
-                    systemImage: isOffline ? "icloud.slash" : "arrow.clockwise",
-                    label: isOffline ? "离线，重新同步" : "同步",
-                    action: onSynchronize
-                )
+                if isSyncing {
+                    ProgressView()
+                        .tint(Color.quietMuted)
+                        .frame(width: QuietLayout.iconButtonSize, height: QuietLayout.iconButtonSize)
+                        .buttonStyle(QuietIconButtonStyle())
+                        .help("正在同步")
+                        .accessibilityLabel("正在同步")
+                } else {
+                    quietIconButton(
+                        systemImage: isOffline ? "icloud.slash" : "arrow.clockwise",
+                        label: isOffline ? "离线，重新同步" : "同步",
+                        action: onSynchronize
+                    )
+                }
+
+                Button {
+                    Task {
+                        withAnimation(.easeInOut(duration: 0.3)) {
+                            isSyncing = true
+                        }
+                        await withTaskCancellationHandler {
+                            try? await Task.sleep(for: .milliseconds(50))
+                            onSynchronize()
+                        } onCancel: {
+                            withAnimation(.easeInOut(duration: 0.3)) {
+                                isSyncing = false
+                            }
+                        }
+                    }
+                } label: {}
 
                 Button {
                     isSettingsPopoverPresented.toggle()
@@ -478,7 +505,7 @@ private struct QuietTopBar: View {
                 .accessibilityLabel("设置")
             }
             .padding(4)
-            .quietGlass(in: Capsule(), tint: Color.quietPaper.opacity(0.16))
+            .quietGlass(in: Capsule(), tint: Color.quietPaper.opacity(0.18))
         }
         .frame(height: QuietLayout.topBarHeight)
         .padding(.horizontal, QuietLayout.topBarPadding)
@@ -518,19 +545,19 @@ private struct QuietIconButtonLabel: View {
         configuration.label
             .font(.system(size: 15, weight: .regular))
             .foregroundStyle(isSelected || isHovering || configuration.isPressed ? Color.quietInk : Color.quietMuted)
-            .background((isSelected || isHovering || configuration.isPressed ? Color.quietInk.opacity(0.06) : .clear), in: Circle())
+            .background((isSelected || isHovering || configuration.isPressed ? Color.quietHighlight : .clear), in: Circle())
             .overlay {
                 Circle()
-                    .stroke(Color.quietInk.opacity(isSelected ? 0.15 : 0), lineWidth: 1)
+                    .stroke(Color.quietInk.opacity(isSelected ? 0.2 : configuration.isPressed ? 0.25 : 0), lineWidth: 1.5)
             }
             .contentShape(Circle())
             .quietGlass(
                 in: Circle(),
-                tint: isSelected ? Color.quietInk.opacity(0.16) : Color.quietPaper.opacity(0.12)
+                tint: isSelected ? Color.quietInk.opacity(0.2) : (isHovering ? Color.quietPaper.opacity(0.16) : Color.quietPaper.opacity(0.12))
             )
-            .scaleEffect(configuration.isPressed ? 0.88 : (isHovering ? 1.06 : 1))
-            .shadow(color: Color.quietInk.opacity(isHovering ? 0.08 : 0), radius: 5, y: 1)
-            .animation(.spring(response: 0.22, dampingFraction: 0.72), value: isHovering || configuration.isPressed)
+            .scaleEffect(configuration.isPressed ? 0.85 : (isHovering ? 1.08 : 1))
+            .shadow(color: Color.quietInk.opacity(isHovering ? 0.12 : 0), radius: isHovering ? 6 : 0, y: isHovering ? 2 : 0)
+            .animation(.spring(response: 0.2, dampingFraction: 0.7), value: isHovering || configuration.isPressed)
             .onHover { isHovering = $0 }
     }
 }
@@ -540,7 +567,7 @@ private struct QuietSettingsPopover: View {
     let onSelectFont: (QuietFontChoice) -> Void
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
+        VStack(alignment: .leading, spacing: 16) {
             Label("显示设置", systemImage: "gearshape")
                 .font(.system(size: 13, weight: .semibold))
                 .foregroundStyle(Color.quietInk)
@@ -549,16 +576,16 @@ private struct QuietSettingsPopover: View {
                 .font(.system(size: 12))
                 .foregroundStyle(Color.quietMuted)
 
-            VStack(spacing: 4) {
+            VStack(spacing: 6) {
                 ForEach(QuietFontChoice.allCases) { choice in
                     Button {
                         onSelectFont(choice)
                     } label: {
-                        HStack(spacing: 10) {
+                        HStack(spacing: 12) {
                             Image(systemName: choice == .system ? "textformat" : "textformat.size")
-                                .frame(width: 20)
+                                .frame(width: 24)
                                 .foregroundStyle(choice == selected ? Color.quietInk : Color.quietMuted)
-                            VStack(alignment: .leading, spacing: 2) {
+                            VStack(alignment: .leading, spacing: 3) {
                                 Text(choice.title)
                                     .font(choice.font(size: 14, weight: .medium))
                                 Text(choice.subtitle)
@@ -566,40 +593,54 @@ private struct QuietSettingsPopover: View {
                                     .foregroundStyle(Color.quietMuted)
                             }
                             Spacer(minLength: 10)
-                            Image(systemName: "checkmark")
-                                .font(.system(size: 11, weight: .semibold))
-                                .opacity(choice == selected ? 1 : 0)
+                            if choice == selected {
+                                Image(systemName: "checkmark.circle.fill")
+                                    .font(.system(size: 14, weight: .semibold))
+                                    .foregroundStyle(Color.quietAccent)
+                            }
                         }
-                        .foregroundStyle(Color.quietInk)
-                        .padding(.horizontal, 9)
-                        .frame(minHeight: 48)
-                        .contentShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 10)
+                        .frame(minHeight: 52)
+                        .contentShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
                     }
-                    .buttonStyle(QuietListButtonStyle())
+                    .buttonStyle(QuietListButtonStyle(selected: choice == selected))
                 }
             }
+            .background(Color.quietPaper.opacity(0.5), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+            .overlay {
+                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                    .stroke(Color.quietLine, lineWidth: 0.8)
+            }
         }
-        .padding(16)
+        .padding(20)
         .frame(width: 280)
         .background(Color.quietPaper)
-        .quietGlass(in: RoundedRectangle(cornerRadius: 22, style: .continuous), tint: Color.quietPaper.opacity(0.2))
+        .quietGlass(in: RoundedRectangle(cornerRadius: 22, style: .continuous), tint: Color.quietPaper.opacity(0.24))
     }
 }
 
 private struct QuietListButtonStyle: ButtonStyle {
+    let selected: Bool
+
+    init(selected: Bool = false) {
+        self.selected = selected
+    }
+
     func makeBody(configuration: Configuration) -> some View {
-        QuietListButtonLabel(configuration: configuration)
+        QuietListButtonLabel(configuration: configuration, selected: selected)
     }
 }
 
 private struct QuietListButtonLabel: View {
     let configuration: ButtonStyle.Configuration
+    let selected: Bool
     @State private var isHovering = false
 
     var body: some View {
         configuration.label
-            .background((isHovering || configuration.isPressed) ? Color.quietInk.opacity(0.06) : .clear, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
-            .scaleEffect(configuration.isPressed ? 0.985 : 1)
+            .background((selected || isHovering || configuration.isPressed) ? Color.quietHighlight : .clear, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+            .scaleEffect(configuration.isPressed ? 0.985 : (isHovering ? 1.01 : 1))
             .animation(.easeOut(duration: 0.15), value: isHovering || configuration.isPressed)
             .onHover { isHovering = $0 }
     }
@@ -610,17 +651,22 @@ private struct QuietSearchBar: View {
     let onClose: () -> Void
     @FocusState private var isFocused: Bool
 
+    @State private var isHovering = false
+
     var body: some View {
-        HStack(spacing: 10) {
+        HStack(spacing: 12) {
             Image(systemName: "magnifyingglass")
-                .foregroundStyle(Color.quietMuted)
+                .foregroundStyle(isFocused ? Color.quietInk.opacity(0.6) : Color.quietMuted)
+                .transition(.opacity.combined(with: .scale))
             TextField("搜索所有内容…", text: $text)
                 .textFieldStyle(.plain)
                 .foregroundStyle(Color.quietInk)
                 .focused($isFocused)
             if !text.isEmpty {
                 Button {
-                    text = ""
+                    withAnimation(.spring(response: 0.2)) {
+                        text = ""
+                    }
                 } label: {
                     Image(systemName: "xmark.circle.fill")
                 }
@@ -635,19 +681,22 @@ private struct QuietSearchBar: View {
             .foregroundStyle(Color.quietMuted)
             .accessibilityLabel("关闭搜索")
         }
-        .font(.system(size: 13))
-        .frame(height: 40)
-        .frame(maxWidth: 480)
-        .padding(.horizontal, 12)
+        .font(.system(size: 13, weight: .regular))
+        .frame(height: 44)
+        .frame(maxWidth: 520)
+        .padding(.horizontal, 14)
         .overlay(alignment: .bottom) {
             Rectangle()
-                .fill(Color.quietInk)
-                .frame(height: 1)
+                .fill(Color.quietInk.opacity(isFocused ? 0.9 : 0.6))
+                .frame(height: 2)
         }
-        .quietGlass(in: RoundedRectangle(cornerRadius: 14, style: .continuous), tint: Color.quietPaper.opacity(0.14))
+        .quietGlass(in: RoundedRectangle(cornerRadius: 16, style: .continuous), tint: Color.quietPaper.opacity(0.18))
         .frame(maxWidth: .infinity)
-        .padding(.bottom, 8)
-        .onAppear { isFocused = true }
+        .padding(.bottom, 10)
+        .onAppear {
+            isFocused = true
+        }
+        .animation(.easeInOut(duration: 0.2), value: isFocused)
     }
 }
 
@@ -691,26 +740,36 @@ private struct QuietStreamHeader: View {
 private struct QuietComposeButton: View {
     let action: () -> Void
     @State private var isHovering = false
+    @State private var isLoading = false
 
     var body: some View {
         Button(action: action) {
-            Image(systemName: "plus")
-                .font(.system(size: 20, weight: .light))
-                .foregroundStyle(isHovering ? Color.quietPaper : Color.quietInk)
-                .frame(width: QuietLayout.composeButtonSize, height: QuietLayout.composeButtonSize)
-                .contentShape(Circle())
+            ZStack {
+                if isLoading {
+                    ProgressView()
+                        .tint(Color.quietPaper)
+                        .frame(width: QuietLayout.composeButtonSize, height: QuietLayout.composeButtonSize)
+                } else {
+                    Image(systemName: "plus")
+                        .font(.system(size: 24, weight: .light))
+                        .foregroundStyle(isHovering ? Color.quietPaper : Color.quietInk)
+                        .frame(width: QuietLayout.composeButtonSize, height: QuietLayout.composeButtonSize)
+                }
+            }
+            .contentShape(Circle())
         }
         .buttonStyle(QuietPressFeedbackStyle())
         .background(isHovering ? Color.quietInk : Color.quietPaper, in: Circle())
         .overlay {
             Circle()
-                .stroke(Color.quietInk, lineWidth: 1)
+                .stroke(Color.quietInk.opacity(isHovering ? 0.6 : 0.3), lineWidth: 1.5)
                 .allowsHitTesting(false)
         }
-        .quietGlass(in: Circle(), tint: Color.quietPaper.opacity(0.18))
+        .quietGlass(in: Circle(), tint: Color.quietPaper.opacity(0.22))
         .contentShape(Circle())
-        .scaleEffect(isHovering ? 1.04 : 1)
-        .animation(.spring(response: 0.24, dampingFraction: 0.72), value: isHovering)
+        .scaleEffect(isHovering ? 1.08 : 1)
+        .shadow(color: Color.quietInk.opacity(isHovering ? 0.15 : 0), radius: isHovering ? 8 : 0, y: isHovering ? 3 : 0)
+        .animation(.spring(response: 0.28, dampingFraction: 0.75), value: isHovering)
         .onHover { isHovering = $0 }
         .accessibilityLabel("写一条新内容")
         .help("写一条新内容")
@@ -849,22 +908,23 @@ private struct QuietDetailButton: View {
     var body: some View {
         Button(action: action) {
             Image(systemName: "arrow.up.right")
-                .font(.system(size: 13, weight: .medium))
-                .foregroundStyle(Color.quietMuted)
+                .font(.system(size: 13, weight: .semibold))
+                .foregroundStyle(isHovering ? Color.quietInk : Color.quietMuted)
                 .frame(width: 40, height: 40)
                 .contentShape(Circle())
         }
         .buttonStyle(QuietPressFeedbackStyle())
         .frame(width: QuietLayout.detailActionHeight, height: QuietLayout.detailActionHeight)
-        .background(Color.quietPaper, in: Circle())
+        .background(Color.quietPaper.opacity(isHovering ? 0.95 : 0.92), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
         .overlay {
-            Circle()
-                .stroke(Color.quietFaint, lineWidth: 1)
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .stroke(Color.quietFaint.opacity(isHovering ? 0.6 : 0.4), lineWidth: 1.5)
                 .allowsHitTesting(false)
         }
-        .quietGlass(in: Circle(), tint: Color.quietPaper.opacity(0.12))
-        .scaleEffect(isHovering ? 1.06 : 1)
-        .animation(.spring(response: 0.22, dampingFraction: 0.72), value: isHovering)
+        .quietGlass(in: RoundedRectangle(cornerRadius: 12, style: .continuous), tint: Color.quietPaper.opacity(0.15))
+        .scaleEffect(isHovering ? 1.1 : 1)
+        .shadow(color: Color.quietInk.opacity(isHovering ? 0.15 : 0), radius: isHovering ? 8 : 0, y: isHovering ? 3 : 0)
+        .animation(.spring(response: 0.24, dampingFraction: 0.72), value: isHovering)
         .onHover { isHovering = $0 }
         .help("打开详情")
         .accessibilityLabel("打开详情")

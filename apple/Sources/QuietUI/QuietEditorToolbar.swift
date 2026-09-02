@@ -2,7 +2,9 @@ import SwiftUI
 
 public enum EditorCommand: String, CaseIterable, Identifiable, Sendable {
     case bold, italic, underline, heading, bullet, task, quote, table, image, link, undo, redo
+
     public var id: String { rawValue }
+
     public var systemImage: String {
         switch self {
         case .bold: return "bold"
@@ -17,6 +19,23 @@ public enum EditorCommand: String, CaseIterable, Identifiable, Sendable {
         case .link: return "link"
         case .undo: return "arrow.uturn.backward"
         case .redo: return "arrow.uturn.forward"
+        }
+    }
+
+    public var shortcutKey: String? {
+        switch self {
+        case .bold: return "b"
+        case .italic: return "i"
+        case .underline: return "u"
+        case .heading: return nil
+        case .bullet: return nil
+        case .task: return nil
+        case .quote: return nil
+        case .table: return nil
+        case .image: return nil
+        case .link: return nil
+        case .undo: return "z"
+        case .redo: return "shift+z"
         }
     }
 
@@ -118,13 +137,23 @@ public struct QuietEditorToolbar: View {
             if command == .image { onImage() }
             else { selectedCommand = command }
         } label: {
-            Image(systemName: command.systemImage)
-                .font(.system(size: 14, weight: .medium))
-                .frame(width: QuietLayout.toolbarButtonSize, height: QuietLayout.toolbarButtonSize)
+            VStack(spacing: 4) {
+                Image(systemName: command.systemImage)
+                    .font(.system(size: 14, weight: .medium))
+                #if os(macOS)
+                if let shortcutKey = command.shortcutKey {
+                    Text("⌘\(shortcutKey)")
+                        .font(.system(size: 10, design: .monospaced))
+                        .foregroundStyle(Color.quietMuted)
+                        .padding(.top, 2)
+                }
+                #endif
+            }
+            .frame(width: QuietLayout.toolbarButtonSize, height: QuietLayout.toolbarButtonSize)
         }
         .buttonStyle(QuietToolbarButtonStyle())
         .contentShape(RoundedRectangle(cornerRadius: 7))
-        .accessibilityLabel(command.accessibilityTitle)
+        .accessibilityLabel(command.accessibilityTitle + (command.shortcutKey != nil ? ", ⌘\(command.shortcutKey!)" : ""))
     }
 
     private func tableButton(_ command: EditorCommand, onTable: @escaping (Int, Int) -> Void) -> some View {
