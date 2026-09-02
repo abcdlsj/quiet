@@ -18,6 +18,8 @@
 	<string>quiet</string>
 	<key>CFBundleName</key>
 	<string>quiet</string>
+	<key>UIUserInterfaceStyle</key>
+	<string>Light</string>
 	<key>CFBundleIconName</key>
 	<string>quiet</string>
 	<key>UIRequiresFullScreen</key>
