@@ -347,6 +347,7 @@ private struct QuietFilterPopover: View {
         .padding(16)
         .frame(minWidth: 230, maxWidth: 280)
         .background(Color.quietPaper)
+        .quietGlass(in: RoundedRectangle(cornerRadius: 22, style: .continuous), tint: Color.quietPaper.opacity(0.2))
     }
 }
 
@@ -476,6 +477,8 @@ private struct QuietTopBar: View {
                 .help("设置")
                 .accessibilityLabel("设置")
             }
+            .padding(4)
+            .quietGlass(in: Capsule(), tint: Color.quietPaper.opacity(0.16))
         }
         .frame(height: QuietLayout.topBarHeight)
         .padding(.horizontal, QuietLayout.topBarPadding)
@@ -521,6 +524,10 @@ private struct QuietIconButtonLabel: View {
                     .stroke(Color.quietInk.opacity(isSelected ? 0.15 : 0), lineWidth: 1)
             }
             .contentShape(Circle())
+            .quietGlass(
+                in: Circle(),
+                tint: isSelected ? Color.quietInk.opacity(0.16) : Color.quietPaper.opacity(0.12)
+            )
             .scaleEffect(configuration.isPressed ? 0.88 : (isHovering ? 1.06 : 1))
             .shadow(color: Color.quietInk.opacity(isHovering ? 0.08 : 0), radius: 5, y: 1)
             .animation(.spring(response: 0.22, dampingFraction: 0.72), value: isHovering || configuration.isPressed)
@@ -575,6 +582,7 @@ private struct QuietSettingsPopover: View {
         .padding(16)
         .frame(width: 280)
         .background(Color.quietPaper)
+        .quietGlass(in: RoundedRectangle(cornerRadius: 22, style: .continuous), tint: Color.quietPaper.opacity(0.2))
     }
 }
 
@@ -636,6 +644,7 @@ private struct QuietSearchBar: View {
                 .fill(Color.quietInk)
                 .frame(height: 1)
         }
+        .quietGlass(in: RoundedRectangle(cornerRadius: 14, style: .continuous), tint: Color.quietPaper.opacity(0.14))
         .frame(maxWidth: .infinity)
         .padding(.bottom, 8)
         .onAppear { isFocused = true }
@@ -698,6 +707,7 @@ private struct QuietComposeButton: View {
                 .stroke(Color.quietInk, lineWidth: 1)
                 .allowsHitTesting(false)
         }
+        .quietGlass(in: Circle(), tint: Color.quietPaper.opacity(0.18))
         .contentShape(Circle())
         .scaleEffect(isHovering ? 1.04 : 1)
         .animation(.spring(response: 0.24, dampingFraction: 0.72), value: isHovering)
@@ -852,6 +862,7 @@ private struct QuietDetailButton: View {
                 .stroke(Color.quietFaint, lineWidth: 1)
                 .allowsHitTesting(false)
         }
+        .quietGlass(in: Circle(), tint: Color.quietPaper.opacity(0.12))
         .scaleEffect(isHovering ? 1.06 : 1)
         .animation(.spring(response: 0.22, dampingFraction: 0.72), value: isHovering)
         .onHover { isHovering = $0 }

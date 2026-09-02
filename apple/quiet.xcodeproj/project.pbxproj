@@ -7,6 +7,7 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		09EBC84A506CDCFC29851913 /* quiet.icon in Resources */ = {isa = PBXBuildFile; fileRef = 3C634153FF1B43798AC2E9EA /* quiet.icon */; };
 		12F565FAA346E31868FF2B8C /* QuietiOSApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 094FED2DCC4EB7F307571FB4 /* QuietiOSApp.swift */; };
 		1DA13478C95D042FDC77A80C /* QuietUI in Frameworks */ = {isa = PBXBuildFile; productRef = C967552DBFADE6672217C629 /* QuietUI */; };
 		9D93DEC5C9C923BC237520BF /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 70743A2E63CB029ED8D95091 /* Assets.xcassets */; };
@@ -15,6 +16,7 @@
 /* Begin PBXFileReference section */
 		094FED2DCC4EB7F307571FB4 /* QuietiOSApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = QuietiOSApp.swift; sourceTree = "<group>"; };
 		3B07767B10148DBE5975ABBB /* apple */ = {isa = PBXFileReference; lastKnownFileType = folder; name = apple; path = .; sourceTree = SOURCE_ROOT; };
+		3C634153FF1B43798AC2E9EA /* quiet.icon */ = {isa = PBXFileReference; lastKnownFileType = wrapper.icon; path = quiet.icon; sourceTree = "<group>"; };
 		70743A2E63CB029ED8D95091 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		93384F2AB58C6F6323A895E3 /* quiet.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = quiet.app; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
@@ -43,6 +45,7 @@
 			isa = PBXGroup;
 			children = (
 				70743A2E63CB029ED8D95091 /* Assets.xcassets */,
+				3C634153FF1B43798AC2E9EA /* quiet.icon */,
 				094FED2DCC4EB7F307571FB4 /* QuietiOSApp.swift */,
 			);
 			path = iOS;
@@ -139,6 +142,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				9D93DEC5C9C923BC237520BF /* Assets.xcassets in Resources */,
+				09EBC84A506CDCFC29851913 /* quiet.icon in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -278,7 +282,7 @@
 		B823E30B6FFD18D9F73DCBB8 /* Debug */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
-				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_APPICON_NAME = quiet;
 				CODE_SIGN_IDENTITY = "Apple Development";
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
@@ -303,7 +307,7 @@
 		DDDB3F806188468DAB17152B /* Release */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
-				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_APPICON_NAME = quiet;
 				CODE_SIGN_IDENTITY = "Apple Development";
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;

@@ -178,6 +178,45 @@ extension Color {
     static let quietAccent = Color(red: 103 / 255, green: 104 / 255, blue: 97 / 255)
 }
 
+/// Applies Apple's Liquid Glass surface when the app runs on iOS 26 or
+/// later, while keeping the existing paper treatment on older iOS releases.
+/// The modifier lives in the shared package so every control uses the same
+/// availability check and the macOS target remains unchanged.
+struct QuietGlassModifier<S: Shape>: ViewModifier {
+    let shape: S
+    let tint: Color?
+    let interactive: Bool
+
+    @ViewBuilder
+    func body(content: Content) -> some View {
+#if os(iOS)
+        if #available(iOS 26.0, *) {
+            content.glassEffect(
+                .regular.tint(tint).interactive(interactive),
+                in: shape
+            )
+        } else {
+            content
+                .background(Color.quietPaper.opacity(0.94), in: shape)
+                .overlay {
+                    shape.stroke(Color.quietLine, lineWidth: 1)
+                }
+        }
+#else
+        content
+#endif
+    }
+}
+
+extension View {
+    /// Use Liquid Glass on iOS 26 without raising the package deployment
+    /// target. Callers provide the shape so circles, capsules and rounded
+    /// controls retain their intended hit-test geometry.
+    func quietGlass<S: Shape>(in shape: S, tint: Color? = nil, interactive: Bool = true) -> some View {
+        modifier(QuietGlassModifier(shape: shape, tint: tint, interactive: interactive))
+    }
+}
+
 enum QuietActionButtonRole {
     case primary
     case secondary
@@ -232,6 +271,10 @@ private struct QuietActionButtonLabel: View {
             .contentShape(RoundedRectangle(cornerRadius: 5, style: .continuous))
             .scaleEffect(configuration.isPressed ? 0.96 : (isHovering ? 1.015 : 1))
             .shadow(color: Color.quietInk.opacity(isHighlighted ? 0.12 : 0), radius: isHighlighted ? 7 : 0, y: 2)
+            .quietGlass(
+                in: RoundedRectangle(cornerRadius: 12, style: .continuous),
+                tint: role == .primary ? Color.quietInk.opacity(0.48) : Color.quietPaper.opacity(0.18)
+            )
             .animation(.spring(response: 0.24, dampingFraction: 0.78), value: isHighlighted)
             .animation(.spring(response: 0.18, dampingFraction: 0.8), value: configuration.isPressed)
             .onHover { isHovering = $0 }
@@ -269,6 +312,7 @@ private struct QuietToolbarButtonLabel: View {
                     .stroke(Color.quietInk.opacity(configuration.isPressed ? 0.18 : 0), lineWidth: 1)
             }
             .scaleEffect(configuration.isPressed ? 0.9 : (isHovering ? 1.04 : 1))
+            .quietGlass(in: RoundedRectangle(cornerRadius: 10, style: .continuous), tint: Color.quietPaper.opacity(0.14))
             .animation(.spring(response: 0.22, dampingFraction: 0.72), value: highlighted)
             .onHover { isHovering = $0 }
     }

@@ -19,7 +19,7 @@
 	<key>CFBundleName</key>
 	<string>quiet</string>
 	<key>CFBundleIconName</key>
-	<string>AppIcon</string>
+	<string>quiet</string>
 	<key>UIRequiresFullScreen</key>
 	<true/>
 	<key>UIApplicationSceneManifest</key>
