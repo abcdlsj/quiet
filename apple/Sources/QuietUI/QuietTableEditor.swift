@@ -39,7 +39,7 @@ public struct QuietTableEditor: View {
                 Spacer()
                 Button("取消") { dismiss() }
                     .buttonStyle(.plain)
-                    .foregroundStyle(Color.quietMuted)
+                    .foregroundStyle(Color.quietInk)
                 Button {
                     draft.normalize()
                     onSave(draft)
@@ -66,7 +66,7 @@ public struct QuietTableEditor: View {
                             } label: {
                                 Image(systemName: "minus.circle")
                                     .font(.system(size: 13))
-                                    .foregroundStyle(Color.quietMuted)
+                                    .foregroundStyle(Color.quietInk)
                                     .frame(width: 28, height: 44)
                             }
                             .buttonStyle(.plain)
@@ -83,7 +83,7 @@ public struct QuietTableEditor: View {
                             } label: {
                                 Image(systemName: "minus.circle")
                                     .font(.system(size: 13))
-                                    .foregroundStyle(Color.quietMuted)
+                                    .foregroundStyle(Color.quietInk)
                                     .frame(width: QuietTableCell.width, height: 28)
                             }
                             .buttonStyle(.plain)
@@ -114,7 +114,8 @@ public struct QuietTableEditor: View {
                 Toggle("首行为表头", isOn: $draft.hasHeader)
                     .toggleStyle(.switch)
                     .font(.system(size: 12))
-                    .foregroundStyle(Color.quietMuted)
+                    .foregroundStyle(Color.quietInk)
+                    .tint(Color.quietInk)
 
                 Spacer()
             }
@@ -170,11 +171,27 @@ private struct QuietSecondaryActionButtonStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .font(.system(size: 12, weight: .medium))
-            .foregroundStyle(Color.quietInk)
+            .foregroundStyle(foreground)
             .padding(.horizontal, 11)
             .frame(minHeight: 32)
-            .background(Color.quietFaint.opacity(0.45))
+            .background(background)
             .clipShape(RoundedRectangle(cornerRadius: 7))
             .opacity(configuration.isPressed ? 0.65 : 1)
+    }
+
+    private var foreground: Color {
+        #if os(iOS)
+        return Color.quietPaper
+        #else
+        return Color.quietInk
+        #endif
+    }
+
+    private var background: Color {
+        #if os(iOS)
+        return Color.quietInk
+        #else
+        return Color.quietFaint.opacity(0.45)
+        #endif
     }
 }

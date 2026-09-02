@@ -193,13 +193,17 @@ private struct QuietTableSizePicker: View {
 
             Stepper(value: $columns, in: 1...16) {
                 Label("列", systemImage: "arrow.left.and.right")
+                    .foregroundStyle(Color.quietInk)
             }
             .font(.system(size: 13))
+            .tint(Color.quietInk)
 
             Stepper(value: $rows, in: 1...30) {
                 Label("行", systemImage: "arrow.up.and.down")
+                    .foregroundStyle(Color.quietInk)
             }
             .font(.system(size: 13))
+            .tint(Color.quietInk)
 
             HStack {
                 Spacer()

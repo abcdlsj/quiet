@@ -18,6 +18,10 @@ struct QuietiOSApp: App {
     }
 
     var body: some Scene {
-        WindowGroup { QuietReaderView(model: model) }
+        WindowGroup {
+            QuietReaderView(model: model)
+                .tint(Color(red: 41 / 255, green: 41 / 255, blue: 39 / 255))
+                .preferredColorScheme(.light)
+        }
     }
 }

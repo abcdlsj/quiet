@@ -244,16 +244,24 @@ private struct QuietActionButtonLabel: View {
     }
 
     private var foreground: Color {
-        role == .primary ? Color.quietPaper : Color.quietInk
+        #if os(iOS)
+        return Color.quietPaper
+        #else
+        return role == .primary ? Color.quietPaper : Color.quietInk
+        #endif
     }
 
     private var fill: Color {
+        #if os(iOS)
+        return isHighlighted ? Color.quietAccent : Color.quietInk
+        #else
         switch role {
         case .primary:
             return isHighlighted ? Color.quietAccent : Color.quietInk
         case .secondary:
             return isHighlighted ? Color.quietInk.opacity(0.12) : Color.quietInk.opacity(0.06)
         }
+        #endif
     }
 
     private var border: Color {
@@ -268,17 +276,21 @@ private struct QuietActionButtonLabel: View {
             .padding(.horizontal, role == .primary ? 16 : 13)
             .frame(minHeight: QuietLayout.actionButtonHeight)
             .background(fill, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+#if os(macOS)
             .overlay {
                 RoundedRectangle(cornerRadius: 8, style: .continuous)
                     .stroke(border.opacity(role == .primary ? 0.9 : 0.8), lineWidth: 1)
             }
+#endif
             .contentShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
             .scaleEffect(configuration.isPressed ? 0.96 : (isHovering ? 1.02 : 1))
+#if os(macOS)
             .shadow(color: Color.quietInk.opacity(isHighlighted ? 0.12 : 0), radius: isHighlighted ? 7 : 0, y: 2)
             .quietGlass(
                 in: RoundedRectangle(cornerRadius: 12, style: .continuous),
                 tint: role == .primary ? Color.quietInk.opacity(0.48) : Color.quietPaper.opacity(0.18)
             )
+#endif
             .animation(.spring(response: 0.24, dampingFraction: 0.78), value: isHighlighted)
             .animation(.spring(response: 0.18, dampingFraction: 0.8), value: configuration.isPressed)
             .onHover { isHovering = $0 }
@@ -307,16 +319,28 @@ private struct QuietToolbarButtonLabel: View {
 
     private var highlighted: Bool { isHovering || configuration.isPressed }
 
+    private var foreground: Color {
+        #if os(iOS)
+        return Color.quietInk.opacity(configuration.isPressed ? 0.58 : 1)
+        #else
+        return highlighted ? Color.quietInk : Color.quietMuted
+        #endif
+    }
+
     var body: some View {
         configuration.label
-            .foregroundStyle(highlighted ? Color.quietInk : Color.quietMuted)
+            .foregroundStyle(foreground)
             .background(highlighted ? Color.quietHighlight : .clear, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+#if os(macOS)
             .overlay {
                 RoundedRectangle(cornerRadius: 10, style: .continuous)
                     .stroke(Color.quietInk.opacity(configuration.isPressed ? 0.2 : 0), lineWidth: 1.5)
             }
+#endif
             .scaleEffect(configuration.isPressed ? 0.92 : (isHovering ? 1.05 : 1))
+#if os(macOS)
             .quietGlass(in: RoundedRectangle(cornerRadius: 12, style: .continuous), tint: Color.quietPaper.opacity(0.16))
+#endif
             .animation(.spring(response: 0.2, dampingFraction: 0.75), value: highlighted)
             .animation(.spring(response: 0.15, dampingFraction: 0.85), value: configuration.isPressed)
             .onHover { isHovering = $0 }

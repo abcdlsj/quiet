@@ -239,6 +239,7 @@ private struct QuietWebEditorRepresentable: UIViewRepresentable {
         webView.backgroundColor = .clear
         webView.scrollView.backgroundColor = .clear
         webView.scrollView.keyboardDismissMode = .interactive
+        webView.overrideUserInterfaceStyle = .light
         return webView
     }
 }
