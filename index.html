@@ -32,7 +32,11 @@
 
       <main class="stream-wrap">
         <section class="stream-head">
-          <h1>All notes</h1>
+          <div>
+            <h1>All notes</h1>
+            <p class="stream-subtitle">写下、保存，再慢慢整理</p>
+          </div>
+          <span class="stream-count" id="streamCount">0 条记录</span>
         </section>
 
         <section class="stream" id="stream" aria-live="polite"></section>
@@ -74,6 +78,40 @@
           <button class="save-button" id="composeSave">保存</button>
         </div>
       </section>
+    </div>
+
+    <div class="detail-backdrop" id="detailView" hidden>
+      <article class="detail-page" role="dialog" aria-modal="true" aria-labelledby="detailTitle">
+        <header class="detail-topline">
+          <button class="detail-back" id="detailBack" type="button">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 5-7 7 7 7"></path></svg>
+            <span>全部内容</span>
+          </button>
+          <div class="detail-heading">
+            <span class="detail-eyebrow">QUIET / NOTE</span>
+            <strong id="detailTitle">内容详情</strong>
+          </div>
+          <div class="detail-actions">
+            <button class="detail-edit" id="detailEdit" type="button">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m4 16.5-.8 3.3 3.3-.8L18.6 6.9a2.3 2.3 0 0 0-3.3-3.3L4 16.5Z"></path><path d="m13.9 5.8 3.3 3.3"></path></svg>
+              <span>编辑</span>
+            </button>
+            <button class="quiet-button detail-close" id="detailClose" type="button" aria-label="关闭详情" title="关闭详情">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"></path></svg>
+            </button>
+          </div>
+        </header>
+        <div class="detail-scroll">
+          <div class="detail-inner">
+            <div class="detail-summary" id="detailSummary"></div>
+            <div class="detail-body" id="detailBody"></div>
+            <section class="detail-properties" aria-label="内容信息">
+              <div class="detail-properties-title">属性</div>
+              <div class="detail-property-grid" id="detailProperties"></div>
+            </section>
+          </div>
+        </div>
+      </article>
     </div>
 
     <script src="app.js"></script>

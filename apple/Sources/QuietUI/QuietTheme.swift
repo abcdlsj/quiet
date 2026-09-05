@@ -206,7 +206,9 @@ enum QuietLayout {
 }
 
 extension Color {
-    /// The restrained paper/ink palette mirrors the HTML reference UI.
+    /// A warm paper palette keeps quiet calm while the green accent gives the
+    /// main action a clear destination without turning the interface into a
+    /// collection of black pills.
     static let quietPaper = Color(red: 248 / 255, green: 248 / 255, blue: 246 / 255)
     static let quietInk = Color(red: 41 / 255, green: 41 / 255, blue: 39 / 255)
     static let quietMuted = Color(red: 153 / 255, green: 153 / 255, blue: 148 / 255)
@@ -214,9 +216,14 @@ extension Color {
     static let quietLine = quietInk.opacity(0.09)
     static let quietAccent = Color(red: 103 / 255, green: 104 / 255, blue: 97 / 255)
 
-    // Enhanced accent colors for better visual feedback
-    static let quietHighlight = Color(red: 103 / 255, green: 104 / 255, blue: 97 / 255).opacity(0.12)
-    static let quietLoading = Color(red: 103 / 255, green: 104 / 255, blue: 97 / 255).opacity(0.3)
+    static let quietSurface = Color.white.opacity(0.72)
+    static let quietPrimary = Color(red: 78 / 255, green: 112 / 255, blue: 92 / 255)
+    static let quietPrimaryHover = Color(red: 61 / 255, green: 91 / 255, blue: 74 / 255)
+    static let quietPrimarySoft = Color(red: 78 / 255, green: 112 / 255, blue: 92 / 255).opacity(0.13)
+    static let quietPrimaryForeground = quietPaper
+
+    static let quietHighlight = quietPrimarySoft
+    static let quietLoading = quietPrimary.opacity(0.3)
 }
 
 /// Applies Apple's Liquid Glass surface when the app runs on iOS 26 or
@@ -281,28 +288,20 @@ private struct QuietActionButtonLabel: View {
     }
 
     private var foreground: Color {
-        #if os(iOS)
-        return Color.quietPaper
-        #else
-        return role == .primary ? Color.quietPaper : Color.quietInk
-        #endif
+        role == .primary ? Color.quietPrimaryForeground : Color.quietInk
     }
 
     private var fill: Color {
-        #if os(iOS)
-        return isHighlighted ? Color.quietAccent : Color.quietInk
-        #else
         switch role {
         case .primary:
-            return isHighlighted ? Color.quietAccent : Color.quietInk
+            return isHighlighted ? Color.quietPrimaryHover : Color.quietPrimary
         case .secondary:
-            return isHighlighted ? Color.quietInk.opacity(0.12) : Color.quietInk.opacity(0.06)
+            return isHighlighted ? Color.quietPrimarySoft : Color.quietSurface
         }
-        #endif
     }
 
     private var border: Color {
-        role == .primary ? Color.quietInk : Color.quietFaint
+        role == .primary ? Color.quietPrimary : Color.quietFaint
     }
 
     var body: some View {
@@ -325,7 +324,7 @@ private struct QuietActionButtonLabel: View {
             .shadow(color: Color.quietInk.opacity(isHighlighted ? 0.12 : 0), radius: isHighlighted ? 7 : 0, y: 2)
             .quietGlass(
                 in: RoundedRectangle(cornerRadius: 12, style: .continuous),
-                tint: role == .primary ? Color.quietInk.opacity(0.48) : Color.quietPaper.opacity(0.18)
+                tint: role == .primary ? Color.quietPrimary.opacity(0.42) : Color.quietPaper.opacity(0.18)
             )
 #endif
             .animation(.spring(response: 0.24, dampingFraction: 0.78), value: isHighlighted)

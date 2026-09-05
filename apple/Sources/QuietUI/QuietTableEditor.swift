@@ -157,7 +157,7 @@ public struct QuietTableEditor: View {
                     .toggleStyle(.switch)
                     .font(.system(size: 13))
                     .foregroundStyle(Color.quietInk)
-                    .tint(Color.quietInk)
+                    .tint(Color.quietPrimary)
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
             .padding(.horizontal, 16)
@@ -185,7 +185,7 @@ public struct QuietTableEditor: View {
                     .toggleStyle(.switch)
                     .font(.system(size: 12))
                     .foregroundStyle(Color.quietInk)
-                    .tint(Color.quietInk)
+                    .tint(Color.quietPrimary)
 
                 Spacer()
             }
@@ -257,25 +257,13 @@ private struct QuietSecondaryActionButtonStyle: ButtonStyle {
             .foregroundStyle(foreground)
             .padding(.horizontal, 11)
             .frame(minHeight: minimumHeight)
-            .background(background)
+            .background(configuration.isPressed ? Color.quietPrimarySoft : Color.quietSurface)
             .clipShape(RoundedRectangle(cornerRadius: 7))
             .opacity(configuration.isPressed ? 0.65 : 1)
     }
 
     private var foreground: Color {
-        #if os(iOS)
-        return Color.quietPaper
-        #else
         return Color.quietInk
-        #endif
-    }
-
-    private var background: Color {
-        #if os(iOS)
-        return Color.quietInk
-        #else
-        return Color.quietFaint.opacity(0.45)
-        #endif
     }
 
     private var minimumHeight: CGFloat {

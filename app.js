@@ -18,10 +18,19 @@ const initialEntries = [
 
 let entries = [...initialEntries];
 let activeFilter = '';
+let editingEntryId = null;
+let activeDetailId = null;
 const stream = document.querySelector('#stream');
 const emptyState = document.querySelector('#emptyState');
 const composer = document.querySelector('#composer');
 const composerEditor = document.querySelector('#composerEditor');
+const composerTitle = document.querySelector('#composerTitle');
+const composeSave = document.querySelector('#composeSave');
+const detailView = document.querySelector('#detailView');
+const detailBody = document.querySelector('#detailBody');
+const detailSummary = document.querySelector('#detailSummary');
+const detailProperties = document.querySelector('#detailProperties');
+const detailTitle = document.querySelector('#detailTitle');
 const drawer = document.querySelector('#drawer');
 const drawerTitle = document.querySelector('#drawerTitle');
 const drawerBody = document.querySelector('#drawerBody');
@@ -59,16 +68,39 @@ function renderEntries() {
   });
 
   stream.innerHTML = visible.map((entry) => `
-    <article class="entry ${entry.type}" tabindex="0">
+    <article class="entry ${entry.type}" tabindex="0" data-entry-id="${escapeHtml(entry.id)}" aria-label="打开内容详情">
       <div class="entry-meta"><span class="entry-dot"></span><span>${entry.time}</span></div>
       <div class="entry-body">${entryBody(entry)}</div>
       ${entry.image ? '<div class="entry-image" role="img" aria-label="海边的抽象图片"></div>' : ''}
       ${entry.caption ? `<div class="entry-caption">${escapeHtml(entry.caption)}</div>` : ''}
       <div class="entry-tags">${entry.tags.map((tag) => `<button class="tag" data-tag="${escapeHtml(tag)}"># ${escapeHtml(tag)}</button>`).join('')}</div>
+      <button class="entry-detail-trigger" type="button" data-detail-id="${escapeHtml(entry.id)}" aria-label="打开详情" title="打开详情">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 17 17 7M9 7h8v8"></path></svg>
+      </button>
     </article>
   `).join('');
+  document.querySelector('#streamCount').textContent = `${visible.length} 条记录`;
   emptyState.hidden = visible.length !== 0;
   stream.querySelectorAll('[data-tag]').forEach((button) => button.addEventListener('click', () => filterByTag(button.dataset.tag)));
+  stream.querySelectorAll('.entry').forEach((element) => {
+    const entry = entries.find((item) => item.id === element.dataset.entryId);
+    if (!entry) return;
+    element.addEventListener('click', (event) => {
+      if (event.target.closest('button')) return;
+      openDetail(entry);
+    });
+    element.addEventListener('keydown', (event) => {
+      if (event.key === 'Enter' || event.key === ' ') {
+        event.preventDefault();
+        openDetail(entry);
+      }
+    });
+  });
+  stream.querySelectorAll('[data-detail-id]').forEach((button) => button.addEventListener('click', (event) => {
+    event.stopPropagation();
+    const entry = entries.find((item) => item.id === button.dataset.detailId);
+    if (entry) openDetail(entry);
+  }));
 }
 
 function filterByTag(tag) {
@@ -78,7 +110,12 @@ function filterByTag(tag) {
   renderEntries();
 }
 
-function openComposer() {
+function openComposer(entry = null) {
+  if (entry) closeDetail();
+  editingEntryId = entry?.id ?? null;
+  composerTitle.textContent = entry ? '编辑内容' : '新内容';
+  composeSave.textContent = entry ? '保存更改' : '保存';
+  composerEditor.innerHTML = entry ? (entry.html || entryBody(entry)) : '';
   composer.hidden = false;
   document.body.classList.add('modal-open');
   window.setTimeout(() => composerEditor.focus(), 30);
@@ -86,7 +123,43 @@ function openComposer() {
 
 function closeComposer() {
   composer.hidden = true;
+  editingEntryId = null;
+  composerTitle.textContent = '新内容';
+  composeSave.textContent = '保存';
+  composerEditor.innerHTML = '';
   document.body.classList.remove('modal-open');
+}
+
+function openDetail(entry) {
+  closeDrawer();
+  document.querySelector('#searchBar').hidden = true;
+  activeDetailId = entry.id;
+  detailTitle.textContent = entry.body.split(/\r?\n/).find((line) => line.trim())?.trim().slice(0, 42) || '内容详情';
+  const minutes = Math.max(1, Math.ceil(entry.body.trim().length / 280));
+  detailSummary.innerHTML = `
+    <div class="detail-status"><span class="detail-status-dot"></span><span>已记录</span></div>
+    <span class="detail-summary-separator">·</span>
+    <span>${escapeHtml(entry.time)}</span>
+    <span class="detail-summary-separator">·</span>
+    <span>${minutes} 分钟阅读</span>
+  `;
+  detailBody.innerHTML = `${entryBody(entry)}${entry.image ? '<div class="detail-image" role="img" aria-label="海边的抽象图片"></div>' : ''}${entry.caption ? `<p class="detail-caption">${escapeHtml(entry.caption)}</p>` : ''}`;
+  const properties = [
+    ['类型', entry.type === 'short' ? '短句' : entry.type === 'long' ? '长文' : '记录'],
+    ['时间', entry.time],
+    ['字数', `${entry.body.trim().length} 字`],
+    ['标签', entry.tags.length ? entry.tags.map((tag) => `<span class="detail-chip"># ${escapeHtml(tag)}</span>`).join('') : '<span class="property-muted">未整理</span>']
+  ];
+  detailProperties.innerHTML = properties.map(([label, value]) => `<div class="detail-property"><span class="detail-property-label">${label}</span><span class="detail-property-value">${value}</span></div>`).join('');
+  detailView.hidden = false;
+  document.body.classList.add('modal-open');
+  window.setTimeout(() => document.querySelector('#detailClose').focus(), 30);
+}
+
+function closeDetail() {
+  detailView.hidden = true;
+  activeDetailId = null;
+  if (composer.hidden) document.body.classList.remove('modal-open');
 }
 
 function openDrawer(kind) {
@@ -120,12 +193,23 @@ function closeDrawer() {
 
 document.querySelector('#composeOpen').addEventListener('click', openComposer);
 document.querySelector('#composeClose').addEventListener('click', closeComposer);
-document.querySelector('#composeSave').addEventListener('click', () => {
+composeSave.addEventListener('click', () => {
   const body = composerEditor.innerText.trim();
   const hasImage = composerEditor.querySelector('img');
   if (!body && !hasImage) return composerEditor.focus();
-  entries.unshift({ id: `entry-${Date.now()}`, type: body.length < 18 && !hasImage ? 'short' : 'normal', body, html: sanitizeHtml(composerEditor.innerHTML), time: '刚刚', tags: ['未整理'] });
-  composerEditor.innerHTML = '';
+  const html = sanitizeHtml(composerEditor.innerHTML);
+  if (editingEntryId) {
+    const existing = entries.find((entry) => entry.id === editingEntryId);
+    if (existing) {
+      existing.body = body;
+      existing.html = html;
+      existing.type = body.length < 18 && !hasImage ? 'short' : 'normal';
+      existing.time = '刚刚';
+      entries = [existing, ...entries.filter((entry) => entry.id !== editingEntryId)];
+    }
+  } else {
+    entries.unshift({ id: `entry-${Date.now()}`, type: body.length < 18 && !hasImage ? 'short' : 'normal', body, html, time: '刚刚', tags: ['未整理'] });
+  }
   closeComposer();
   renderEntries();
   window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -160,9 +244,16 @@ document.querySelector('#tagsToggle').addEventListener('click', () => openDrawer
 document.querySelector('#foldersToggle').addEventListener('click', () => openDrawer('folders'));
 document.querySelector('#drawerClose').addEventListener('click', closeDrawer);
 scrim.addEventListener('click', closeDrawer);
+document.querySelector('#detailBack').addEventListener('click', closeDetail);
+document.querySelector('#detailClose').addEventListener('click', closeDetail);
+document.querySelector('#detailEdit').addEventListener('click', () => {
+  const entry = entries.find((item) => item.id === activeDetailId);
+  if (entry) openComposer(entry);
+});
 document.addEventListener('keydown', (event) => {
   if (event.key === 'Escape') {
     if (!composer.hidden) closeComposer();
+    else if (!detailView.hidden) closeDetail();
     else if (!document.querySelector('#searchBar').hidden) document.querySelector('#searchBar').hidden = true;
     else closeDrawer();
   }

@@ -77,7 +77,7 @@ struct QuietShortcutHint: View {
                 .foregroundStyle(Color.quietPaper)
                 .padding(.horizontal, 12)
                 .padding(.vertical, 6)
-                .background(Color.quietAccent)
+                .background(Color.quietPrimary)
                 .cornerRadius(8)
                 .transition(.scale.combined(with: .opacity))
         }

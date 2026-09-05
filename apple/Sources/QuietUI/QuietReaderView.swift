@@ -137,7 +137,7 @@ public struct QuietReaderView: View {
 
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
-                    QuietStreamHeader(isShowingDemo: model.isShowingDemo, activeFilterLabel: model.activeFilterLabel, onClearFilter: clearFilter)
+                    QuietStreamHeader(isShowingDemo: model.isShowingDemo, visibleCount: model.visibleContents.count, activeFilterLabel: model.activeFilterLabel, onClearFilter: clearFilter)
 
                     if model.visibleContents.isEmpty {
                         ContentUnavailableView("没有内容", systemImage: "text.quote", description: Text("点击右下角的加号写下第一条输出"))
@@ -165,13 +165,10 @@ public struct QuietReaderView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .background(Color.quietPaper.ignoresSafeArea())
         .task { model.load() }
-        #if os(iOS)
-        .sheet(item: $presentedSheet, onDismiss: dismissSheet) { sheet in
+#if os(iOS)
+        .fullScreenCover(item: $presentedSheet, onDismiss: dismissSheet) { sheet in
             sheetContent(sheet)
-                .presentationDetents([.medium, .large])
-                .presentationDragIndicator(.visible)
-                .presentationContentInteraction(.scrolls)
-                .presentationBackground(Color.quietPaper)
+                .background(Color.quietPaper.ignoresSafeArea())
         }
         #else
         .sheet(item: $presentedSheet, onDismiss: dismissSheet) { sheet in
@@ -463,7 +460,7 @@ private struct QuietTopBar: View {
             HStack(spacing: 0) {
                 Text("quiet")
                 Text(".")
-                    .foregroundStyle(Color.quietAccent)
+                    .foregroundStyle(Color.quietPrimary)
             }
             .font(.system(size: QuietLayout.brandFontSize, weight: .regular, design: .serif))
             .kerning(-0.8)
@@ -871,6 +868,7 @@ private struct QuietSearchBar: View {
 
 private struct QuietStreamHeader: View {
     let isShowingDemo: Bool
+    let visibleCount: Int
     let activeFilterLabel: String?
     let onClearFilter: () -> Void
 
@@ -890,13 +888,16 @@ private struct QuietStreamHeader: View {
                     }
                     .buttonStyle(QuietToolbarButtonStyle())
                     .font(.system(size: 12))
-                    .foregroundStyle(Color.quietAccent)
+                    .foregroundStyle(Color.quietPrimary)
 #if os(iOS)
                     .frame(minHeight: QuietLayout.toolbarButtonSize)
 #endif
                     .accessibilityLabel("清除\(activeFilterLabel)")
                 }
                 Spacer(minLength: 0)
+                Text("\(visibleCount) 条记录")
+                    .font(.system(size: 12, design: .monospaced))
+                    .foregroundStyle(Color.quietMuted)
             }
             if isShowingDemo {
                 Text("这些内容只用于说明 quiet 的基本用法，不会上传到服务器。点击右下角的加号开始记录。")
@@ -915,19 +916,11 @@ private struct QuietComposeButton: View {
     @State private var isLoading = false
 
     private var buttonFill: Color {
-        #if os(iOS)
-        return Color.quietInk
-        #else
-        return isHovering ? Color.quietInk : Color.quietPaper
-        #endif
+        isHovering ? Color.quietPrimaryHover : Color.quietPrimary
     }
 
     private var iconColor: Color {
-        #if os(iOS)
-        return Color.quietPaper
-        #else
-        return isHovering ? Color.quietPaper : Color.quietInk
-        #endif
+        Color.quietPrimaryForeground
     }
 
     var body: some View {
@@ -935,7 +928,7 @@ private struct QuietComposeButton: View {
             ZStack {
                 if isLoading {
                     ProgressView()
-                        .tint(Color.quietPaper)
+                        .tint(Color.quietPrimaryForeground)
                         .frame(width: QuietLayout.composeButtonSize, height: QuietLayout.composeButtonSize)
                 } else {
                     Image(systemName: "plus")

@@ -5,7 +5,7 @@ import QuietUI
 
 /// Add this file to an iOS 17+ SwiftUI application target and link the
 /// QuietApple package. It intentionally shares the same reader/composer views
-/// as macOS; iPhone presentations use a medium sheet by default.
+/// as macOS; iPhone detail and editor surfaces use the full available screen.
 @main
 struct QuietiOSApp: App {
     private let model: QuietReaderModel
@@ -20,7 +20,7 @@ struct QuietiOSApp: App {
     var body: some Scene {
         WindowGroup {
             QuietReaderView(model: model)
-                .tint(Color(red: 41 / 255, green: 41 / 255, blue: 39 / 255))
+                .tint(Color(red: 78 / 255, green: 112 / 255, blue: 92 / 255))
                 .preferredColorScheme(.light)
         }
     }

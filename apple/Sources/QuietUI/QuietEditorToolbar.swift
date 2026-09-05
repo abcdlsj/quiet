@@ -279,7 +279,7 @@ private struct QuietTableSizePicker: View {
                     .foregroundStyle(Color.quietInk)
             }
             .font(.system(size: 13))
-            .tint(Color.quietInk)
+            .tint(Color.quietPrimary)
 #if os(iOS)
             .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
 #endif
@@ -289,7 +289,7 @@ private struct QuietTableSizePicker: View {
                     .foregroundStyle(Color.quietInk)
             }
             .font(.system(size: 13))
-            .tint(Color.quietInk)
+            .tint(Color.quietPrimary)
 #if os(iOS)
             .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
 #endif
