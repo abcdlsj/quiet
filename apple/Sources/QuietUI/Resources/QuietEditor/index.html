@@ -9,7 +9,7 @@
       color-scheme: light;
       --paper: rgb(248, 248, 246);
       --ink: rgb(41, 41, 39);
-      --muted: rgb(153, 153, 148);
+      --muted: rgb(112, 112, 106);
       --line: rgba(41, 41, 39, .12);
       --wash: rgba(216, 216, 210, .22);
     }
@@ -36,9 +36,15 @@
       font: 19px/1.75 -apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", sans-serif;
       caret-color: var(--ink);
     }
-    .ProseMirror p { margin: 0 0 14px; }
+    .ProseMirror p { margin: 0 0 16px; }
+    .ProseMirror > :first-child { margin-top: 0; }
+    .ProseMirror ::selection { background: rgba(78, 112, 92, .18); }
+    .ProseMirror code { padding: 2px 5px; border-radius: 4px; background: var(--wash); font: .85em/1.5 "SF Mono", Menlo, monospace; }
+    .ProseMirror pre { padding: 16px; border: 1px solid var(--line); border-radius: 6px; background: var(--wash); overflow-x: auto; }
+    .ProseMirror pre code { padding: 0; background: none; }
+    .ProseMirror hr { margin: 28px 0; border: 0; border-top: 1px solid var(--line); }
     .ProseMirror h1, .ProseMirror h2, .ProseMirror h3 {
-      margin: 18px 0 12px;
+      margin: 28px 0 12px;
       line-height: 1.35;
       font-weight: 600;
     }
@@ -48,8 +54,8 @@
     .ProseMirror blockquote {
       margin: 0 0 14px;
       padding-left: 18px;
-      border-left: 2px solid var(--line);
-      color: var(--muted);
+      border-left: 3px solid var(--ink);
+      color: var(--ink);
     }
     .ProseMirror ul, .ProseMirror ol { margin: 0 0 14px; padding-left: 28px; }
     .ProseMirror ul[data-type="taskList"] { padding-left: 0; list-style: none; }
@@ -60,6 +66,7 @@
     .ProseMirror li[data-checked] > label { flex: 0 0 20px; display: flex; align-items: flex-start; justify-content: center; margin: 0; padding-top: 9px; }
     .ProseMirror li[data-checked] > div { flex: 1 1 auto; min-width: 0; }
     .ProseMirror li[data-checked] > div > p { margin: 0 0 8px; }
+    .ProseMirror li[data-checked="true"] > div > p { color: var(--muted); text-decoration: line-through; }
     .ProseMirror li[data-checked] > label input { display: block; width: 17px; height: 17px; margin: 0; accent-color: var(--ink); }
     .ProseMirror img { display: block; max-width: 100%; height: auto; margin: 14px 0; }
     .ProseMirror .tableWrapper {
@@ -148,7 +155,7 @@
       pointer-events: none;
     }
     @media (max-width: 700px) {
-      .ProseMirror { padding: 8px 0 72px; font-size: 18px; line-height: 1.6; }
+      .ProseMirror { padding: 8px 0 72px; font-size: 17px; line-height: 1.8; }
       .ProseMirror p { margin-bottom: 12px; }
       .ProseMirror h1 { font-size: 27px; }
       .ProseMirror h2 { font-size: 24px; }

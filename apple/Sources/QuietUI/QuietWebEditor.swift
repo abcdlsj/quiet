@@ -29,11 +29,17 @@ public struct QuietEditorValue: Equatable, Sendable {
 /// forwarded to Tiptap and changes come back through `QuietEditorValue`.
 @MainActor
 public final class QuietWebEditorController: ObservableObject {
+    @Published public private(set) var activeCommands: Set<EditorCommand> = []
     private weak var webView: WKWebView?
     private var isReady = false
     private var pendingScripts: [String] = []
 
     public init() {}
+
+    fileprivate func updateSelection(_ commands: [String]) {
+        let selection = Set(commands.compactMap(EditorCommand.init(rawValue:)))
+        if selection != activeCommands { activeCommands = selection }
+    }
 
     fileprivate func attach(_ webView: WKWebView) {
         if self.webView !== webView {
@@ -358,6 +364,8 @@ private final class QuietWebEditorCoordinator: NSObject, WKScriptMessageHandler,
             onChange(value)
         case "focus":
             onFocus?(object["focused"] as? Bool ?? false)
+        case "selection":
+            controller.updateSelection(object["activeCommands"] as? [String] ?? [])
         case "error":
             report(object["message"] as? String ?? "编辑器发生未知错误")
         default:

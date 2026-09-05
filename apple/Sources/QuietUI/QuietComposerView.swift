@@ -71,6 +71,8 @@ public struct QuietComposerView: View {
         VStack(spacing: 0) {
             QuietEditorToolbar(
                 selectedCommand: $selectedCommand,
+                activeCommands: editorController.activeCommands,
+                canSave: !latestValue.plainText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || containsImage(in: latestValue.body),
                 onClose: { dismiss() },
                 onImage: chooseImage,
                 onTable: { columns, rows in

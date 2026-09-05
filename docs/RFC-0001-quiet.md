@@ -161,7 +161,7 @@ GET  /healthz
 
 ## 9. 开发顺序
 
-1. 保留当前 `index.html` 作为视觉参考，不继续把它扩展成生产代码。
+1. UI 与交互集中在 iOS / macOS 客户端，统一维护共享 SwiftUI 视图与内嵌编辑器。
 2. 建立 `server/`、`protocol/`、`cli/`、`apple/`、`deploy/` 目录。
 3. 先实现 Go Server、SQLite schema、全文搜索、附件和 API。
 4. 用 CLI 完成写入、读取、搜索、Tag、目录和导出。

@@ -4,6 +4,7 @@ import Foundation
 
 struct QuietContentDetailView: View {
     @Environment(\.dismiss) private var dismiss
+    @State private var showsProperties = false
     let content: QuietContent
     let fontChoice: QuietFontChoice
     let onBackToAll: () -> Void
@@ -26,9 +27,11 @@ struct QuietContentDetailView: View {
 
                     if let body = content.body {
                         QuietDocumentView(document: body, fontChoice: fontChoice)
+                            .textSelection(.enabled)
                             .padding(.bottom, QuietLayout.detailBodyBottomPadding)
                     } else {
                         Text(content.plainText)
+                            .textSelection(.enabled)
                             .font(fontChoice.font(size: QuietLayout.detailBodyFontSize))
                             .foregroundStyle(Color.quietInk)
                             .lineSpacing(QuietLayout.detailBodyLineSpacing)
@@ -36,7 +39,20 @@ struct QuietContentDetailView: View {
                             .padding(.bottom, QuietLayout.detailBodyBottomPadding)
                     }
 
-                    QuietDetailProperties(content: content)
+                    DisclosureGroup(isExpanded: $showsProperties) {
+                        QuietDetailProperties(content: content)
+                            .padding(.top, 12)
+                    } label: {
+                        Label("笔记信息", systemImage: "slider.horizontal.3")
+                            .font(.system(size: 13))
+                            .foregroundStyle(Color.quietMuted)
+                            .padding(.vertical, 12)
+                    }
+                    .tint(Color.quietMuted)
+                    .padding(.top, 16)
+                    .overlay(alignment: .top) {
+                        Rectangle().fill(Color.quietLine).frame(height: 1)
+                    }
                 }
                 .frame(maxWidth: QuietLayout.detailColumn, alignment: .leading)
                 .frame(maxWidth: .infinity, alignment: .center)
@@ -54,23 +70,19 @@ struct QuietContentDetailView: View {
     private var detailToolbar: some View {
 #if os(iOS)
         HStack(spacing: 10) {
-            Button(action: onBackToAll) {
+            Button { dismiss() } label: {
                 Image(systemName: "arrow.left")
                     .font(.system(size: 16, weight: .medium))
                     .frame(width: QuietLayout.detailActionHeight, height: QuietLayout.detailActionHeight)
             }
             .buttonStyle(QuietToolbarButtonStyle())
-            .accessibilityLabel("回到全部内容")
-            .help("回到全部内容")
+            .accessibilityLabel("返回笔记列表")
+            .help("返回笔记列表")
 
             VStack(alignment: .leading, spacing: 2) {
-                Text("内容详情")
+                Text("笔记")
                     .font(.system(size: 17, weight: .semibold))
                     .foregroundStyle(Color.quietInk)
-                Text(content.updatedAt.formatted(date: .abbreviated, time: .shortened))
-                    .font(.system(size: 11))
-                    .foregroundStyle(Color.quietMuted)
-                    .lineLimit(1)
             }
 
             Spacer(minLength: 8)
@@ -82,15 +94,6 @@ struct QuietContentDetailView: View {
             .buttonStyle(QuietActionButtonStyle(role: .secondary))
             .accessibilityLabel("编辑内容")
             .help("编辑内容")
-
-            Button(action: { dismiss() }) {
-                Image(systemName: "xmark")
-                    .font(.system(size: 15, weight: .medium))
-                    .frame(width: QuietLayout.detailActionHeight, height: QuietLayout.detailActionHeight)
-            }
-            .buttonStyle(QuietToolbarButtonStyle())
-            .accessibilityLabel("关闭详情")
-            .help("关闭详情")
         }
         .padding(.horizontal, QuietLayout.sheetHorizontalPadding)
         .padding(.vertical, 8)
@@ -110,7 +113,7 @@ struct QuietContentDetailView: View {
             .accessibilityLabel("回到全部内容")
             .help("回到全部内容")
 
-            Text("•")
+            Text("/")
                 .foregroundStyle(Color.quietMuted)
                 .font(.system(size: 14))
 
@@ -124,6 +127,7 @@ struct QuietContentDetailView: View {
                 Label("编辑", systemImage: "pencil")
             }
             .buttonStyle(QuietActionButtonStyle(role: .secondary))
+            .keyboardShortcut("e", modifiers: .command)
             .accessibilityLabel("编辑内容")
             .help("编辑内容")
 
@@ -132,6 +136,7 @@ struct QuietContentDetailView: View {
                     .frame(width: QuietLayout.detailActionHeight, height: QuietLayout.detailActionHeight)
             }
             .buttonStyle(QuietToolbarButtonStyle())
+            .keyboardShortcut(.cancelAction)
             .accessibilityLabel("关闭详情")
             .help("关闭详情")
         }
@@ -143,7 +148,7 @@ struct QuietContentDetailView: View {
         .overlay(alignment: .bottom) {
             Rectangle()
                 .fill(Color.quietLine)
-                .frame(height: 1.5)
+                .frame(height: 1)
         }
 #endif
     }
@@ -153,15 +158,14 @@ private struct QuietDetailIntro: View {
     let content: QuietContent
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
+        VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 8) {
-                Circle()
-                    .fill(content.isDeleted ? Color.quietMuted : Color.quietPrimary)
-                    .frame(width: 8, height: 8)
+                Image(systemName: "doc.text")
+                    .foregroundStyle(Color.quietMuted)
 
                 Text(content.isDeleted ? "已删除内容" : "已记录")
-                    .font(.system(size: 12, weight: .semibold))
-                    .foregroundStyle(content.isDeleted ? Color.quietMuted : Color.quietPrimary)
+                    .font(.system(size: 12))
+                    .foregroundStyle(Color.quietMuted)
 
                 Text("·")
                     .foregroundStyle(Color.quietFaint)
@@ -175,7 +179,7 @@ private struct QuietDetailIntro: View {
                 .font(.system(size: 13))
                 .foregroundStyle(Color.quietMuted)
         }
-        .padding(.bottom, 26)
+        .padding(.bottom, 32)
     }
 
     private var readingTime: String {
@@ -190,11 +194,6 @@ private struct QuietDetailProperties: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            Text("属性")
-                .font(.system(size: 12, weight: .semibold))
-                .foregroundStyle(Color.quietMuted)
-                .padding(.bottom, 12)
-
             if !content.tags.isEmpty {
                 QuietDetailMetadataRow(systemImage: "number", title: "标签") {
                     LazyVGrid(columns: [GridItem(.adaptive(minimum: 72), alignment: .leading)], alignment: .leading, spacing: 6) {
@@ -241,13 +240,7 @@ private struct QuietDetailProperties: View {
                 }
             }
         }
-        .padding(18)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Color.quietSurface, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-        .overlay {
-            RoundedRectangle(cornerRadius: 16, style: .continuous)
-                .stroke(Color.quietLine, lineWidth: 1)
-        }
     }
 }
 
@@ -260,7 +253,7 @@ private struct QuietDetailChip: View {
             .foregroundStyle(Color.quietPrimary)
             .padding(.horizontal, 9)
             .padding(.vertical, 5)
-            .background(Color.quietPrimarySoft, in: Capsule())
+            .background(Color.quietPrimarySoft, in: RoundedRectangle(cornerRadius: 4))
     }
 }
 

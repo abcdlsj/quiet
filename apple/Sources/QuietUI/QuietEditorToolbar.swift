@@ -59,6 +59,8 @@ public enum EditorCommand: String, CaseIterable, Identifiable, Sendable {
 
 public struct QuietEditorToolbar: View {
     @Binding var selectedCommand: EditorCommand?
+    let activeCommands: Set<EditorCommand>
+    let canSave: Bool
     @State private var isTablePickerPresented = false
     let onClose: () -> Void
     let onImage: () -> Void
@@ -68,8 +70,10 @@ public struct QuietEditorToolbar: View {
     let onTable: ((Int, Int) -> Void)?
     let onSave: () -> Void
 
-    public init(selectedCommand: Binding<EditorCommand?>, onClose: @escaping () -> Void, onImage: @escaping () -> Void = {}, onTable: ((Int, Int) -> Void)? = nil, onSave: @escaping () -> Void) {
+    public init(selectedCommand: Binding<EditorCommand?>, activeCommands: Set<EditorCommand> = [], canSave: Bool = true, onClose: @escaping () -> Void, onImage: @escaping () -> Void = {}, onTable: ((Int, Int) -> Void)? = nil, onSave: @escaping () -> Void) {
         _selectedCommand = selectedCommand
+        self.activeCommands = activeCommands
+        self.canSave = canSave
         self.onClose = onClose
         self.onImage = onImage
         self.onTable = onTable
@@ -114,6 +118,8 @@ public struct QuietEditorToolbar: View {
                 Label("保存", systemImage: "checkmark")
             }
             .buttonStyle(QuietActionButtonStyle(role: .primary))
+            .disabled(!canSave)
+            .keyboardShortcut("s", modifiers: .command)
             .accessibilityLabel("保存")
         }
         .font(.system(size: 14, weight: .medium))
@@ -154,6 +160,8 @@ public struct QuietEditorToolbar: View {
                         .labelStyle(.titleAndIcon)
                 }
                 .buttonStyle(QuietActionButtonStyle(role: .primary))
+                .disabled(!canSave)
+                .keyboardShortcut("s", modifiers: .command)
                 .accessibilityLabel("保存")
             }
             .padding(.horizontal, QuietLayout.sheetHorizontalPadding)
@@ -200,26 +208,18 @@ public struct QuietEditorToolbar: View {
             if command == .image { onImage() }
             else { selectedCommand = command }
         } label: {
-            VStack(spacing: 4) {
-                Image(systemName: command.systemImage)
+            Image(systemName: command.systemImage)
 #if os(iOS)
-                    .font(.system(size: 16, weight: .medium))
+                .font(.system(size: 16, weight: .medium))
 #else
-                    .font(.system(size: 14, weight: .medium))
+                .font(.system(size: 14, weight: .medium))
 #endif
-                #if os(macOS)
-                if let shortcutKey = command.shortcutKey {
-                    Text("⌘\(shortcutKey)")
-                        .font(.system(size: 10, design: .monospaced))
-                        .foregroundStyle(Color.quietMuted)
-                        .padding(.top, 2)
-                }
-                #endif
-            }
-            .frame(width: QuietLayout.toolbarButtonSize, height: QuietLayout.toolbarButtonSize)
+                .frame(width: QuietLayout.toolbarButtonSize, height: QuietLayout.toolbarButtonSize)
         }
-        .buttonStyle(QuietToolbarButtonStyle())
+        .buttonStyle(QuietToolbarButtonStyle(isSelected: activeCommands.contains(command)))
         .contentShape(RoundedRectangle(cornerRadius: 7))
+        .help(command.accessibilityTitle + (command.shortcutKey.map { "（⌘\($0)）" } ?? ""))
+        .accessibilityAddTraits(activeCommands.contains(command) ? .isSelected : [])
         .accessibilityLabel(command.accessibilityTitle + (command.shortcutKey != nil ? ", ⌘\(command.shortcutKey!)" : ""))
     }
 
@@ -235,9 +235,10 @@ public struct QuietEditorToolbar: View {
 #endif
                 .frame(width: QuietLayout.toolbarButtonSize, height: QuietLayout.toolbarButtonSize)
         }
-        .buttonStyle(QuietToolbarButtonStyle())
+        .buttonStyle(QuietToolbarButtonStyle(isSelected: activeCommands.contains(.table)))
         .contentShape(RoundedRectangle(cornerRadius: 7))
         .accessibilityLabel(command.accessibilityTitle)
+        .accessibilityAddTraits(activeCommands.contains(.table) ? .isSelected : [])
 #if os(iOS)
         .sheet(isPresented: $isTablePickerPresented) {
             QuietTableSizePicker { columns, rows in

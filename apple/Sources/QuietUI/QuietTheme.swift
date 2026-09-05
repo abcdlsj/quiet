@@ -41,7 +41,7 @@ public enum QuietFontChoice: String, CaseIterable, Identifiable, Sendable {
 enum QuietLayout {
     static let readingColumn: CGFloat = 740
     static let writingColumn: CGFloat = 740
-    static let detailColumn: CGFloat = 680
+    static let detailColumn: CGFloat = 740
     static let brandFontSize: CGFloat = {
         #if os(iOS)
         return 20
@@ -51,7 +51,7 @@ enum QuietLayout {
     }()
     static let detailBodyFontSize: CGFloat = {
         #if os(iOS)
-        return 16
+        return 17
         #else
         return 19
         #endif
@@ -60,14 +60,14 @@ enum QuietLayout {
         #if os(iOS)
         return 8
         #else
-        return 16
+        return 12
         #endif
     }()
     static let documentBlockSpacing: CGFloat = {
         #if os(iOS)
         return 16
         #else
-        return 22
+        return 18
         #endif
     }()
     static let composeButtonSize: CGFloat = {
@@ -81,7 +81,7 @@ enum QuietLayout {
         #if os(iOS)
         return 52
         #else
-        return 72
+        return 60
         #endif
     }()
     static let topBarPadding: CGFloat = {
@@ -93,7 +93,7 @@ enum QuietLayout {
     }()
     static let contentPadding: CGFloat = {
         #if os(iOS)
-        return 16
+        return 24
         #else
         return 24
         #endif
@@ -116,7 +116,7 @@ enum QuietLayout {
     }()
     static let sheetContentBottomPadding: CGFloat = {
         #if os(iOS)
-        return 32
+        return 36
         #else
         return 80
         #endif
@@ -132,21 +132,21 @@ enum QuietLayout {
         #if os(iOS)
         return 32
         #else
-        return 62
+        return 52
         #endif
     }()
     static let rowTopPadding: CGFloat = {
         #if os(iOS)
         return 28
         #else
-        return 48
+        return 36
         #endif
     }()
     static let rowBottomPadding: CGFloat = {
         #if os(iOS)
         return 32
         #else
-        return 54
+        return 40
         #endif
     }()
     static let composeTrailingPadding: CGFloat = {
@@ -211,7 +211,7 @@ extension Color {
     /// collection of black pills.
     static let quietPaper = Color(red: 248 / 255, green: 248 / 255, blue: 246 / 255)
     static let quietInk = Color(red: 41 / 255, green: 41 / 255, blue: 39 / 255)
-    static let quietMuted = Color(red: 153 / 255, green: 153 / 255, blue: 148 / 255)
+    static let quietMuted = Color(red: 112 / 255, green: 112 / 255, blue: 106 / 255)
     static let quietFaint = Color(red: 216 / 255, green: 216 / 255, blue: 210 / 255)
     static let quietLine = quietInk.opacity(0.09)
     static let quietAccent = Color(red: 103 / 255, green: 104 / 255, blue: 97 / 255)
@@ -222,7 +222,7 @@ extension Color {
     static let quietPrimarySoft = Color(red: 78 / 255, green: 112 / 255, blue: 92 / 255).opacity(0.13)
     static let quietPrimaryForeground = quietPaper
 
-    static let quietHighlight = quietPrimarySoft
+    static let quietHighlight = quietInk.opacity(0.045)
     static let quietLoading = quietPrimary.opacity(0.3)
 }
 
@@ -279,6 +279,8 @@ struct QuietActionButtonStyle: ButtonStyle {
 }
 
 private struct QuietActionButtonLabel: View {
+    @Environment(\.isEnabled) private var isEnabled
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let configuration: ButtonStyle.Configuration
     let role: QuietActionButtonRole
     @State private var isHovering = false
@@ -319,41 +321,36 @@ private struct QuietActionButtonLabel: View {
             }
 #endif
             .contentShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
-            .scaleEffect(configuration.isPressed ? 0.96 : (isHovering ? 1.02 : 1))
-#if os(macOS)
-            .shadow(color: Color.quietInk.opacity(isHighlighted ? 0.12 : 0), radius: isHighlighted ? 7 : 0, y: 2)
-            .quietGlass(
-                in: RoundedRectangle(cornerRadius: 12, style: .continuous),
-                tint: role == .primary ? Color.quietPrimary.opacity(0.42) : Color.quietPaper.opacity(0.18)
-            )
-#endif
-            .animation(.spring(response: 0.24, dampingFraction: 0.78), value: isHighlighted)
-            .animation(.spring(response: 0.18, dampingFraction: 0.8), value: configuration.isPressed)
+            .opacity(isEnabled ? 1 : 0.4)
+            .animation(reduceMotion ? nil : .easeOut(duration: 0.12), value: isHighlighted)
             .onHover { isHovering = $0 }
     }
 }
 
-/// Small toolbar controls share one interaction language: a soft hover wash,
-/// an unmistakable pressed scale, and a subtle focus-like outline.
+/// Toolbar controls keep a stable footprint; selection uses the accent wash
+/// and pointer feedback uses a neutral background.
 struct QuietToolbarButtonStyle: ButtonStyle {
+    var isSelected = false
+
     func makeBody(configuration: Configuration) -> some View {
-        QuietToolbarButtonLabel(configuration: configuration)
+        QuietToolbarButtonLabel(configuration: configuration, isSelected: isSelected)
     }
 }
 
 struct QuietPressFeedbackStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .scaleEffect(configuration.isPressed ? 0.92 : 1)
-            .animation(.spring(response: 0.18, dampingFraction: 0.72), value: configuration.isPressed)
+            .opacity(configuration.isPressed ? 0.7 : 1)
     }
 }
 
 private struct QuietToolbarButtonLabel: View {
     let configuration: ButtonStyle.Configuration
+    let isSelected: Bool
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var isHovering = false
 
-    private var highlighted: Bool { isHovering || configuration.isPressed }
+    private var highlighted: Bool { isSelected || isHovering || configuration.isPressed }
 
     private var foreground: Color {
         #if os(iOS)
@@ -365,21 +362,9 @@ private struct QuietToolbarButtonLabel: View {
 
     var body: some View {
         configuration.label
-            .foregroundStyle(foreground)
-            .background(highlighted ? Color.quietHighlight : .clear, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-#if os(macOS)
-            .overlay {
-                RoundedRectangle(cornerRadius: 10, style: .continuous)
-                    .stroke(Color.quietInk.opacity(configuration.isPressed ? 0.2 : 0), lineWidth: 1.5)
-            }
-#endif
-            .scaleEffect(configuration.isPressed ? 0.92 : (isHovering ? 1.05 : 1))
-#if os(macOS)
-            .quietGlass(in: RoundedRectangle(cornerRadius: 12, style: .continuous), tint: Color.quietPaper.opacity(0.16))
-#endif
-            .animation(.spring(response: 0.2, dampingFraction: 0.75), value: highlighted)
-            .animation(.spring(response: 0.15, dampingFraction: 0.85), value: configuration.isPressed)
+            .foregroundStyle(isSelected ? Color.quietPrimary : foreground)
+            .background(isSelected ? Color.quietPrimarySoft : highlighted ? Color.quietHighlight : .clear, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+            .animation(reduceMotion ? nil : .easeOut(duration: 0.12), value: highlighted)
             .onHover { isHovering = $0 }
-            .padding(3)
     }
 }

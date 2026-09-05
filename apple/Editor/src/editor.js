@@ -111,6 +111,19 @@ function publishChange() {
   }
 }
 
+function publishSelection() {
+  if (!editor) return
+  const formats = {
+    bold: "bold", italic: "italic", underline: "underline", heading: "heading",
+    bullet: "bulletList", task: "taskList", quote: "blockquote", table: "table", link: "link",
+  }
+  post("selection", {
+    activeCommands: Object.entries(formats)
+      .filter(([, name]) => editor.isActive(name))
+      .map(([command]) => command),
+  })
+}
+
 function absoluteAssetURL(source) {
   if (!source || !serverBaseURL || /^(?:https?:|data:|blob:)/i.test(source)) return source
   try {
@@ -304,6 +317,7 @@ function loadContent(payload = {}) {
       editor.commands.clearContent(options)
     }
     publishChange()
+    publishSelection()
     void hydrateImages()
     editor.commands.focus("start")
   } catch (error) {
@@ -422,6 +436,7 @@ try {
       publishChange()
       updateTableControls()
     },
+    onTransaction: () => publishSelection(),
     onFocus: () => post("focus", { focused: true }),
     onBlur: () => post("focus", { focused: false }),
   })
