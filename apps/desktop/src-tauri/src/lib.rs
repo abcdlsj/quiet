@@ -4,9 +4,10 @@ use std::sync::{Arc, Mutex, RwLock};
 use std::time::Instant;
 
 use quiet_core::{
-    resolve_workspace_dir, AssetUploadResult, DocumentDetail, DocumentRecord, MonthBucket,
-    PageTreeNode, ReviewMode, SearchResult, StreamListOptions, StreamListResult, ViewQuerySpec,
-    Workspace, WorkspaceChangeEvent, WorkspaceStats, WorkspaceWatcher,
+    resolve_workspace_dir, ActivityHeatmap, ActivityScope, AssetUploadResult, DocumentDetail,
+    DocumentRecord, MonthBucket, PageTreeNode, ReviewMode, SearchResult, StreamListOptions,
+    StreamListResult, ViewQuerySpec, Workspace, WorkspaceChangeEvent, WorkspaceStats,
+    WorkspaceWatcher,
 };
 use serde::Serialize;
 use tauri::http::{header, Response, StatusCode};
@@ -428,6 +429,30 @@ async fn query_view(
     .map_err(|e| e.to_string())?
 }
 
+/// Per-day activity for a collection (the stream, or a container page's
+/// subtree). "Today" is taken from the host clock; the WebView only supplies its
+/// local UTC offset so day boundaries match the user's calendar.
+#[tauri::command]
+async fn get_activity_heatmap(
+    state: State<'_, AppState>,
+    scope: ActivityScope,
+    tz_offset_minutes: i32,
+    days: Option<u32>,
+) -> Result<ActivityHeatmap, String> {
+    let ws = state.current_workspace();
+    let now_ms = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_millis() as i64)
+        .unwrap_or_default();
+    let days = days.unwrap_or(quiet_core::activity::DEFAULT_HEATMAP_DAYS);
+    tauri::async_runtime::spawn_blocking(move || {
+        ws.activity_heatmap(&scope, now_ms, tz_offset_minutes, days)
+            .map_err(|e| e.to_string())
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
 #[tauri::command]
 async fn reindex_workspace(state: State<'_, AppState>) -> Result<usize, String> {
     let ws = state.current_workspace();
@@ -603,6 +628,7 @@ pub fn run() {
             move_page,
             promote_stream_to_page,
             query_view,
+            get_activity_heatmap,
             add_stream_entry,
             search_documents,
             reindex_workspace,

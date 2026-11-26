@@ -118,6 +118,29 @@ export interface ViewQuerySpec {
   limit?: number;
 }
 
+/** Collection a heatmap aggregates (mirrors `quiet_core::ActivityScope`). */
+export type ActivityScope =
+  | { kind: "stream" }
+  | { kind: "page_subtree"; root_id: string };
+
+export interface ActivityDay {
+  /** Local date, `YYYY-MM-DD`. */
+  date: string;
+  created: number;
+  edited: number;
+}
+
+/** Sparse per-day buckets (only active days) for an inclusive date window. */
+export interface ActivityHeatmap {
+  start_date: string;
+  end_date: string;
+  days: ActivityDay[];
+  max_count: number;
+  total_created: number;
+  total_edited: number;
+  document_count: number;
+}
+
 export type ThemeMode = "system" | "light" | "dark";
 
 export type ActiveRoute =

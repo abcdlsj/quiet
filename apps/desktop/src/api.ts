@@ -1,6 +1,8 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import type {
+  ActivityHeatmap,
+  ActivityScope,
   AssetUploadResult,
   DocumentDetail,
   DocumentRecord,
@@ -109,6 +111,15 @@ export const api = {
 
   queryView(spec: ViewQuerySpec): Promise<Record<string, unknown>[]> {
     return invoke<Record<string, unknown>[]>("query_view", { spec });
+  },
+
+  /** Core aggregates; the WebView only passes its UTC offset (minutes east). */
+  getActivityHeatmap(scope: ActivityScope, days?: number): Promise<ActivityHeatmap> {
+    return invoke<ActivityHeatmap>("get_activity_heatmap", {
+      scope,
+      tzOffsetMinutes: -new Date().getTimezoneOffset(),
+      days,
+    });
   },
 
   addStreamEntry(content: string, tags: string[] = []): Promise<DocumentRecord> {
