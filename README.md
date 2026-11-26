@@ -1,10 +1,64 @@
 # Quiet
 
-A local-first personal writing and knowledge system with plain Markdown files as the single source of truth, a shared Rust core with SQLite (WAL) + FTS5 Chinese/Pinyin indexing, a standalone Tiptap v3 WYSIWYG editor package, a companion CLI (`quiet`) for terminal and external AI agent workflows, and a lightweight macOS desktop app built with Tauri v2, React, and TanStack Virtual.
+**A local-first writing and knowledge system for Markdown files on your own disk.**
+**一个本地优先的写作与知识系统：你的文字就是磁盘上的 Markdown 文件。**
+
+![Quiet stream timeline with the activity heatmap open](docs/screenshots/heatmap-light.jpg)
+
+> Screenshots are taken from a generated sample workspace (mixed Chinese and English fixtures) using the headless UI harness in `apps/desktop/scripts/ui-harness`, not from real user data.
+> 截图来自自动生成的示例工作区（中英混排的模拟数据），由 `apps/desktop/scripts/ui-harness` 中的无头浏览器脚本拍摄，不含任何真实数据。
+
+## Features
+
+- **Plain files you own.** Every note and page is a Markdown file with YAML frontmatter. Quiet keeps a SQLite (WAL) index next to them, and that index can always be rebuilt from the files.
+- **Stream and pages.** Quick thoughts go into a time-ordered stream. Longer work lives in a tree of pages that nest without a depth limit and can be reordered by drag and drop. Any stream note can be promoted into a page.
+- **Calm, Notion-style editor.** A Tiptap v3 WYSIWYG canvas with careful CJK typography, IME-safe input, image paste stored as content-addressed assets, and declarative `view` tables inside documents.
+- **Full page view and side peek.** Pages open with a breadcrumb trail and a properties area. Opt+Click opens any page in an editable side peek that slides in from the right.
+- **List or card grid.** The stream and every page's subpages can switch between a list and a virtualized masonry card grid. It stays smooth with 10,000 notes.
+- **Instant search.** `Cmd+K` searches titles, bodies and tags through FTS5, with Chinese substring, Pinyin and initials matching.
+- **Activity heatmap.** A small activity icon in the Stream header, or in a page's Subpages header, opens a GitHub-style year grid of notes created and edited per day.
+- **Adjustable typography.** Light and dark themes, plus the interface font, content font, size and line height, all applied live from Settings.
+- **CLI and agents.** The `quiet` CLI shares the same Rust core, so scripts and external AI agents can add, search and mark notes. The open editor picks up their changes live.
+
+## 功能概览
+
+- **文件归你所有。** 每条随笔、每个页面都是带 YAML 头信息的 Markdown 文件。Quiet 在旁边维护一份 SQLite（WAL）索引，索引随时可以从文件重建。
+- **随笔流与页面树。** 零散想法记进按时间排列的随笔流；长篇写作放在页面树里，层级不限，可以拖拽排序。任何一条随笔都能一键升格为页面。
+- **安静的编辑器。** 基于 Tiptap v3 的所见即所得画布，为中文排版做了细致调校，输入法组字不会被打断。粘贴的图片按内容哈希存进本地资源目录，文档里还可以嵌入声明式的 `view` 表格。
+- **完整页面与侧边预览。** 页面带面包屑路径和属性区。按住 Option 点击任意页面，会从右侧滑出一个可直接编辑的预览面板。
+- **列表或卡片墙。** 随笔流和每个页面的子页面都可以在列表和瀑布流卡片之间切换，一万条随笔依然流畅滚动。
+- **即时搜索。** `Cmd+K` 通过 FTS5 检索标题、正文和标签，支持中文子串、全拼和拼音首字母。
+- **活跃度热力图。** 随笔流标题栏或页面「子页面」栏里有一个不起眼的小图标，点开就是一张 GitHub 风格的年度格子图，显示每天新建和编辑了多少内容。
+- **可调的排版。** 浅色与深色主题，界面字体、正文字体、字号和行高都能在设置里调整，即时生效。
+- **命令行与 AI 协作。** `quiet` 命令行工具与桌面端共用同一个 Rust 内核，脚本和外部 AI Agent 可以新增、搜索、标记笔记，正在打开的编辑器会实时同步这些改动。
+
+## Screenshots
+
+| | |
+| :--- | :--- |
+| ![Stream timeline (light)](docs/screenshots/stream-light.jpg) | ![Stream timeline (dark)](docs/screenshots/stream-dark.jpg) |
+| Stream timeline, light / 随笔流（浅色） | Stream timeline, dark / 随笔流（深色） |
+| ![Page detail with side peek](docs/screenshots/page-peek-light.jpg) | ![Card grid (dark)](docs/screenshots/card-grid-dark.jpg) |
+| Full page with side peek / 完整页面与侧边预览 | Card grid / 卡片墙 |
+| ![Settings and typography](docs/screenshots/settings-light.jpg) | ![Cmd+K search](docs/screenshots/search-light.jpg) |
+| Settings and typography / 设置与排版 | `Cmd+K` search / 即时搜索 |
+| ![Stream heatmap (dark)](docs/screenshots/heatmap-dark.jpg) | ![Page subtree heatmap (dark)](docs/screenshots/heatmap-page-dark.jpg) |
+| Stream heatmap with tooltip / 随笔流热力图 | Heatmap for a page's subpages / 页面子树热力图 |
+
+Regenerate the screenshots (headless Chrome, mocked IPC; it never drives the real desktop):
+
+```bash
+pnpm --filter @quiet/desktop exec vite --port 1430 --strictPort &
+node apps/desktop/scripts/ui-harness/shoot.mjs /tmp/quiet-shots http://localhost:1430/
+```
+
+## Documentation
 
 Architecture and UI/UX baseline: [`docs/DESIGN.md`](docs/DESIGN.md)  
 Engineering decisions: [`docs/DECISIONS.md`](docs/DECISIONS.md)  
 Document & `view` schemas: [`docs/schema/frontmatter.md`](docs/schema/frontmatter.md), [`docs/schema/view.schema.json`](docs/schema/view.schema.json)
+
+The stack: plain Markdown files as the single source of truth, a shared Rust core with SQLite (WAL) and FTS5 Chinese/Pinyin indexing, a standalone Tiptap v3 editor package, the `quiet` CLI, and a lightweight macOS desktop app built with Tauri v2, React and TanStack Virtual.
 
 ## Repository Layout
 
@@ -101,16 +155,17 @@ QUIET_WORKSPACE=~/Documents/Quiet open -n target/release/bundle/macos/Quiet.app
 
 On macOS, closing the window (`Cmd + W` or red close button) hides the window for instant warm wake on Dock click; `Cmd + Q` quits normally.
 
-## Desktop Shortcuts (M1 + M2)
+## Desktop Shortcuts
 
 | Shortcut | Action |
 | :--- | :--- |
-| `Cmd + K` | Global instant search (`Enter` primary pane, `Opt + Enter` split reference pane) |
+| `Cmd + K` | Global instant search (`Enter` opens in the main pane, `Opt + Enter` opens in the side peek) |
+| `Opt + Click` (page) | Open a page in the editable side peek |
+| `Esc` / `Cmd + Shift + \` | Close the side peek |
 | `Cmd + \` | Collapse / expand sidebar (hover left edge to peek) |
-| `Cmd + Shift + \` | Close right-side split reference pane |
-| `Opt + Click` (page) | Open page in right-side read-only split reference pane |
 | `Cmd + J` / `N` | Floating Quick Capture from anywhere / expand inline Quick Capture on Stream |
 | `Cmd + [` / `Cmd + ]` | Navigate history back / forward |
+| `Cmd + ,` | Open Settings |
 | `Cmd + Shift + P` | Promote active stream entry into the `pages/` tree |
 | `Cmd + Shift + ↑` / `↓` | Move current editor block up / down without drag handles |
 
@@ -124,6 +179,7 @@ cargo clippy --workspace --all-targets -- -D warnings
 cargo test --workspace
 pnpm typecheck
 pnpm test
+pnpm desktop:build
 ```
 
 Generate a 1,200-entry or 10,000-entry benchmark workspace and measure indexing, cold open, and FTS5 CJK/Pinyin search latencies:
