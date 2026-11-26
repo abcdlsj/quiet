@@ -1,9 +1,10 @@
 # Quiet
 
-A local-first personal writing and knowledge system with plain Markdown files as the single source of truth, a shared Rust core with SQLite (WAL) + FTS5 Chinese/Pinyin indexing, a companion CLI (`quiet`) for terminal and external AI agent workflows, and a lightweight macOS desktop app built with Tauri v2, React, and TanStack Virtual.
+A local-first personal writing and knowledge system with plain Markdown files as the single source of truth, a shared Rust core with SQLite (WAL) + FTS5 Chinese/Pinyin indexing, a standalone Tiptap v3 WYSIWYG editor package, a companion CLI (`quiet`) for terminal and external AI agent workflows, and a lightweight macOS desktop app built with Tauri v2, React, and TanStack Virtual.
 
 Architecture and UI/UX baseline: [`docs/DESIGN.md`](docs/DESIGN.md)  
-Engineering decisions: [`docs/DECISIONS.md`](docs/DECISIONS.md)
+Engineering decisions: [`docs/DECISIONS.md`](docs/DECISIONS.md)  
+Document & `view` schemas: [`docs/schema/frontmatter.md`](docs/schema/frontmatter.md), [`docs/schema/view.schema.json`](docs/schema/view.schema.json)
 
 ## Repository Layout
 
@@ -13,13 +14,14 @@ quiet/
 │   ├── core/                # Shared Rust core: workspace contract, frontmatter, SQLite FTS5, watcher
 │   └── cli/                 # `quiet` CLI binary sharing quiet-core
 ├── packages/
-│   └── design-tokens/       # Shared Light/Dark CSS variables, badge palette, typography tokens
+│   ├── design-tokens/       # Shared Light/Dark CSS variables, badge palette, typography tokens
+│   └── editor-canvas/       # Standalone Tiptap v3 WYSIWYG canvas, IME guard, view blocks, Markdown serializer
 ├── apps/
 │   └── desktop/             # Tauri v2 + React + TypeScript + TanStack Virtual desktop app
 └── docs/
     ├── DESIGN.md            # Authoritative architecture and UI/UX guide
     ├── DECISIONS.md         # Engineering and milestone scoping decisions
-    └── schema/              # Frontmatter and declarative view block schemas
+    └── schema/              # Frontmatter docs and declarative `view` JSON Schema
 ```
 
 ## Prerequisites
@@ -69,7 +71,7 @@ Example CLI workflow:
 # Inspect structured pages/ hierarchy
 ./target/release/quiet tree --json
 
-# Atomically replace or append a declarative ```view block from stdin
+# Atomically replace or append a declarative ```view block from stdin (updates open editor live)
 cat view.yaml | ./target/release/quiet upsert-view pages/Characters.md --view-id character-status
 ```
 
@@ -97,35 +99,41 @@ Launch with a custom workspace if desired:
 QUIET_WORKSPACE=~/Documents/Quiet open -n target/release/bundle/macos/Quiet.app
 ```
 
-## Desktop Shortcuts (M1)
+On macOS, closing the window (`Cmd + W` or red close button) hides the window for instant warm wake on Dock click; `Cmd + Q` quits normally.
+
+## Desktop Shortcuts (M1 + M2)
 
 | Shortcut | Action |
 | :--- | :--- |
-| `Cmd + K` | Open / close global instant search palette |
+| `Cmd + K` | Global instant search (`Enter` primary pane, `Opt + Enter` split reference pane) |
 | `Cmd + \` | Collapse / expand sidebar (hover left edge to peek) |
-| `Cmd + J` | Open floating Quick Capture from any view |
-| `N` | Expand inline Quick Capture bar on Stream & Notes |
+| `Cmd + Shift + \` | Close right-side split reference pane |
+| `Opt + Click` (page) | Open page in right-side read-only split reference pane |
+| `Cmd + J` / `N` | Floating Quick Capture from anywhere / expand inline Quick Capture on Stream |
 | `Cmd + [` / `Cmd + ]` | Navigate history back / forward |
+| `Cmd + Shift + P` | Promote active stream entry into the `pages/` tree |
+| `Cmd + Shift + ↑` / `↓` | Move current editor block up / down without drag handles |
 
-## Benchmarks & Verification
+## Quality Checks & Benchmarks
 
-Run the Rust and TypeScript quality checks:
+Run all Rust and TypeScript verification gates:
 
 ```bash
 cargo fmt --check
 cargo clippy --workspace --all-targets -- -D warnings
 cargo test --workspace
 pnpm typecheck
+pnpm test
 ```
 
-Generate a 1,200-entry (or 10,000-entry) test workspace and benchmark indexing, cold open, and FTS5 CJK/Pinyin search:
+Generate a 1,200-entry or 10,000-entry benchmark workspace and measure indexing, cold open, and FTS5 CJK/Pinyin search latencies:
 
 ```bash
 cargo run --release -p quiet-core --example bench_workspace -- /tmp/quiet-bench-1200 1200
 cargo run --release -p quiet-core --example bench_workspace -- /tmp/quiet-bench-10000 10000
 ```
 
-Run automated live macOS desktop telemetry (cold start, virtualized scrolling, and end-to-end WebView IPC search) against a benchmark workspace:
+Run automated live macOS desktop telemetry (cold start, resident warm re-show, virtualized scroll, and WebView IPC search):
 
 ```bash
 QUIET_WORKSPACE=/tmp/quiet-bench-1200 \
