@@ -4,12 +4,13 @@ use std::sync::{Arc, Mutex, RwLock};
 use std::time::Instant;
 
 use quiet_core::{
-    resolve_workspace_dir, DocumentDetail, DocumentRecord, MonthBucket, PageTreeNode, ReviewMode,
-    SearchResult, StreamListOptions, StreamListResult, Workspace, WorkspaceChangeEvent,
-    WorkspaceStats, WorkspaceWatcher,
+    resolve_workspace_dir, AssetUploadResult, DocumentDetail, DocumentRecord, MonthBucket,
+    PageTreeNode, ReviewMode, SearchResult, StreamListOptions, StreamListResult, ViewQuerySpec,
+    Workspace, WorkspaceChangeEvent, WorkspaceStats, WorkspaceWatcher,
 };
 use serde::Serialize;
 use tauri::http::{header, Response, StatusCode};
+use tauri::ipc::{InvokeBody, Request};
 use tauri::{AppHandle, Emitter, Manager, RunEvent, State, WindowEvent};
 
 struct AppState {
@@ -193,6 +194,112 @@ async fn search_documents(
 }
 
 #[tauri::command]
+async fn save_document(
+    state: State<'_, AppState>,
+    id_or_path: String,
+    body_markdown: String,
+    title: Option<String>,
+) -> Result<DocumentRecord, String> {
+    let ws = state.current_workspace();
+    tauri::async_runtime::spawn_blocking(move || {
+        ws.save_document_body(&id_or_path, &body_markdown, title.as_deref())
+            .map_err(|e| e.to_string())
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+/// Zero-base64 binary image upload over Tauri v2 raw IPC (`DESIGN.md` §8.1).
+/// Computes BLAKE3 and writes to `assets/<shard>/<hash>.<ext>` on a background thread.
+#[tauri::command]
+async fn upload_image_asset(
+    request: Request<'_>,
+    state: State<'_, AppState>,
+) -> Result<AssetUploadResult, String> {
+    let ext = request
+        .headers()
+        .get("x-quiet-ext")
+        .and_then(|v| v.to_str().ok())
+        .unwrap_or("png")
+        .to_string();
+
+    let bytes = match request.body() {
+        InvokeBody::Raw(raw) => raw.clone(),
+        InvokeBody::Json(_) => {
+            return Err("upload_image_asset expects raw binary IPC body".to_string())
+        }
+    };
+
+    let ws = state.current_workspace();
+    tauri::async_runtime::spawn_blocking(move || {
+        ws.save_binary_asset(&bytes, &ext)
+            .map_err(|e| e.to_string())
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+async fn create_page(
+    state: State<'_, AppState>,
+    title: String,
+    parent_id: Option<String>,
+) -> Result<DocumentRecord, String> {
+    let ws = state.current_workspace();
+    tauri::async_runtime::spawn_blocking(move || {
+        ws.create_page(&title, parent_id.as_deref())
+            .map_err(|e| e.to_string())
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+async fn move_page(
+    state: State<'_, AppState>,
+    page_id: String,
+    new_parent_id: Option<String>,
+    new_index: usize,
+) -> Result<Vec<PageTreeNode>, String> {
+    let ws = state.current_workspace();
+    tauri::async_runtime::spawn_blocking(move || {
+        ws.move_page(&page_id, new_parent_id.as_deref(), new_index)
+            .map_err(|e| e.to_string())
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+async fn promote_stream_to_page(
+    state: State<'_, AppState>,
+    stream_id: String,
+    title: Option<String>,
+    parent_id: Option<String>,
+) -> Result<DocumentRecord, String> {
+    let ws = state.current_workspace();
+    tauri::async_runtime::spawn_blocking(move || {
+        ws.promote_stream_to_page(&stream_id, title.as_deref(), parent_id.as_deref())
+            .map_err(|e| e.to_string())
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+async fn query_view(
+    state: State<'_, AppState>,
+    spec: ViewQuerySpec,
+) -> Result<Vec<serde_json::Map<String, serde_json::Value>>, String> {
+    let ws = state.current_workspace();
+    tauri::async_runtime::spawn_blocking(move || {
+        ws.query_view_rows(&spec).map_err(|e| e.to_string())
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
 async fn reindex_workspace(state: State<'_, AppState>) -> Result<usize, String> {
     let ws = state.current_workspace();
     tauri::async_runtime::spawn_blocking(move || ws.reindex_all().map_err(|e| e.to_string()))
@@ -360,6 +467,12 @@ pub fn run() {
             get_stream_review,
             get_page_tree,
             read_document,
+            save_document,
+            upload_image_asset,
+            create_page,
+            move_page,
+            promote_stream_to_page,
+            query_view,
             add_stream_entry,
             search_documents,
             reindex_workspace,

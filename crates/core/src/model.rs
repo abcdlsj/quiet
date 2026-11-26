@@ -166,3 +166,23 @@ pub struct WorkspaceChangeEvent {
     pub changed_paths: Vec<String>,
     pub removed_paths: Vec<String>,
 }
+
+/// Result of storing a deduplicated binary asset under `assets/<shard>/<hash>.<ext>`.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct AssetUploadResult {
+    pub hash: String,
+    pub rel_path: String,
+    pub byte_size: u64,
+    pub deduplicated: bool,
+}
+
+/// Safe parameterized query specification for `mode: query` declarative view blocks (`DESIGN.md` §3.2).
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct ViewQuerySpec {
+    pub kind: Option<String>,
+    pub tag: Option<String>,
+    pub parent_id: Option<String>,
+    pub agent_processed: Option<bool>,
+    pub order_by: Option<String>,
+    pub limit: Option<usize>,
+}

@@ -135,6 +135,14 @@ fn process_pending_paths(
         }
 
         if rel_path.ends_with("/_order.json") || rel_path == "pages/_order.json" {
+            if abs_path.is_file() {
+                if let Ok(bytes) = fs::read(&abs_path) {
+                    let hash = blake3_hex(&bytes);
+                    if guard.consume_if_matches(&rel_path, &hash) {
+                        continue;
+                    }
+                }
+            }
             needs_order_reindex = true;
             continue;
         }

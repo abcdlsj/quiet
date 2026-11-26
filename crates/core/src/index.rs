@@ -8,7 +8,7 @@ use crate::error::Result;
 use crate::fts_simple::{build_fts_query, register_simple_tokenizer};
 use crate::model::{
     BacklinkItem, DocumentKind, DocumentRecord, MonthBucket, PageTreeNode, ReviewMode,
-    SearchResult, StreamListOptions, StreamListResult,
+    SearchResult, StreamListOptions, StreamListResult, ViewQuerySpec,
 };
 
 const SCHEMA_VERSION: &str = "1";
@@ -689,6 +689,126 @@ impl IndexDb {
 
         rows.collect::<std::result::Result<Vec<_>, _>>()
             .map_err(Into::into)
+    }
+
+    /// Executes a safe parameterized query over local SQLite `documents` for `mode: query` view blocks.
+    pub fn query_view_rows(
+        &self,
+        spec: &ViewQuerySpec,
+    ) -> Result<Vec<serde_json::Map<String, serde_json::Value>>> {
+        let mut where_parts: Vec<String> = Vec::new();
+        let mut params_vec: Vec<rusqlite::types::Value> = Vec::new();
+
+        if let Some(kind) = &spec.kind {
+            if kind == "stream" || kind == "page" {
+                where_parts.push("kind = ?".to_string());
+                params_vec.push(kind.clone().into());
+            }
+        }
+        if let Some(tag) = &spec.tag {
+            let trimmed = tag.trim();
+            if !trimmed.is_empty() {
+                where_parts.push("tags_json LIKE ?".to_string());
+                params_vec.push(format!("%\"{trimmed}\"%").into());
+            }
+        }
+        if let Some(parent_id) = &spec.parent_id {
+            where_parts.push("parent_id = ?".to_string());
+            params_vec.push(parent_id.clone().into());
+        }
+        if let Some(processed) = spec.agent_processed {
+            where_parts.push("agent_processed = ?".to_string());
+            params_vec.push(i64::from(processed).into());
+        }
+
+        let where_clause = if where_parts.is_empty() {
+            String::new()
+        } else {
+            format!("WHERE {}", where_parts.join(" AND "))
+        };
+
+        let order_clause = match spec.order_by.as_deref() {
+            Some("created_desc") => "ORDER BY created_ms DESC",
+            Some("title_asc") => "ORDER BY LOWER(title) ASC, rel_path ASC",
+            Some("chars_desc") => "ORDER BY char_count DESC",
+            _ => "ORDER BY updated_ms DESC",
+        };
+
+        let limit = spec.limit.unwrap_or(50).clamp(1, 200) as i64;
+        params_vec.push(limit.into());
+
+        let sql = format!(
+            "SELECT id, rel_path, kind, parent_id, sort_order, title, excerpt,
+                    is_truncated, char_count, tags_json, agent_processed,
+                    meta_json, content_hash, created_ms, updated_ms
+             FROM documents
+             {where_clause}
+             {order_clause}
+             LIMIT ?"
+        );
+
+        let mut stmt = self.conn.prepare(&sql)?;
+        let docs: Vec<DocumentRecord> = stmt
+            .query_map(
+                rusqlite::params_from_iter(params_vec.iter()),
+                row_to_document,
+            )?
+            .collect::<std::result::Result<Vec<_>, _>>()?;
+
+        let mut rows = Vec::with_capacity(docs.len());
+        for doc in docs {
+            let mut row = serde_json::Map::new();
+            // Merge custom frontmatter attributes first so core columns stay authoritative.
+            if let Ok(serde_json::Value::Object(meta_obj)) =
+                serde_json::from_str::<serde_json::Value>(&doc.meta_json)
+            {
+                for (k, v) in meta_obj {
+                    row.insert(k, v);
+                }
+            }
+            row.insert("id".to_string(), serde_json::Value::String(doc.id));
+            row.insert("title".to_string(), serde_json::Value::String(doc.title));
+            row.insert(
+                "rel_path".to_string(),
+                serde_json::Value::String(doc.rel_path),
+            );
+            row.insert(
+                "kind".to_string(),
+                serde_json::Value::String(doc.kind.as_str().to_string()),
+            );
+            row.insert(
+                "char_count".to_string(),
+                serde_json::Value::from(doc.char_count as u64),
+            );
+            row.insert(
+                "chars".to_string(),
+                serde_json::Value::from(doc.char_count as u64),
+            );
+            row.insert(
+                "tags".to_string(),
+                serde_json::Value::Array(
+                    doc.tags
+                        .into_iter()
+                        .map(serde_json::Value::String)
+                        .collect(),
+                ),
+            );
+            row.insert(
+                "agent_processed".to_string(),
+                serde_json::Value::Bool(doc.agent_processed),
+            );
+            row.insert(
+                "created_at".to_string(),
+                serde_json::Value::String(crate::workspace::ms_to_rfc3339(doc.created_ms)),
+            );
+            row.insert(
+                "updated_at".to_string(),
+                serde_json::Value::String(crate::workspace::ms_to_rfc3339(doc.updated_ms)),
+            );
+            rows.push(row);
+        }
+
+        Ok(rows)
     }
 
     /// Returns aggregate counts and character totals.

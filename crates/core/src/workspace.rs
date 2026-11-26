@@ -17,8 +17,9 @@ use crate::fs_atomic::{
 };
 use crate::index::{IndexDb, IndexDocumentInput};
 use crate::model::{
-    DocumentDetail, DocumentKind, DocumentRecord, Frontmatter, MonthBucket, PageTreeNode,
-    ReviewMode, SearchResult, StreamListOptions, StreamListResult, UnprocessedItem, WorkspaceStats,
+    AssetUploadResult, DocumentDetail, DocumentKind, DocumentRecord, Frontmatter, MonthBucket,
+    PageTreeNode, ReviewMode, SearchResult, StreamListOptions, StreamListResult, UnprocessedItem,
+    ViewQuerySpec, WorkspaceStats,
 };
 
 const DEFAULT_SORT_ORDER: i64 = 1_000_000;
@@ -412,6 +413,413 @@ impl Workspace {
 
         self.index_rel_path(&rec.rel_path)?
             .ok_or_else(|| QuietError::NotFound(rec.rel_path))
+    }
+
+    /// Saves edited Markdown body while preserving all existing YAML frontmatter fields
+    /// verbatim (including unknown extra fields), updating `updated_at` and optionally `title`.
+    pub fn save_document_body(
+        &self,
+        id_or_path: &str,
+        body_markdown: &str,
+        new_title: Option<&str>,
+    ) -> Result<DocumentRecord> {
+        let rec = {
+            let db = self.db.lock().expect("index db mutex poisoned");
+            db.get_by_id_or_path(id_or_path)?
+        }
+        .ok_or_else(|| QuietError::NotFound(id_or_path.to_string()))?;
+
+        let abs = resolve_safe_path(&self.root, &rec.rel_path)?;
+        let raw = fs::read_to_string(&abs)?;
+        let parsed = parse_document(&raw);
+        let mut fm = parsed.frontmatter;
+        if fm.id.is_none() {
+            fm.id = Some(rec.id.clone());
+        }
+        if fm.created_at.is_none() {
+            fm.created_at = Some(ms_to_rfc3339(rec.created_ms));
+        }
+        fm.updated_at = Some(Utc::now().to_rfc3339_opts(SecondsFormat::Millis, true));
+        if let Some(t) = new_title {
+            let trimmed = t.trim();
+            if !trimmed.is_empty() {
+                fm.title = Some(trimmed.to_string());
+            }
+        }
+
+        let rendered = render_document(&fm, body_markdown)?;
+        atomic_write_bytes(
+            &self.root,
+            &rec.rel_path,
+            rendered.as_bytes(),
+            Some(&self.self_write_guard),
+        )?;
+
+        self.index_rel_path(&rec.rel_path)?
+            .ok_or_else(|| QuietError::NotFound(rec.rel_path))
+    }
+
+    /// Stores raw binary image/attachment bytes under `assets/<blake3[..2]>/<blake3>.<ext>`
+    /// with content-addressed deduplication and zero base64 overhead (`DESIGN.md` §3.1 & §8.1).
+    pub fn save_binary_asset(&self, bytes: &[u8], ext: &str) -> Result<AssetUploadResult> {
+        if bytes.is_empty() {
+            return Err(QuietError::InvalidInput(
+                "asset payload cannot be empty".to_string(),
+            ));
+        }
+
+        let clean_ext = sanitize_extension(ext);
+        let hash = blake3_hex(bytes);
+        let shard = &hash[..2];
+        let rel_path = format!("assets/{shard}/{hash}.{clean_ext}");
+        let abs_path = resolve_safe_path(&self.root, &rel_path)?;
+
+        let deduplicated = if abs_path.is_file() {
+            true
+        } else {
+            atomic_write_bytes(&self.root, &rel_path, bytes, None)?;
+            false
+        };
+
+        Ok(AssetUploadResult {
+            hash,
+            rel_path,
+            byte_size: bytes.len() as u64,
+            deduplicated,
+        })
+    }
+
+    /// Creates a new structured page under `pages/` or nested under `parent_id`'s companion folder.
+    pub fn create_page(&self, title: &str, parent_id: Option<&str>) -> Result<DocumentRecord> {
+        let clean_title = title.trim();
+        let display_title = if clean_title.is_empty() {
+            "Untitled"
+        } else {
+            clean_title
+        };
+
+        let target_dir_rel = self.resolve_parent_dir_rel(parent_id)?;
+        let stem_base = sanitize_filename_stem(display_title);
+        let file_name = pick_unique_md_filename(&self.root.join(&target_dir_rel), &stem_base);
+        let rel_path = format!("{target_dir_rel}/{file_name}");
+
+        let now = Utc::now().to_rfc3339_opts(SecondsFormat::Millis, true);
+        let id = Ulid::new().to_string();
+        let fm = Frontmatter {
+            id: Some(id),
+            title: Some(display_title.to_string()),
+            created_at: Some(now.clone()),
+            updated_at: Some(now),
+            tags: Vec::new(),
+            agent_processed: false,
+            extra: serde_json::Map::new(),
+        };
+
+        let body = format!("# {display_title}\n\n");
+        let rendered = render_document(&fm, &body)?;
+        atomic_write_bytes(
+            &self.root,
+            &rel_path,
+            rendered.as_bytes(),
+            Some(&self.self_write_guard),
+        )?;
+
+        // Append to target directory `_order.json` so ordering stays deterministic.
+        let mut order = self.current_sibling_order(&target_dir_rel);
+        if !order.iter().any(|e| e == &file_name) {
+            order.push(file_name);
+        }
+        self.write_order_json(&target_dir_rel, &order)?;
+
+        self.index_rel_path(&rel_path)?
+            .ok_or_else(|| QuietError::NotFound(rel_path))
+    }
+
+    /// Moves and/or reorders a page anywhere in the `pages/` hierarchy (supporting
+    /// unlimited nesting and companion child-directory relocation) while persisting `_order.json`.
+    pub fn move_page(
+        &self,
+        page_id: &str,
+        new_parent_id: Option<&str>,
+        new_index: usize,
+    ) -> Result<Vec<PageTreeNode>> {
+        let page = {
+            let db = self.db.lock().expect("index db mutex poisoned");
+            db.get_by_id(page_id)?
+        }
+        .ok_or_else(|| QuietError::NotFound(page_id.to_string()))?;
+
+        if page.kind != DocumentKind::Page {
+            return Err(QuietError::InvalidInput(
+                "only structured pages can be reordered in the page tree".to_string(),
+            ));
+        }
+
+        // Prevent cycles: a page cannot be moved into itself or any of its descendants.
+        if let Some(target_pid) = new_parent_id {
+            if target_pid == page.id {
+                return Err(QuietError::InvalidInput(
+                    "cannot move a page into itself".to_string(),
+                ));
+            }
+            if self.is_descendant(&page.id, target_pid)? {
+                return Err(QuietError::InvalidInput(
+                    "cannot move a page into one of its descendants".to_string(),
+                ));
+            }
+        }
+
+        let old_path = Path::new(&page.rel_path);
+        let old_dir_rel = old_path
+            .parent()
+            .map(|p| p.to_string_lossy().into_owned())
+            .unwrap_or_else(|| "pages".to_string());
+        let old_file_name = old_path
+            .file_name()
+            .and_then(|s| s.to_str())
+            .ok_or_else(|| QuietError::InvalidPath(old_path.to_path_buf()))?
+            .to_string();
+        let old_stem = old_path
+            .file_stem()
+            .and_then(|s| s.to_str())
+            .unwrap_or("Untitled")
+            .to_string();
+
+        let target_dir_rel = self.resolve_parent_dir_rel(new_parent_id)?;
+        let same_dir = old_dir_rel == target_dir_rel;
+
+        let final_file_name = if same_dir {
+            old_file_name.clone()
+        } else {
+            let target_dir_abs = resolve_safe_path(&self.root, &target_dir_rel)?;
+            fs::create_dir_all(&target_dir_abs)?;
+
+            let next_file_name = pick_unique_md_filename(&target_dir_abs, &old_stem);
+            let next_stem = Path::new(&next_file_name)
+                .file_stem()
+                .and_then(|s| s.to_str())
+                .unwrap_or(&old_stem)
+                .to_string();
+
+            let src_md = resolve_safe_path(&self.root, &page.rel_path)?;
+            let dst_rel = format!("{target_dir_rel}/{next_file_name}");
+            let dst_md = resolve_safe_path(&self.root, &dst_rel)?;
+
+            // Register destination hash in SelfWriteGuard so move doesn't echo back.
+            if let Ok(bytes) = fs::read(&src_md) {
+                self.self_write_guard.record(&dst_rel, &blake3_hex(&bytes));
+            }
+            fs::rename(&src_md, &dst_md)?;
+
+            // Move companion child folder `<old_dir>/<old_stem>/` alongside the page.
+            let old_sub_dir = resolve_safe_path(&self.root, &format!("{old_dir_rel}/{old_stem}"))?;
+            if old_sub_dir.is_dir() {
+                let new_sub_dir =
+                    resolve_safe_path(&self.root, &format!("{target_dir_rel}/{next_stem}"))?;
+                fs::rename(&old_sub_dir, &new_sub_dir)?;
+            }
+
+            // Clean old parent's `_order.json`.
+            let mut old_order = self.current_sibling_order(&old_dir_rel);
+            old_order.retain(|item| item != &old_file_name && item != &old_stem);
+            self.write_order_json(&old_dir_rel, &old_order)?;
+
+            next_file_name
+        };
+
+        // Update destination directory `_order.json` with `final_file_name` at `new_index`.
+        let mut target_order = self.current_sibling_order(&target_dir_rel);
+        let final_stem = Path::new(&final_file_name)
+            .file_stem()
+            .and_then(|s| s.to_str())
+            .unwrap_or(&final_file_name)
+            .to_string();
+        target_order.retain(|item| item != &final_file_name && item != &final_stem);
+        let clamped_idx = new_index.min(target_order.len());
+        target_order.insert(clamped_idx, final_file_name);
+        self.write_order_json(&target_dir_rel, &target_order)?;
+
+        self.reindex_all()?;
+        self.page_tree()
+    }
+
+    /// Promotes a stream entry into the structured `pages/` tree (`DESIGN.md` §7.3 `Cmd+Shift+P`),
+    /// preserving its immutable ULID and frontmatter metadata so references remain intact.
+    pub fn promote_stream_to_page(
+        &self,
+        stream_id: &str,
+        title: Option<&str>,
+        parent_id: Option<&str>,
+    ) -> Result<DocumentRecord> {
+        let rec = {
+            let db = self.db.lock().expect("index db mutex poisoned");
+            db.get_by_id_or_path(stream_id)?
+        }
+        .ok_or_else(|| QuietError::NotFound(stream_id.to_string()))?;
+
+        if rec.kind != DocumentKind::Stream {
+            return Err(QuietError::InvalidInput(
+                "document is already a structured page".to_string(),
+            ));
+        }
+
+        let old_abs = resolve_safe_path(&self.root, &rec.rel_path)?;
+        let raw = fs::read_to_string(&old_abs)?;
+        let parsed = parse_document(&raw);
+
+        let derived_title = title
+            .map(str::trim)
+            .filter(|t| !t.is_empty())
+            .map(ToOwned::to_owned)
+            .or_else(|| parsed.frontmatter.title.clone())
+            .or_else(|| parsed.first_heading.clone())
+            .or_else(|| {
+                parsed
+                    .excerpt
+                    .lines()
+                    .next()
+                    .map(|l| l.chars().take(36).collect::<String>())
+                    .filter(|s| !s.trim().is_empty())
+            })
+            .unwrap_or_else(|| format!("Note-{}", &rec.id[..8.min(rec.id.len())]));
+
+        let target_dir_rel = self.resolve_parent_dir_rel(parent_id)?;
+        let stem_base = sanitize_filename_stem(&derived_title);
+        let file_name = pick_unique_md_filename(&self.root.join(&target_dir_rel), &stem_base);
+        let new_rel_path = format!("{target_dir_rel}/{file_name}");
+
+        let mut fm = parsed.frontmatter;
+        fm.id = Some(rec.id.clone());
+        fm.title = Some(derived_title);
+        if fm.created_at.is_none() {
+            fm.created_at = Some(ms_to_rfc3339(rec.created_ms));
+        }
+        fm.updated_at = Some(Utc::now().to_rfc3339_opts(SecondsFormat::Millis, true));
+
+        let rendered = render_document(&fm, &parsed.body_markdown)?;
+        atomic_write_bytes(
+            &self.root,
+            &new_rel_path,
+            rendered.as_bytes(),
+            Some(&self.self_write_guard),
+        )?;
+
+        let _ = fs::remove_file(&old_abs);
+        self.remove_rel_path(&rec.rel_path)?;
+
+        let mut order = self.current_sibling_order(&target_dir_rel);
+        if !order.iter().any(|e| e == &file_name) {
+            order.push(file_name);
+        }
+        self.write_order_json(&target_dir_rel, &order)?;
+
+        self.index_rel_path(&new_rel_path)?
+            .ok_or_else(|| QuietError::NotFound(new_rel_path))
+    }
+
+    /// Runs a safe parameterized local query over SQLite for `mode: query` view blocks.
+    pub fn query_view_rows(
+        &self,
+        spec: &ViewQuerySpec,
+    ) -> Result<Vec<serde_json::Map<String, serde_json::Value>>> {
+        let db = self.db.lock().expect("index db mutex poisoned");
+        db.query_view_rows(spec)
+    }
+
+    fn resolve_parent_dir_rel(&self, parent_id: Option<&str>) -> Result<String> {
+        let Some(pid) = parent_id else {
+            return Ok("pages".to_string());
+        };
+        let parent = {
+            let db = self.db.lock().expect("index db mutex poisoned");
+            db.get_by_id(pid)?
+        }
+        .ok_or_else(|| QuietError::NotFound(pid.to_string()))?;
+
+        if parent.kind != DocumentKind::Page {
+            return Err(QuietError::InvalidInput(
+                "parent must be a structured page".to_string(),
+            ));
+        }
+
+        let rel_no_ext = parent
+            .rel_path
+            .strip_suffix(".md")
+            .unwrap_or(&parent.rel_path);
+        Ok(rel_no_ext.to_string())
+    }
+
+    fn is_descendant(&self, ancestor_id: &str, candidate_id: &str) -> Result<bool> {
+        let db = self.db.lock().expect("index db mutex poisoned");
+        let mut cursor = Some(candidate_id.to_string());
+        let mut guard_steps = 0usize;
+        while let Some(id) = cursor {
+            if id == ancestor_id {
+                return Ok(true);
+            }
+            guard_steps += 1;
+            if guard_steps > 256 {
+                break;
+            }
+            cursor = db.get_by_id(&id)?.and_then(|d| d.parent_id);
+        }
+        Ok(false)
+    }
+
+    fn current_sibling_order(&self, dir_rel: &str) -> Vec<String> {
+        let dir_abs = self.root.join(dir_rel);
+        let existing = load_order_json(&dir_abs);
+        let mut disk_md_files: Vec<String> = fs::read_dir(&dir_abs)
+            .into_iter()
+            .flatten()
+            .flatten()
+            .filter_map(|e| {
+                let path = e.path();
+                if path.is_file()
+                    && path.extension().and_then(|x| x.to_str()) == Some("md")
+                    && !is_hidden_or_temp(&path)
+                {
+                    path.file_name()
+                        .and_then(|n| n.to_str())
+                        .map(ToOwned::to_owned)
+                } else {
+                    None
+                }
+            })
+            .collect();
+        disk_md_files.sort_by_key(|a| a.to_lowercase());
+
+        let mut ordered = Vec::new();
+        for entry in existing {
+            let matched = disk_md_files.iter().find(|f| {
+                *f == &entry
+                    || Path::new(f).file_stem().and_then(|s| s.to_str()) == Some(entry.as_str())
+            });
+            if let Some(file_name) = matched {
+                if !ordered.contains(file_name) {
+                    ordered.push(file_name.clone());
+                }
+            }
+        }
+        for file_name in disk_md_files {
+            if !ordered.contains(&file_name) {
+                ordered.push(file_name);
+            }
+        }
+        ordered
+    }
+
+    fn write_order_json(&self, dir_rel: &str, order: &[String]) -> Result<()> {
+        let rel_path = format!("{dir_rel}/_order.json");
+        let json = serde_json::to_string_pretty(order)?;
+        let bytes = format!("{json}\n");
+        atomic_write_bytes(
+            &self.root,
+            &rel_path,
+            bytes.as_bytes(),
+            Some(&self.self_write_guard),
+        )?;
+        Ok(())
     }
 
     pub fn stats(&self) -> Result<WorkspaceStats> {
@@ -894,4 +1302,51 @@ fn load_order_json(dir: &Path) -> Vec<String> {
         return Vec::new();
     };
     serde_json::from_str::<Vec<String>>(&text).unwrap_or_default()
+}
+
+fn sanitize_extension(ext: &str) -> String {
+    let clean: String = ext
+        .trim()
+        .trim_start_matches('.')
+        .chars()
+        .filter(|c| c.is_ascii_alphanumeric())
+        .map(|c| c.to_ascii_lowercase())
+        .take(8)
+        .collect();
+    if clean.is_empty() {
+        "bin".to_string()
+    } else {
+        clean
+    }
+}
+
+fn sanitize_filename_stem(title: &str) -> String {
+    let cleaned: String = title
+        .trim()
+        .chars()
+        .map(|c| match c {
+            '/' | '\\' | ':' | '*' | '?' | '"' | '<' | '>' | '|' | '\n' | '\r' | '\t' => '-',
+            _ => c,
+        })
+        .collect();
+    let trimmed = cleaned.trim().trim_matches('.');
+    if trimmed.is_empty() {
+        "Untitled".to_string()
+    } else {
+        trimmed.chars().take(80).collect()
+    }
+}
+
+fn pick_unique_md_filename(dir: &Path, stem: &str) -> String {
+    let first = format!("{stem}.md");
+    if !dir.join(&first).exists() {
+        return first;
+    }
+    for n in 2..10_000 {
+        let candidate = format!("{stem}-{n}.md");
+        if !dir.join(&candidate).exists() {
+            return candidate;
+        }
+    }
+    format!("{stem}-{}.md", Ulid::new())
 }

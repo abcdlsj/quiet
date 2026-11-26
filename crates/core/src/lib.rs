@@ -15,9 +15,9 @@ pub mod workspace;
 
 pub use error::{QuietError, Result};
 pub use model::{
-    DocumentDetail, DocumentKind, DocumentRecord, MonthBucket, PageTreeNode, ReviewMode,
-    SearchResult, StreamListOptions, StreamListResult, UnprocessedItem, WorkspaceChangeEvent,
-    WorkspaceStats,
+    AssetUploadResult, DocumentDetail, DocumentKind, DocumentRecord, MonthBucket, PageTreeNode,
+    ReviewMode, SearchResult, StreamListOptions, StreamListResult, UnprocessedItem, ViewQuerySpec,
+    WorkspaceChangeEvent, WorkspaceStats,
 };
 pub use watcher::WorkspaceWatcher;
 pub use workspace::{resolve_workspace_dir, Workspace};

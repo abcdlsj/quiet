@@ -8,7 +8,7 @@ use quiet_core::frontmatter::{
 };
 use quiet_core::fs_atomic::{atomic_write_bytes, resolve_safe_path, SelfWriteGuard};
 use quiet_core::fts_simple::build_fts_query;
-use quiet_core::model::{DocumentKind, ReviewMode, StreamListOptions};
+use quiet_core::model::{DocumentKind, ReviewMode, StreamListOptions, ViewQuerySpec};
 use quiet_core::{Workspace, WorkspaceWatcher};
 use tempfile::TempDir;
 
@@ -588,4 +588,159 @@ fn handles_1000_stream_entries_with_sub_5ms_search() {
         elapsed < Duration::from_millis(50),
         "debug search took {elapsed:?}"
     );
+}
+
+// ============================================================================
+// M2 Core Operations: Save, Binary Assets, Nested Page DnD, Promote & View Query
+// ============================================================================
+
+#[test]
+fn save_document_body_preserves_unknown_frontmatter_and_updates_fts() {
+    let tmp = TempDir::new().unwrap();
+    let ws = Workspace::open(tmp.path()).unwrap();
+
+    fs::write(
+        tmp.path().join("pages/Dossier.md"),
+        "---\nid: DOC_DOSSIER\ntitle: Dossier\ncustom_arc: volume-2\ntags: [novel]\n---\n\n# Dossier\n\nInitial draft.\n",
+    )
+    .unwrap();
+    ws.reindex_all().unwrap();
+
+    let updated = ws
+        .save_document_body(
+            "DOC_DOSSIER",
+            "# Dossier\n\nRevised orbital telemetry.\n",
+            None,
+        )
+        .unwrap();
+    assert_eq!(updated.id, "DOC_DOSSIER");
+
+    let disk = fs::read_to_string(tmp.path().join("pages/Dossier.md")).unwrap();
+    assert!(disk.contains("custom_arc: volume-2"));
+    assert!(disk.contains("Revised orbital telemetry."));
+
+    assert_eq!(ws.search("orbital telemetry", 10).unwrap().len(), 1);
+    assert!(ws.search("Initial draft", 10).unwrap().is_empty());
+}
+
+#[test]
+fn save_binary_asset_hashes_deduplicates_and_handles_large_payloads() {
+    let tmp = TempDir::new().unwrap();
+    let ws = Workspace::open(tmp.path()).unwrap();
+
+    // 22 MiB deterministic binary payload (verifies large image pipeline without base64)
+    let mut payload = vec![0x42u8; 22 * 1024 * 1024];
+    payload[0..8].copy_from_slice(b"\x89PNG\r\n\x1a\n");
+
+    let first = ws.save_binary_asset(&payload, "PNG").unwrap();
+    assert!(!first.deduplicated);
+    assert_eq!(first.byte_size, 22 * 1024 * 1024);
+    assert!(first
+        .rel_path
+        .starts_with(&format!("assets/{}/", &first.hash[..2])));
+    assert!(first.rel_path.ends_with(".png"));
+    assert!(tmp.path().join(&first.rel_path).is_file());
+
+    // Second upload of identical bytes deduplicates instantly
+    let second = ws.save_binary_asset(&payload, "png").unwrap();
+    assert!(second.deduplicated);
+    assert_eq!(second.hash, first.hash);
+    assert_eq!(second.rel_path, first.rel_path);
+}
+
+#[test]
+fn page_tree_supports_unlimited_nesting_move_reordering_and_cycle_guard() {
+    let tmp = TempDir::new().unwrap();
+    let ws = Workspace::open(tmp.path()).unwrap();
+
+    let root_a = ws.create_page("Book One", None).unwrap();
+    let root_b = ws.create_page("Book Two", None).unwrap();
+    let ch1 = ws.create_page("Chapter 1", Some(&root_a.id)).unwrap();
+    let sec1 = ws.create_page("Section 1.1", Some(&ch1.id)).unwrap();
+
+    // 3-level nesting works out of the box
+    let tree = ws.page_tree().unwrap();
+    assert_eq!(tree.len(), 2);
+    assert_eq!(tree[0].children[0].id, ch1.id);
+    assert_eq!(tree[0].children[0].children[0].id, sec1.id);
+
+    // Cycle guard rejects moving root_a into its own grandchild sec1
+    assert!(ws.move_page(&root_a.id, Some(&sec1.id), 0).is_err());
+
+    // Reorder root_b ahead of root_a
+    let reordered = ws.move_page(&root_b.id, None, 0).unwrap();
+    assert_eq!(reordered[0].id, root_b.id);
+    assert_eq!(reordered[1].id, root_a.id);
+
+    // Move ch1 (along with nested sec1!) under root_b
+    let moved = ws.move_page(&ch1.id, Some(&root_b.id), 0).unwrap();
+    assert_eq!(moved[0].id, root_b.id);
+    assert_eq!(moved[0].children.len(), 1);
+    assert_eq!(moved[0].children[0].id, ch1.id);
+    assert_eq!(moved[0].children[0].children.len(), 1);
+    assert_eq!(moved[0].children[0].children[0].id, sec1.id);
+    assert!(moved[1].children.is_empty());
+}
+
+#[test]
+fn promote_stream_to_page_preserves_id_and_moves_file_into_pages() {
+    let tmp = TempDir::new().unwrap();
+    let ws = Workspace::open(tmp.path()).unwrap();
+
+    let parent = ws.create_page("Essays", None).unwrap();
+    let entry = ws
+        .add_stream_entry(
+            "Long reflection worth promoting to a structured page.",
+            &["essay".into()],
+        )
+        .unwrap();
+    let old_path = tmp.path().join(&entry.rel_path);
+    assert!(old_path.is_file());
+
+    let promoted = ws
+        .promote_stream_to_page(&entry.id, Some("Promoted Reflection"), Some(&parent.id))
+        .unwrap();
+
+    assert_eq!(promoted.id, entry.id);
+    assert_eq!(promoted.kind, DocumentKind::Page);
+    assert_eq!(promoted.parent_id.as_deref(), Some(parent.id.as_str()));
+    assert!(!old_path.exists());
+    assert!(tmp.path().join(&promoted.rel_path).is_file());
+    assert_eq!(
+        ws.list_stream(&StreamListOptions::default()).unwrap().total,
+        0
+    );
+}
+
+#[test]
+fn query_view_rows_filters_and_exposes_frontmatter_fields() {
+    let tmp = TempDir::new().unwrap();
+    let ws = Workspace::open(tmp.path()).unwrap();
+
+    fs::write(
+        tmp.path().join("pages/Alpha.md"),
+        "---\nid: P_A\ntitle: Alpha\ntags: [lore]\nfaction: Observatory\n---\n\n# Alpha\n\nLonger body text here.\n",
+    )
+    .unwrap();
+    fs::write(
+        tmp.path().join("pages/Beta.md"),
+        "---\nid: P_B\ntitle: Beta\ntags: [tech]\n---\n\n# Beta\n\nShort.\n",
+    )
+    .unwrap();
+    ws.reindex_all().unwrap();
+
+    let rows = ws
+        .query_view_rows(&ViewQuerySpec {
+            kind: Some("page".to_string()),
+            tag: Some("lore".to_string()),
+            order_by: Some("title_asc".to_string()),
+            limit: Some(10),
+            ..Default::default()
+        })
+        .unwrap();
+
+    assert_eq!(rows.len(), 1);
+    assert_eq!(rows[0]["title"], "Alpha");
+    assert_eq!(rows[0]["faction"], "Observatory");
+    assert!(rows[0]["chars"].as_u64().unwrap() > 0);
 }
