@@ -275,12 +275,17 @@ function parseMarkdownBlocks(markdown: string): MarkdownBlock[] {
 }
 
 function normalizeAssetUrl(raw: string): string {
-  if (raw.startsWith("asset://") || raw.startsWith("http://") || raw.startsWith("https://")) {
+  if (
+    raw.startsWith("quiet-asset://") ||
+    raw.startsWith("asset://") ||
+    raw.startsWith("http://") ||
+    raw.startsWith("https://")
+  ) {
     return raw;
   }
   const idx = raw.indexOf("assets/");
   if (idx >= 0) {
-    return `asset://localhost/${raw.slice(idx + "assets/".length)}`;
+    return `quiet-asset://localhost/${raw.slice(idx + "assets/".length)}`;
   }
   return raw;
 }

@@ -93,6 +93,7 @@ export interface WorkspaceStats {
 export interface WorkspaceInfoResponse {
   stats: WorkspaceStats;
   startup_ms: number;
+  bench_mode: boolean;
 }
 
 export interface WorkspaceChangeEvent {

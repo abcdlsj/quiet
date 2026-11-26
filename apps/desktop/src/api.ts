@@ -19,6 +19,10 @@ export const api = {
     return invoke<WorkspaceInfoResponse>("get_workspace_info");
   },
 
+  reportBenchMetrics(report: Record<string, unknown>): Promise<void> {
+    return invoke<void>("report_bench_metrics", { report });
+  },
+
   listStream(options: StreamListOptions = {}): Promise<StreamListResult> {
     return invoke<StreamListResult>("list_stream", { options });
   },

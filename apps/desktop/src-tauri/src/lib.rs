@@ -28,6 +28,7 @@ impl AppState {
 struct WorkspaceInfoResponse {
     stats: WorkspaceStats,
     startup_ms: f64,
+    bench_mode: bool,
 }
 
 #[derive(Serialize)]
@@ -40,15 +41,27 @@ struct SearchResponse {
 async fn get_workspace_info(state: State<'_, AppState>) -> Result<WorkspaceInfoResponse, String> {
     let ws = state.current_workspace();
     let started_at = state.started_at;
+    let bench_mode = std::env::var_os("QUIET_BENCH_REPORT").is_some();
     tauri::async_runtime::spawn_blocking(move || {
         let stats = ws.stats().map_err(|e| e.to_string())?;
         Ok(WorkspaceInfoResponse {
             stats,
             startup_ms: started_at.elapsed().as_secs_f64() * 1000.0,
+            bench_mode,
         })
     })
     .await
     .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+fn report_bench_metrics(app: AppHandle, report: serde_json::Value) -> Result<(), String> {
+    if let Some(path) = std::env::var_os("QUIET_BENCH_REPORT") {
+        let payload = serde_json::to_string_pretty(&report).map_err(|e| e.to_string())?;
+        fs::write(path, payload).map_err(|e| e.to_string())?;
+        app.exit(0);
+    }
+    Ok(())
 }
 
 #[tauri::command]
@@ -254,7 +267,7 @@ pub fn run() {
             watcher: Mutex::new(None),
             started_at,
         })
-        .register_uri_scheme_protocol("asset", |ctx, request| {
+        .register_uri_scheme_protocol("quiet-asset", |ctx, request| {
             let state = ctx.app_handle().state::<AppState>();
             let ws = state.current_workspace();
             let req_path = request.uri().path();
@@ -286,10 +299,18 @@ pub fn run() {
 
             // Reconcile disk changes off the main thread so cold start stays instant.
             spawn_background_reconcile(handle, ws);
+
+            if std::env::var_os("QUIET_BENCH_REPORT").is_some() {
+                if let Some(win) = app.get_webview_window("main") {
+                    let _ = win.show();
+                    let _ = win.set_focus();
+                }
+            }
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
             get_workspace_info,
+            report_bench_metrics,
             list_stream,
             get_stream_months,
             get_stream_review,

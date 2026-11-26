@@ -16,7 +16,7 @@ import type {
   ThemeMode,
 } from "./types";
 
-const INITIAL_STREAM_LIMIT = 1500;
+const FIRST_PAINT_STREAM_LIMIT = 60;
 const PAGE_STREAM_LIMIT = 500;
 const THEME_STORAGE_KEY = "quiet.theme";
 
@@ -55,6 +55,7 @@ export function App() {
   const [inlineCaptureTrigger, setInlineCaptureTrigger] = useState(0);
 
   const loadingMoreRef = useRef(false);
+  const benchRanRef = useRef(false);
 
   // Sync theme attribute to <html>
   useEffect(() => {
@@ -63,9 +64,10 @@ export function App() {
   }, [theme]);
 
   const refreshWorkspace = useCallback(async () => {
+    // Phase 1: minimal payload for instant first screen (< 150ms cold start target).
     const [info, streamRes, monthsRes, treeRes] = await Promise.all([
       api.getWorkspaceInfo(),
-      api.listStream({ limit: INITIAL_STREAM_LIMIT, offset: 0 }),
+      api.listStream({ limit: FIRST_PAINT_STREAM_LIMIT, offset: 0 }),
       api.getStreamMonths(),
       api.getPageTree(),
     ]);
@@ -75,11 +77,113 @@ export function App() {
     setStreamHasMore(streamRes.has_more);
     setStreamMonths(monthsRes);
     setPageTree(treeRes);
+
+    // Phase 2: hydrate remaining stream metadata asynchronously after first paint.
+    const hydrateRest = async () => {
+      if (!streamRes.has_more) return;
+      const rest = await api.listStream({
+        limit: 1500,
+        offset: streamRes.items.length,
+      });
+      setStreamItems((prev) => {
+        const seen = new Set(prev.map((p) => p.id));
+        const extra = rest.items.filter((item) => !seen.has(item.id));
+        return [...prev, ...extra];
+      });
+      setStreamTotal(rest.total);
+      setStreamHasMore(rest.has_more);
+    };
+
+    // Optional automated macOS desktop benchmark harness (active only when QUIET_BENCH_REPORT is set).
+    if (info.bench_mode && !benchRanRef.current) {
+      benchRanRef.current = true;
+      const afterDataMs = performance.now();
+      const yieldTick = () =>
+        new Promise<void>((resolve) => {
+          const ch = new MessageChannel();
+          ch.port1.onmessage = () => resolve();
+          ch.port2.postMessage(null);
+        });
+
+      void (async () => {
+        try {
+          await yieldTick();
+          const firstPaintDeltaMs = performance.now() - afterDataMs;
+          const coldStartTotalMs = info.startup_ms + firstPaintDeltaMs;
+
+          // Hydrate full 1,200+ stream items before scrolling through the entire timeline.
+          await hydrateRest();
+          await yieldTick();
+
+          // Measure virtualized scroll main-thread work across 100 full-timeline scroll steps.
+          const scroller = document.querySelector<HTMLElement>(".canvas-scroll");
+          const jsWorkTimes: number[] = [];
+          let domCountDuringScroll = 0;
+          if (scroller) {
+            const maxScroll = Math.max(1, scroller.scrollHeight - scroller.clientHeight);
+            for (let step = 1; step <= 100; step += 1) {
+              const workStart = performance.now();
+              scroller.scrollTop = (maxScroll * step) / 100;
+              // Force synchronous layout & style recalculation to measure true frame work.
+              void scroller.scrollHeight;
+              jsWorkTimes.push(performance.now() - workStart);
+              await yieldTick();
+              if (step === 50) {
+                domCountDuringScroll = document.querySelectorAll(".stream-entry").length;
+              }
+            }
+          }
+
+          jsWorkTimes.sort((a, b) => a - b);
+          const avgJsWork =
+            jsWorkTimes.reduce((acc, v) => acc + v, 0) / Math.max(1, jsWorkTimes.length);
+          const p50JsWork = jsWorkTimes[Math.floor(jsWorkTimes.length * 0.5)] ?? 0;
+          const p95JsWork = jsWorkTimes[Math.floor(jsWorkTimes.length * 0.95)] ?? 0;
+          const maxJsWork = jsWorkTimes[jsWorkTimes.length - 1] ?? 0;
+
+          // Measure end-to-end IPC + FTS5 search latency from the live WebView.
+          const queries = ["影", "食之", "guancezhan", "rish", "rszy", "tauri"];
+          const searches: Record<string, { hits: number; rust_ms: number; ipc_ms: number }> = {};
+          for (const q of queries) {
+            const t0 = performance.now();
+            const res = await api.searchDocuments(q, 30);
+            const ipcMs = performance.now() - t0;
+            searches[q] = {
+              hits: res.results.length,
+              rust_ms: Number(res.elapsed_ms.toFixed(3)),
+              ipc_ms: Number(ipcMs.toFixed(3)),
+            };
+          }
+
+          await api.reportBenchMetrics({
+            workspace_path: info.stats.workspace_path,
+            stream_count: info.stats.stream_count,
+            page_count: info.stats.page_count,
+            cold_start_rust_to_ipc_ms: Number(info.startup_ms.toFixed(2)),
+            cold_start_total_first_paint_ms: Number(coldStartTotalMs.toFixed(2)),
+            scroll_steps: jsWorkTimes.length,
+            scroll_main_thread_p50_ms: Number(p50JsWork.toFixed(3)),
+            scroll_main_thread_avg_ms: Number(avgJsWork.toFixed(3)),
+            scroll_main_thread_p95_ms: Number(p95JsWork.toFixed(3)),
+            scroll_main_thread_max_ms: Number(maxJsWork.toFixed(3)),
+            rendered_dom_entries_mid_scroll: domCountDuringScroll,
+            searches,
+          });
+        } catch (err) {
+          await api.reportBenchMetrics({ error: String(err) });
+        }
+      })();
+    } else {
+      void hydrateRest();
+    }
   }, []);
 
   // Initial cold-start load (purely async IPC, zero main-thread blocking).
   useEffect(() => {
-    void refreshWorkspace();
+    refreshWorkspace().catch((err) => {
+      console.error("Failed to refresh workspace:", err);
+      void api.reportBenchMetrics({ error: String(err) }).catch(() => {});
+    });
   }, [refreshWorkspace]);
 
   // Listen to Rust file-watcher external updates.

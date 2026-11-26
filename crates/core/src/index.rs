@@ -624,23 +624,32 @@ impl IndexDb {
         let capped = limit.clamp(1, 200) as i64;
 
         let mut stmt = self.conn.prepare(
-            "SELECT
+            "WITH top_hits AS (
+                SELECT
+                    doc_id,
+                    bm25(documents_fts, 0.0, 10.0, 1.0, 4.0) AS rank,
+                    snippet(documents_fts, 2, '<mark>', '</mark>', '…', 20) AS body_snip,
+                    snippet(documents_fts, 1, '<mark>', '</mark>', '…', 12) AS title_snip
+                FROM documents_fts
+                WHERE documents_fts MATCH ?1
+                ORDER BY rank ASC
+                LIMIT ?2
+             )
+             SELECT
                 d.id,
                 d.rel_path,
                 d.kind,
                 d.title,
-                snippet(documents_fts, 2, '<mark>', '</mark>', '…', 20) AS body_snip,
-                snippet(documents_fts, 1, '<mark>', '</mark>', '…', 12) AS title_snip,
+                top_hits.body_snip,
+                top_hits.title_snip,
                 d.excerpt,
                 d.tags_json,
                 d.created_ms,
                 d.updated_ms,
-                bm25(documents_fts, 0.0, 10.0, 1.0, 4.0) AS rank
-             FROM documents_fts
-             JOIN documents d ON d.id = documents_fts.doc_id
-             WHERE documents_fts MATCH ?1
-             ORDER BY rank ASC, d.updated_ms DESC
-             LIMIT ?2",
+                top_hits.rank
+             FROM top_hits
+             JOIN documents d ON d.id = top_hits.doc_id
+             ORDER BY top_hits.rank ASC, d.updated_ms DESC",
         )?;
 
         let rows = stmt.query_map(params![fts_expr, capped], |row| {
