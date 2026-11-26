@@ -1,0 +1,30 @@
+# Rust build artifacts
+/target
+**/target
+
+# Node / pnpm
+node_modules
+**/node_modules
+dist
+**/dist
+.vite
+**/.vite
+
+# Tauri generated artifacts
+apps/desktop/src-tauri/gen/schemas/*.json
+
+# Local runtime / workspace test data
+.internal/
+*.db
+*.db-wal
+*.db-shm
+.quiet-bench*
+bench-workspace/
+
+# OS & editor files
+.DS_Store
+*.swp
+*.swo
+.vscode/
+.idea/
+*.log

@@ -1,0 +1,189 @@
+/*
+ * Quiet Design Tokens
+ * Source of truth: docs/DESIGN.md §6.2 & §6.3
+ * Shared across desktop (Tauri/React), editor-canvas (M2), and iOS WebView (M4).
+ */
+
+:root {
+  color-scheme: light;
+
+  /* Core Surface & Ink Tokens (Light) */
+  --bg-canvas: #ffffff;
+  --bg-canvas-warm: #fbfbfa;
+  --bg-sidebar: #f7f7f5;
+  --bg-hover: #efefed;
+  --bg-active: #e8e7e4;
+  --bg-elevated: #ffffff;
+
+  --ink-primary: #37352f;
+  --ink-secondary: #787774;
+  --ink-muted: #9b9a97;
+  --hairline-subtle: #e9e9e7;
+
+  /* Shadows & Overlays */
+  --shadow-popover: 0 4px 16px rgba(0, 0, 0, 0.08), 0 0 0 1px var(--hairline-subtle);
+  --shadow-modal: 0 16px 48px rgba(0, 0, 0, 0.14), 0 0 0 1px var(--hairline-subtle);
+  --backdrop-scrim: rgba(15, 15, 15, 0.24);
+  --highlight-bg: #fef3c7;
+  --highlight-ink: #37352f;
+
+  /* Low-saturation Notion-style Badge Palette (Light) */
+  --badge-gray-bg: #f1f1ef;
+  --badge-gray-ink: #787774;
+  --badge-amber-bg: #faebdd;
+  --badge-amber-ink: #d9730d;
+  --badge-green-bg: #edf3ec;
+  --badge-green-ink: #448361;
+  --badge-blue-bg: #e7f3f8;
+  --badge-blue-ink: #337ea9;
+  --badge-purple-bg: #f6f3f9;
+  --badge-purple-ink: #9065b0;
+  --badge-rose-bg: #faf1f5;
+  --badge-rose-ink: #c14c8a;
+
+  /* Typography */
+  --font-sans: "Avenir Next", "Inter", -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+  --font-serif: "New York", "Songti SC", "STSong", "Noto Serif CJK SC", Georgia, serif;
+  --font-mono: "JetBrains Mono", "SF Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+
+  /* Scale & Rhythm */
+  --text-body: 16px;
+  --leading-body: 1.75;
+  --paragraph-gap: 0.75em;
+  --text-doc-title: 30px;
+  --text-h1: 24px;
+  --text-h2: 20px;
+  --text-h3: 17px;
+  --text-ui: 14px;
+  --text-meta: 12px;
+  --text-micro: 11px;
+
+  /* Layout Geometry */
+  --sidebar-width: 230px;
+  --titlebar-height: 40px;
+  --measure-standard: 680px;
+  --measure-wide: 960px;
+
+  /* Radii */
+  --radius-badge: 4px;
+  --radius-item: 6px;
+  --radius-card: 10px;
+  --radius-modal: 12px;
+}
+
+[data-theme="dark"] {
+  color-scheme: dark;
+
+  /* Core Surface & Ink Tokens (Dark) */
+  --bg-canvas: #191919;
+  --bg-canvas-warm: #191919;
+  --bg-sidebar: #202020;
+  --bg-hover: #262626;
+  --bg-active: #2f2f2f;
+  --bg-elevated: #242424;
+
+  --ink-primary: #d4d4d4;
+  --ink-secondary: #9b9a97;
+  --ink-muted: #6e6e6e;
+  --hairline-subtle: #2c2c2c;
+
+  /* Shadows & Overlays */
+  --shadow-popover: 0 8px 24px rgba(0, 0, 0, 0.42), 0 0 0 1px var(--hairline-subtle);
+  --shadow-modal: 0 20px 56px rgba(0, 0, 0, 0.56), 0 0 0 1px var(--hairline-subtle);
+  --backdrop-scrim: rgba(0, 0, 0, 0.55);
+  --highlight-bg: rgba(217, 115, 13, 0.28);
+  --highlight-ink: #f3e8d8;
+
+  /* Low-saturation Badge Palette (Dark) */
+  --badge-gray-bg: #2a2a28;
+  --badge-gray-ink: #9b9a97;
+  --badge-amber-bg: #3b2c1e;
+  --badge-amber-ink: #e59a4c;
+  --badge-green-bg: #223228;
+  --badge-green-ink: #6ab089;
+  --badge-blue-bg: #1e2e38;
+  --badge-blue-ink: #63a4cc;
+  --badge-purple-bg: #2f2538;
+  --badge-purple-ink: #b088cc;
+  --badge-rose-bg: #38242e;
+  --badge-rose-ink: #d47aa8;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root[data-theme="system"] {
+    color-scheme: dark;
+
+    --bg-canvas: #191919;
+    --bg-canvas-warm: #191919;
+    --bg-sidebar: #202020;
+    --bg-hover: #262626;
+    --bg-active: #2f2f2f;
+    --bg-elevated: #242424;
+
+    --ink-primary: #d4d4d4;
+    --ink-secondary: #9b9a97;
+    --ink-muted: #6e6e6e;
+    --hairline-subtle: #2c2c2c;
+
+    --shadow-popover: 0 8px 24px rgba(0, 0, 0, 0.42), 0 0 0 1px var(--hairline-subtle);
+    --shadow-modal: 0 20px 56px rgba(0, 0, 0, 0.56), 0 0 0 1px var(--hairline-subtle);
+    --backdrop-scrim: rgba(0, 0, 0, 0.55);
+    --highlight-bg: rgba(217, 115, 13, 0.28);
+    --highlight-ink: #f3e8d8;
+
+    --badge-gray-bg: #2a2a28;
+    --badge-gray-ink: #9b9a97;
+    --badge-amber-bg: #3b2c1e;
+    --badge-amber-ink: #e59a4c;
+    --badge-green-bg: #223228;
+    --badge-green-ink: #6ab089;
+    --badge-blue-bg: #1e2e38;
+    --badge-blue-ink: #63a4cc;
+    --badge-purple-bg: #2f2538;
+    --badge-purple-ink: #b088cc;
+    --badge-rose-bg: #38242e;
+    --badge-rose-ink: #d47aa8;
+  }
+}
+
+/* Global Typography & Tabular Numbers */
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+.quiet-badge {
+  display: inline-flex;
+  align-items: center;
+  border-radius: var(--radius-badge);
+  padding: 2px 6px;
+  font-size: var(--text-meta);
+  line-height: 1.3;
+  font-weight: 500;
+  background: var(--badge-gray-bg);
+  color: var(--badge-gray-ink);
+}
+
+.quiet-badge[data-color="amber"] {
+  background: var(--badge-amber-bg);
+  color: var(--badge-amber-ink);
+}
+
+.quiet-badge[data-color="green"] {
+  background: var(--badge-green-bg);
+  color: var(--badge-green-ink);
+}
+
+.quiet-badge[data-color="blue"] {
+  background: var(--badge-blue-bg);
+  color: var(--badge-blue-ink);
+}
+
+.quiet-badge[data-color="purple"] {
+  background: var(--badge-purple-bg);
+  color: var(--badge-purple-ink);
+}
+
+.quiet-badge[data-color="rose"] {
+  background: var(--badge-rose-bg);
+  color: var(--badge-rose-ink);
+}

@@ -1,0 +1,12 @@
+{
+  "name": "quiet",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Local-first personal writing and knowledge system",
+  "scripts": {
+    "desktop:dev": "pnpm --filter @quiet/desktop dev",
+    "desktop:build": "pnpm --filter @quiet/desktop build",
+    "desktop:tauri": "pnpm --filter @quiet/desktop tauri",
+    "typecheck": "pnpm -r typecheck"
+  }
+}
