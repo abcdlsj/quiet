@@ -811,6 +811,43 @@ impl IndexDb {
         Ok(rows)
     }
 
+    /// Returns `(created_ms, updated_ms)` for every document in an activity scope.
+    /// Page subtrees are resolved with a recursive CTE over `parent_id`.
+    pub fn activity_timestamps(
+        &self,
+        scope: &crate::activity::ActivityScope,
+    ) -> Result<Vec<(i64, i64)>> {
+        use crate::activity::ActivityScope;
+        let collect = |stmt: &mut rusqlite::Statement<'_>, p: &[&dyn rusqlite::ToSql]| {
+            stmt.query_map(p, |row| Ok((row.get(0)?, row.get(1)?)))?
+                .collect::<std::result::Result<Vec<(i64, i64)>, _>>()
+        };
+        let rows = match scope {
+            ActivityScope::Stream => {
+                let mut stmt = self.conn.prepare(
+                    "SELECT created_ms, updated_ms FROM documents WHERE kind = 'stream'",
+                )?;
+                collect(&mut stmt, &[])?
+            }
+            ActivityScope::PageSubtree { root_id } => {
+                let mut stmt = self.conn.prepare(
+                    "WITH RECURSIVE sub(id, depth) AS (
+                        SELECT id, 0 FROM documents WHERE parent_id = ?1 AND kind = 'page'
+                        UNION
+                        SELECT d.id, sub.depth + 1 FROM documents d
+                        JOIN sub ON d.parent_id = sub.id
+                        WHERE d.kind = 'page' AND sub.depth < 256
+                     )
+                     SELECT d.created_ms, d.updated_ms
+                     FROM documents d
+                     WHERE d.id IN (SELECT id FROM sub) AND d.id != ?1",
+                )?;
+                collect(&mut stmt, &[root_id])?
+            }
+        };
+        Ok(rows)
+    }
+
     /// Returns aggregate counts and character totals.
     pub fn counts(&self) -> Result<(usize, usize, usize)> {
         let mut stmt = self.conn.prepare(

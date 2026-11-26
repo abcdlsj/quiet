@@ -4,6 +4,7 @@
 //! This crate is UI-agnostic and shared across the `quiet` CLI, the Tauri desktop
 //! host, and future FFI bindings.
 
+pub mod activity;
 pub mod error;
 pub mod frontmatter;
 pub mod fs_atomic;
@@ -13,6 +14,7 @@ pub mod model;
 pub mod watcher;
 pub mod workspace;
 
+pub use activity::{ActivityDay, ActivityHeatmap, ActivityScope};
 pub use error::{QuietError, Result};
 pub use model::{
     AssetUploadResult, DocumentDetail, DocumentKind, DocumentRecord, MonthBucket, PageTreeNode,

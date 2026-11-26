@@ -744,3 +744,115 @@ fn query_view_rows_filters_and_exposes_frontmatter_fields() {
     assert_eq!(rows[0]["faction"], "Observatory");
     assert!(rows[0]["chars"].as_u64().unwrap() > 0);
 }
+
+#[test]
+fn activity_heatmap_aggregates_stream_and_page_subtrees_by_local_day() {
+    use quiet_core::ActivityScope;
+
+    let tmp = TempDir::new().unwrap();
+    let ws = Workspace::open(tmp.path()).unwrap();
+    let doc = |id: &str, created: &str, updated: &str| {
+        format!(
+            "---\nid: {id}\ncreated_at: {created}\nupdated_at: {updated}\n---\n\n# {id}\n\nbody\n"
+        )
+    };
+
+    fs::create_dir_all(tmp.path().join("stream/2026/11")).unwrap();
+    fs::write(
+        tmp.path().join("stream/2026/11/S1.md"),
+        doc("S1", "2026-11-20T09:00:00Z", "2026-11-20T18:00:00Z"),
+    )
+    .unwrap();
+    fs::write(
+        tmp.path().join("stream/2026/11/S2.md"),
+        doc("S2", "2026-11-20T10:00:00Z", "2026-11-24T08:00:00Z"),
+    )
+    .unwrap();
+
+    // Book/ (container) -> Ch1 -> Sec1, plus an unrelated top-level page.
+    fs::create_dir_all(tmp.path().join("pages/Book/Ch1")).unwrap();
+    fs::write(
+        tmp.path().join("pages/Book.md"),
+        doc("BOOK", "2026-11-01T00:00:00Z", "2026-11-25T00:00:00Z"),
+    )
+    .unwrap();
+    fs::write(
+        tmp.path().join("pages/Book/Ch1.md"),
+        doc("CH1", "2026-11-21T12:00:00Z", "2026-11-21T13:00:00Z"),
+    )
+    .unwrap();
+    fs::write(
+        tmp.path().join("pages/Book/Ch1/Sec1.md"),
+        doc("SEC1", "2026-11-22T12:00:00Z", "2026-11-23T12:00:00Z"),
+    )
+    .unwrap();
+    fs::write(
+        tmp.path().join("pages/Other.md"),
+        doc("OTHER", "2026-11-22T12:00:00Z", "2026-11-22T12:00:00Z"),
+    )
+    .unwrap();
+    ws.reindex_all().unwrap();
+
+    // 2026-11-26T14:30:00Z
+    let now = 1_795_703_400_000;
+
+    let stream = ws
+        .activity_heatmap(&ActivityScope::Stream, now, 0, 7)
+        .unwrap();
+    assert_eq!(stream.document_count, 2);
+    assert_eq!((stream.total_created, stream.total_edited), (2, 1));
+    let dates: Vec<_> = stream.days.iter().map(|d| d.date.as_str()).collect();
+    assert_eq!(dates, ["2026-11-20", "2026-11-24"]);
+
+    let book = ws
+        .activity_heatmap(
+            &ActivityScope::PageSubtree {
+                root_id: "BOOK".into(),
+            },
+            now,
+            0,
+            7,
+        )
+        .unwrap();
+    // Container itself and the unrelated page are excluded; nested Sec1 is included.
+    assert_eq!(book.document_count, 2);
+    assert_eq!((book.total_created, book.total_edited), (2, 1));
+    let dates: Vec<_> = book.days.iter().map(|d| d.date.as_str()).collect();
+    assert_eq!(dates, ["2026-11-21", "2026-11-22", "2026-11-23"]);
+    assert_eq!(book.max_count, 1);
+
+    // A leaf page is a valid (empty) collection.
+    let leaf = ws
+        .activity_heatmap(
+            &ActivityScope::PageSubtree {
+                root_id: "OTHER".into(),
+            },
+            now,
+            0,
+            7,
+        )
+        .unwrap();
+    assert_eq!(leaf.document_count, 0);
+    assert!(leaf.days.is_empty());
+
+    assert!(ws
+        .activity_heatmap(
+            &ActivityScope::PageSubtree {
+                root_id: "MISSING".into()
+            },
+            now,
+            0,
+            7
+        )
+        .is_err());
+    assert!(ws
+        .activity_heatmap(
+            &ActivityScope::PageSubtree {
+                root_id: "S1".into()
+            },
+            now,
+            0,
+            7
+        )
+        .is_err());
+}

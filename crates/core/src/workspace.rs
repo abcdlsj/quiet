@@ -822,6 +822,39 @@ impl Workspace {
         Ok(())
     }
 
+    /// Per-day created / last-edited counts for a collection over the `days`
+    /// local days ending at `now_ms` (see [`crate::activity`]).
+    pub fn activity_heatmap(
+        &self,
+        scope: &crate::activity::ActivityScope,
+        now_ms: i64,
+        tz_offset_minutes: i32,
+        days: u32,
+    ) -> Result<crate::activity::ActivityHeatmap> {
+        if let crate::activity::ActivityScope::PageSubtree { root_id } = scope {
+            let root = {
+                let db = self.db.lock().expect("index db mutex poisoned");
+                db.get_by_id(root_id)?
+            }
+            .ok_or_else(|| QuietError::NotFound(root_id.clone()))?;
+            if root.kind != DocumentKind::Page {
+                return Err(QuietError::InvalidInput(
+                    "heatmap collections must be structured pages".to_string(),
+                ));
+            }
+        }
+        let stamps = {
+            let db = self.db.lock().expect("index db mutex poisoned");
+            db.activity_timestamps(scope)?
+        };
+        Ok(crate::activity::bucket_activity(
+            &stamps,
+            now_ms,
+            tz_offset_minutes,
+            days,
+        ))
+    }
+
     pub fn stats(&self) -> Result<WorkspaceStats> {
         let (stream_count, page_count, total_chars) = {
             let db = self.db.lock().expect("index db mutex poisoned");
