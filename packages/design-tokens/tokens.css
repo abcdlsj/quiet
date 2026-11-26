@@ -26,6 +26,8 @@
   --backdrop-scrim: rgba(15, 15, 15, 0.24);
   --highlight-bg: #fef3c7;
   --highlight-ink: #37352f;
+  --selection-bg: rgba(35, 131, 226, 0.22);
+  --quote-bar: #37352f;
 
   /* Low-saturation Notion-style Badge Palette (Light) */
   --badge-gray-bg: #f1f1ef;
@@ -41,22 +43,43 @@
   --badge-rose-bg: #faf1f5;
   --badge-rose-ink: #c14c8a;
 
-  /* Typography */
-  --font-sans: "Avenir Next", "Inter", -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
-  --font-serif: "New York", "Songti SC", "STSong", "Noto Serif CJK SC", Georgia, serif;
-  --font-mono: "JetBrains Mono", "SF Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+  /* Typography
+   * Latin/UI faces come first so digits and Latin words use them; CJK falls through
+   * to PingFang / Hiragino / Noto / YaHei. `--font-ui` and `--font-content` are the
+   * live, user-selectable families (Settings → Typography); they default to
+   * `--font-sans` per DESIGN.md §6.3. */
+  --font-sans: "Avenir Next", "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Noto Sans CJK SC", "Microsoft YaHei", sans-serif;
+  --font-serif: "New York", "Iowan Old Style", Georgia, "Songti SC", "STSong", "Noto Serif CJK SC", serif;
+  --font-mono: "JetBrains Mono", "SF Mono", ui-monospace, SFMono-Regular, Menlo, "PingFang SC", monospace;
+  --font-ui: var(--font-sans);
+  --font-content: var(--font-sans);
 
-  /* Scale & Rhythm */
-  --text-body: 16px;
-  --leading-body: 1.75;
+  /* Content rhythm (user-adjustable size & leading; headings scale with size) */
+  --content-size: 16px;
+  --content-leading: 1.75;
+  --text-body: var(--content-size);
+  --leading-body: var(--content-leading);
   --paragraph-gap: 0.75em;
-  --text-doc-title: 30px;
-  --text-h1: 24px;
-  --text-h2: 20px;
-  --text-h3: 17px;
+  --text-doc-title: calc(var(--content-size) * 1.875);
+  --text-h1: calc(var(--content-size) * 1.5);
+  --text-h2: calc(var(--content-size) * 1.25);
+  --text-h3: calc(var(--content-size) * 1.0625);
+
+  /* UI text: fixed sizes with integer line boxes so icons center on whole pixels */
   --text-ui: 14px;
+  --leading-ui: 20px;
   --text-meta: 12px;
+  --leading-meta: 16px;
   --text-micro: 11px;
+  --leading-micro: 14px;
+
+  /* Control geometry (shared by sidebar, toolbars, headers, menus, properties) */
+  --icon-size: 16px;
+  --icon-size-sm: 14px;
+  --icon-slot: 20px;
+  --control-h: 28px;
+  --control-h-sm: 20px;
+  --row-h: 28px;
 
   /* Layout Geometry */
   --sidebar-width: 230px;
@@ -93,6 +116,8 @@
   --backdrop-scrim: rgba(0, 0, 0, 0.55);
   --highlight-bg: rgba(217, 115, 13, 0.28);
   --highlight-ink: #f3e8d8;
+  --selection-bg: rgba(35, 131, 226, 0.36);
+  --quote-bar: #9b9a97;
 
   /* Low-saturation Badge Palette (Dark) */
   --badge-gray-bg: #2a2a28;
@@ -130,6 +155,8 @@
     --backdrop-scrim: rgba(0, 0, 0, 0.55);
     --highlight-bg: rgba(217, 115, 13, 0.28);
     --highlight-ink: #f3e8d8;
+    --selection-bg: rgba(35, 131, 226, 0.36);
+    --quote-bar: #9b9a97;
 
     --badge-gray-bg: #2a2a28;
     --badge-gray-ink: #9b9a97;
@@ -155,10 +182,11 @@
   display: inline-flex;
   align-items: center;
   white-space: nowrap;
+  height: var(--control-h-sm);
   border-radius: var(--radius-badge);
-  padding: 2px 6px;
+  padding: 0 6px;
   font-size: var(--text-meta);
-  line-height: 1.3;
+  line-height: var(--leading-meta);
   font-weight: 500;
   background: var(--badge-gray-bg);
   color: var(--badge-gray-ink);

@@ -11,6 +11,7 @@ import {
   formatTimestamp,
 } from "../utils/format";
 import { resolveDesktopAssetUrl } from "./DocumentView";
+import { ICON_SM, ICON_STROKE } from "../ui/icons";
 
 interface StreamTimelineProps {
   items: DocumentRecord[];
@@ -197,60 +198,60 @@ export function StreamTimeline({
         <div className="stream-measure">
           {/* Stream header with restrained review buttons */}
           <header className="stream-header">
-            <div>
+            <div className="stream-header-row">
               <h1 className="stream-heading">Stream &amp; Notes</h1>
-              <p className="stream-subtitle tabular-nums">
-                {reviewMode === "random_walk"
-                  ? "Random Walk · rediscover past notes"
-                  : reviewMode === "on_this_day"
-                    ? "On This Day · notes from this calendar date"
-                    : `${formatCount(total)} entries · calm reading mode`}
-              </p>
-            </div>
 
-            <div className="stream-header-actions">
-              {reviewMode ? (
-                <>
-                  <button
-                    type="button"
-                    className="pill-btn"
-                    onClick={() => void openReview(reviewMode)}
-                  >
-                    <Shuffle size={13} strokeWidth={1.75} />
-                    <span>Shuffle</span>
-                  </button>
-                  <button
-                    type="button"
-                    className="pill-btn"
-                    onClick={() => setReviewMode(null)}
-                  >
-                    <X size={13} strokeWidth={1.75} />
-                    <span>Back to Timeline</span>
-                  </button>
-                </>
-              ) : (
-                <>
-                  <button
-                    type="button"
-                    className="pill-btn"
-                    onClick={() => void openReview("random_walk")}
-                    title="Random Walk review"
-                  >
-                    <Shuffle size={13} strokeWidth={1.75} />
-                    <span>Random Walk</span>
-                  </button>
-                  <button
-                    type="button"
-                    className="pill-btn"
-                    onClick={() => void openReview("on_this_day")}
-                    title="On This Day"
-                  >
-                    <Calendar size={13} strokeWidth={1.75} />
-                    <span>On This Day</span>
-                  </button>
-                </>
-              )}
+              <div className="stream-header-actions">
+                {reviewMode ? (
+                  <>
+                    <button
+                      type="button"
+                      className="pill-btn"
+                      onClick={() => void openReview(reviewMode)}
+                    >
+                      <Shuffle size={ICON_SM} strokeWidth={ICON_STROKE} />
+                      <span>Shuffle</span>
+                    </button>
+                    <button
+                      type="button"
+                      className="pill-btn"
+                      onClick={() => setReviewMode(null)}
+                    >
+                      <X size={ICON_SM} strokeWidth={ICON_STROKE} />
+                      <span>Back to Timeline</span>
+                    </button>
+                  </>
+                ) : (
+                  <>
+                    <button
+                      type="button"
+                      className="pill-btn"
+                      onClick={() => void openReview("random_walk")}
+                      title="Random Walk review"
+                    >
+                      <Shuffle size={ICON_SM} strokeWidth={ICON_STROKE} />
+                      <span>Random Walk</span>
+                    </button>
+                    <button
+                      type="button"
+                      className="pill-btn"
+                      onClick={() => void openReview("on_this_day")}
+                      title="On This Day"
+                    >
+                      <Calendar size={ICON_SM} strokeWidth={ICON_STROKE} />
+                      <span>On This Day</span>
+                    </button>
+                  </>
+                )}
+              </div>
             </div>
+            <p className="stream-subtitle tabular-nums">
+              {reviewMode === "random_walk"
+                ? "Random Walk · rediscover past notes"
+                : reviewMode === "on_this_day"
+                  ? "On This Day · notes from this calendar date"
+                  : `${formatCount(total)} entries · calm reading mode`}
+            </p>
           </header>
 
           {/* Restrained single-line Quick Capture bar (expands on click or N) */}
@@ -387,7 +388,7 @@ export function StreamTimeline({
                           title="Promote to page tree (⌘⇧P)"
                           aria-label="Promote to page tree"
                         >
-                          <ArrowUpRight size={13} />
+                          <ArrowUpRight size={ICON_SM} strokeWidth={ICON_STROKE} />
                         </button>
                       )}
                     </div>
@@ -446,12 +447,12 @@ export function StreamTimeline({
                           <span>Loading...</span>
                         ) : isExpanded ? (
                           <>
-                            <ChevronUp size={13} strokeWidth={1.8} />
+                            <ChevronUp size={ICON_SM} strokeWidth={ICON_STROKE} />
                             <span>Collapse</span>
                           </>
                         ) : (
                           <>
-                            <ChevronDown size={13} strokeWidth={1.8} />
+                            <ChevronDown size={ICON_SM} strokeWidth={ICON_STROKE} />
                             <span>Read full entry</span>
                           </>
                         )}

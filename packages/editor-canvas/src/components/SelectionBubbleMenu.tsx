@@ -85,7 +85,7 @@ export function SelectionBubbleMenu({ editor }: SelectionBubbleMenuProps) {
         onClick={() => editor.chain().focus().toggleBold().run()}
         title="Bold (⌘B)"
       >
-        <Bold size={14} strokeWidth={2} />
+        <Bold size={16} strokeWidth={1.75} />
       </button>
       <button
         type="button"
@@ -93,7 +93,7 @@ export function SelectionBubbleMenu({ editor }: SelectionBubbleMenuProps) {
         onClick={() => editor.chain().focus().toggleItalic().run()}
         title="Italic (⌘I)"
       >
-        <Italic size={14} strokeWidth={2} />
+        <Italic size={16} strokeWidth={1.75} />
       </button>
       <button
         type="button"
@@ -101,7 +101,7 @@ export function SelectionBubbleMenu({ editor }: SelectionBubbleMenuProps) {
         onClick={() => editor.chain().focus().toggleStrike().run()}
         title="Strikethrough"
       >
-        <Strikethrough size={14} strokeWidth={2} />
+        <Strikethrough size={16} strokeWidth={1.75} />
       </button>
       <button
         type="button"
@@ -109,7 +109,7 @@ export function SelectionBubbleMenu({ editor }: SelectionBubbleMenuProps) {
         onClick={() => editor.chain().focus().toggleCode().run()}
         title="Inline code"
       >
-        <Code size={14} strokeWidth={2} />
+        <Code size={16} strokeWidth={1.75} />
       </button>
       <button
         type="button"
@@ -117,7 +117,7 @@ export function SelectionBubbleMenu({ editor }: SelectionBubbleMenuProps) {
         onClick={toggleLink}
         title="Link"
       >
-        <Link2 size={14} strokeWidth={2} />
+        <Link2 size={16} strokeWidth={1.75} />
       </button>
       <button
         type="button"
@@ -125,7 +125,7 @@ export function SelectionBubbleMenu({ editor }: SelectionBubbleMenuProps) {
         onClick={() => editor.chain().focus().toggleHighlight().run()}
         title="Highlight"
       >
-        <Highlighter size={14} strokeWidth={2} />
+        <Highlighter size={16} strokeWidth={1.75} />
       </button>
     </div>
   );

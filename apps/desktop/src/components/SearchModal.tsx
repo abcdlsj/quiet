@@ -3,6 +3,7 @@ import { Clock, FileText, Search } from "lucide-react";
 import { api } from "../api";
 import type { SearchResult } from "../types";
 import { formatDate, parseHighlightedSnippet } from "../utils/format";
+import { ICON, ICON_STROKE } from "../ui/icons";
 
 interface SearchModalProps {
   open: boolean;
@@ -95,7 +96,7 @@ export function SearchModal({
     >
       <div className="search-modal" onKeyDown={handleKeyDown}>
         <div className="search-input-row">
-          <Search size={16} strokeWidth={1.75} className="search-input-icon" />
+          <Search size={ICON} strokeWidth={ICON_STROKE} className="search-input-icon" />
           <input
             ref={inputRef}
             type="text"
@@ -141,9 +142,9 @@ export function SearchModal({
                   <div className="search-result-head">
                     <span className="search-result-icon">
                       {item.kind === "page" ? (
-                        <FileText size={14} strokeWidth={1.7} />
+                        <FileText size={ICON} strokeWidth={ICON_STROKE} />
                       ) : (
-                        <Clock size={14} strokeWidth={1.7} />
+                        <Clock size={ICON} strokeWidth={ICON_STROKE} />
                       )}
                     </span>
                     <span className="search-result-title">

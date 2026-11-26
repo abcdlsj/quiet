@@ -14,8 +14,14 @@ import {
 } from "lucide-react";
 import type { ActiveRoute, PageTreeNode, ThemeMode } from "../types";
 import { formatCount } from "../utils/format";
+import { ICON, ICON_SM, ICON_STROKE } from "../ui/icons";
 
 type DropPosition = "before" | "inside" | "after";
+
+/** Row left inset; matches `.nav-item` so tree icons share the nav icon column. */
+const TREE_ROW_INSET = 6;
+/** One icon slot (20px) + gap (6px): a child's icon sits under its parent's title. */
+const TREE_INDENT = 26;
 
 interface DropHint {
   targetId: string;
@@ -147,7 +153,7 @@ export function Sidebar({
             title="Hide sidebar (⌘\)"
             aria-label="Hide sidebar"
           >
-            <PanelLeftClose size={15} strokeWidth={1.7} />
+            <PanelLeftClose size={ICON} strokeWidth={ICON_STROKE} />
           </button>
         )}
       </div>
@@ -160,7 +166,7 @@ export function Sidebar({
           onClick={onOpenSearch}
           title="Quick Search (⌘K)"
         >
-          <Search size={15} strokeWidth={1.75} className="nav-item-icon" />
+          <Search size={ICON} strokeWidth={ICON_STROKE} className="nav-item-icon" />
           <span className="nav-item-label">Quick Search</span>
           <span className="nav-item-hint tabular-nums">⌘K</span>
         </button>
@@ -170,7 +176,7 @@ export function Sidebar({
           className={`nav-item ${activeRoute.view === "stream" ? "nav-item--active" : ""}`}
           onClick={onSelectStream}
         >
-          <Clock size={15} strokeWidth={1.75} className="nav-item-icon" />
+          <Clock size={ICON} strokeWidth={ICON_STROKE} className="nav-item-icon" />
           <span className="nav-item-label">Stream &amp; Notes</span>
           <span className="nav-item-count tabular-nums">
             {formatCount(streamCount)}
@@ -183,12 +189,12 @@ export function Sidebar({
         <span>Pages</span>
         <button
           type="button"
-          className="icon-btn sidebar-add-page-btn"
+          className="icon-btn icon-btn--sm sidebar-add-page-btn"
           onClick={() => onCreatePage(null)}
           title="New page"
           aria-label="New page"
         >
-          <Plus size={13} strokeWidth={1.9} />
+          <Plus size={ICON_SM} strokeWidth={ICON_STROKE} />
         </button>
       </div>
 
@@ -277,7 +283,7 @@ export function Sidebar({
             }}
             title={`Workspace: ${workspacePath} (click to switch)`}
           >
-            <FolderOpen size={13} strokeWidth={1.7} />
+            <FolderOpen size={ICON_SM} strokeWidth={ICON_STROKE} />
             <span className="sidebar-workspace-name">
               {shortWorkspace || workspacePath}
             </span>
@@ -292,7 +298,7 @@ export function Sidebar({
             title="Rebuild local index"
             aria-label="Rebuild local index"
           >
-            <RefreshCw size={13} strokeWidth={1.7} />
+            <RefreshCw size={ICON_SM} strokeWidth={ICON_STROKE} />
           </button>
           <button
             type="button"
@@ -301,7 +307,7 @@ export function Sidebar({
             title={`Theme: ${themeLabel} (click to cycle)`}
             aria-label={`Switch theme (current: ${themeLabel})`}
           >
-            <ThemeIcon size={14} strokeWidth={1.7} />
+            <ThemeIcon size={ICON_SM} strokeWidth={ICON_STROKE} />
           </button>
         </div>
       </div>
@@ -390,7 +396,7 @@ function TreeItem({
         ]
           .filter(Boolean)
           .join(" ")}
-        style={{ paddingLeft: `${8 + depth * 14}px` }}
+        style={{ paddingLeft: `${TREE_ROW_INSET + depth * TREE_INDENT}px` }}
         draggable
         onDragStart={(e) => {
           e.stopPropagation();
@@ -424,11 +430,11 @@ function TreeItem({
             onClick={(evt) => onToggleExpand(node.id, evt)}
             aria-label={isExpanded ? "Collapse section" : "Expand section"}
           >
-            <ChevronRight size={13} strokeWidth={1.9} />
+            <ChevronRight size={ICON_SM} strokeWidth={ICON_STROKE} />
           </button>
         ) : (
           <span className="tree-chevron-placeholder">
-            <FileText size={13} strokeWidth={1.6} />
+            <FileText size={ICON} strokeWidth={ICON_STROKE} />
           </span>
         )}
         <span className="tree-row-title">{node.title}</span>
@@ -442,7 +448,7 @@ function TreeItem({
           title="Add subpage"
           aria-label={`Add subpage under ${node.title}`}
         >
-          <Plus size={12} strokeWidth={2} />
+          <Plus size={ICON_SM} strokeWidth={ICON_STROKE} />
         </button>
       </div>
 

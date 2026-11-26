@@ -7,14 +7,28 @@
   position: relative;
   width: 100%;
   color: var(--ink-primary);
-  font-family: var(--font-sans);
-  font-size: var(--text-body);
-  line-height: var(--leading-body);
+  font-family: var(--font-content, var(--font-sans));
+  font-size: var(--content-size, var(--text-body));
+  line-height: var(--content-leading, var(--leading-body));
 }
 
+/* Mixed CJK + Latin prose (DESIGN.md §6.3): automatic CJK/Latin spacing where the
+ * engine supports it, strict CJK line breaking (no line-start 。，」), adjacent
+ * full-width punctuation trimming, and hanging end punctuation on WebKit. */
 .quiet-prosemirror {
   outline: none;
   min-height: 220px;
+  font-kerning: normal;
+  text-rendering: optimizeLegibility;
+  text-autospace: normal;
+  text-spacing-trim: normal;
+  line-break: strict;
+  overflow-wrap: break-word;
+  hanging-punctuation: allow-end;
+}
+
+.quiet-prosemirror ::selection {
+  background: var(--selection-bg);
 }
 
 .quiet-editor-root--readonly .quiet-prosemirror {
@@ -23,6 +37,10 @@
 
 .quiet-prosemirror > * {
   position: relative;
+}
+
+.quiet-prosemirror > :first-child {
+  margin-top: 0;
 }
 
 .quiet-prosemirror p {
@@ -37,27 +55,40 @@
   color: var(--ink-muted);
 }
 
-/* Heading scale & zero-jitter left-margin indicator (DESIGN.md §6.3) */
+.quiet-editor-root svg.lucide {
+  display: block;
+  flex-shrink: 0;
+}
+
+/* Heading scale & zero-jitter left-margin indicator (DESIGN.md §6.3).
+ * Headings scale with the content size setting; top margin > bottom margin so a
+ * heading visually binds to the text it introduces. */
+.quiet-prosemirror h1,
+.quiet-prosemirror h2,
+.quiet-prosemirror h3 {
+  font-weight: 600;
+  color: var(--ink-primary);
+  text-wrap: balance;
+}
+
 .quiet-prosemirror h1 {
   font-size: var(--text-h1);
-  font-weight: 600;
-  line-height: 1.35;
-  letter-spacing: -0.015em;
-  margin: 1.5em 0 0.5em;
+  line-height: 1.33;
+  letter-spacing: -0.01em;
+  margin: 1.6em 0 0.45em;
 }
 
 .quiet-prosemirror h2 {
   font-size: var(--text-h2);
-  font-weight: 600;
   line-height: 1.4;
-  margin: 1.35em 0 0.45em;
+  letter-spacing: -0.005em;
+  margin: 1.5em 0 0.4em;
 }
 
 .quiet-prosemirror h3 {
   font-size: var(--text-h3);
-  font-weight: 600;
-  line-height: 1.45;
-  margin: 1.15em 0 0.4em;
+  line-height: 1.5;
+  margin: 1.3em 0 0.3em;
 }
 
 .quiet-prosemirror .quiet-heading-active::before {
@@ -68,7 +99,9 @@
   transform: translateY(-50%);
   width: 26px;
   text-align: right;
+  font-family: var(--font-ui, var(--font-sans));
   font-size: var(--text-micro);
+  line-height: var(--leading-micro);
   font-weight: 500;
   letter-spacing: 0.02em;
   color: var(--ink-muted);
@@ -88,59 +121,128 @@
 
 .quiet-prosemirror blockquote {
   margin: 0 0 var(--paragraph-gap);
-  padding: 2px 0 2px 16px;
-  border-left: 2px solid var(--hairline-subtle);
-  color: var(--ink-secondary);
+  padding: 0 0 0 14px;
+  border-left: 3px solid var(--quote-bar);
+  color: var(--ink-primary);
 }
 
+.quiet-prosemirror blockquote > :last-child {
+  margin-bottom: 0;
+}
+
+/* Lists: compact item rhythm (0.25em) inside a block that keeps paragraph spacing. */
 .quiet-prosemirror ul,
 .quiet-prosemirror ol {
   margin: 0 0 var(--paragraph-gap);
-  padding-left: 22px;
+  padding-left: 1.625em;
+}
+
+.quiet-prosemirror ul {
+  list-style: disc;
+}
+
+.quiet-prosemirror ul ul {
+  list-style: circle;
+}
+
+.quiet-prosemirror ul ul ul {
+  list-style: square;
 }
 
 .quiet-prosemirror li {
-  margin-bottom: 3px;
+  margin: 0 0 0.25em;
+  padding-left: 0.125em;
+}
+
+.quiet-prosemirror li::marker {
+  color: var(--ink-secondary);
+  font-variant-numeric: tabular-nums;
 }
 
 .quiet-prosemirror li > p {
-  margin-bottom: 2px;
+  margin-bottom: 0;
 }
 
-/* Task lists */
+.quiet-prosemirror li > ul,
+.quiet-prosemirror li > ol {
+  margin: 0.25em 0 0;
+}
+
+/* Task lists: checkbox centered on the first line box of its item. */
 .quiet-prosemirror ul[data-type="taskList"] {
   list-style: none;
-  padding-left: 2px;
+  padding-left: 0;
 }
 
 .quiet-prosemirror ul[data-type="taskList"] li {
   display: flex;
   align-items: flex-start;
   gap: 8px;
+  padding-left: 0;
 }
 
 .quiet-prosemirror ul[data-type="taskList"] li > label {
-  margin-top: 5px;
   flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  height: calc(1em * var(--content-leading, var(--leading-body)));
+  margin: 0;
+}
+
+.quiet-prosemirror ul[data-type="taskList"] li > div {
+  flex: 1;
+  min-width: 0;
+}
+
+.quiet-prosemirror ul[data-type="taskList"] li > div > p {
+  margin: 0;
 }
 
 .quiet-prosemirror ul[data-type="taskList"] li > label input[type="checkbox"] {
-  accent-color: var(--ink-primary);
+  appearance: none;
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  border: 1.5px solid var(--ink-muted);
+  border-radius: 3px;
+  background: transparent;
   cursor: pointer;
+  display: grid;
+  place-content: center;
+}
+
+.quiet-prosemirror ul[data-type="taskList"] li > label input[type="checkbox"]:checked {
+  border-color: var(--ink-primary);
+  background: var(--ink-primary);
+}
+
+.quiet-prosemirror ul[data-type="taskList"] li > label input[type="checkbox"]:checked::after {
+  content: "";
+  width: 8px;
+  height: 4px;
+  border-left: 1.75px solid var(--bg-canvas);
+  border-bottom: 1.75px solid var(--bg-canvas);
+  transform: translateY(-1px) rotate(-45deg);
 }
 
 .quiet-prosemirror ul[data-type="taskList"] li[data-checked="true"] > div {
-  color: var(--ink-secondary);
+  color: var(--ink-muted);
   text-decoration: line-through;
+  text-decoration-color: var(--ink-muted);
 }
 
 /* Inline marks */
+.quiet-prosemirror strong {
+  font-weight: 600;
+}
+
 .quiet-prosemirror code {
   font-family: var(--font-mono);
-  font-size: 0.87em;
-  padding: 1px 5px;
+  font-size: 0.85em;
+  padding: 0.15em 0.4em;
   border-radius: 4px;
   background: var(--bg-sidebar);
+  box-shadow: inset 0 0 0 1px var(--hairline-subtle);
 }
 
 .quiet-prosemirror mark {
@@ -154,29 +256,32 @@
   color: var(--ink-primary);
   text-decoration: underline;
   text-decoration-color: var(--ink-muted);
+  text-decoration-thickness: 1px;
   text-underline-offset: 3px;
 }
 
 .quiet-prosemirror pre {
-  margin: 0 0 var(--paragraph-gap);
+  margin: 0.25em 0 var(--paragraph-gap);
   padding: 14px 16px;
   border-radius: var(--radius-item);
   background: var(--bg-sidebar);
   overflow-x: auto;
   font-family: var(--font-mono);
   font-size: 13px;
-  line-height: 1.6;
+  line-height: 1.65;
+  tab-size: 4;
 }
 
 .quiet-prosemirror pre code {
   padding: 0;
   background: transparent;
+  box-shadow: none;
 }
 
 .quiet-prosemirror hr {
   border: none;
   border-top: 1px solid var(--hairline-subtle);
-  margin: 24px 0;
+  margin: 2em 0;
 }
 
 /* Standard GFM inline tables (Notion-style clean borders) */
@@ -251,8 +356,9 @@
 .quiet-bubble-btn {
   width: 28px;
   height: 28px;
+  padding: 0;
   border: none;
-  border-radius: 5px;
+  border-radius: var(--radius-badge);
   background: transparent;
   color: var(--ink-secondary);
   display: inline-flex;
@@ -305,7 +411,9 @@
   justify-content: space-between;
   flex-wrap: wrap;
   gap: 8px 12px;
-  margin-bottom: 8px;
+  min-height: 28px;
+  margin-bottom: 6px;
+  font-family: var(--font-ui, var(--font-sans));
 }
 
 .quiet-view-title-group {
@@ -320,6 +428,7 @@
 
 .quiet-view-title {
   font-size: var(--text-ui);
+  line-height: var(--leading-ui, 20px);
   font-weight: 600;
   color: var(--ink-primary);
 }
@@ -340,20 +449,23 @@
 
 .quiet-view-attribution {
   font-size: var(--text-micro);
+  line-height: var(--leading-micro, 14px);
   color: var(--ink-muted);
   white-space: nowrap;
 }
 
 .quiet-view-action-btn {
+  height: 24px;
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  padding: 2px 7px;
+  padding: 0 8px;
   border: 1px solid var(--hairline-subtle);
   border-radius: var(--radius-badge);
   background: transparent;
   color: var(--ink-secondary);
   font-size: var(--text-micro);
+  line-height: var(--leading-micro, 14px);
   cursor: pointer;
 }
 
@@ -370,8 +482,9 @@
 .quiet-view-table {
   width: 100%;
   border-collapse: collapse;
+  font-family: var(--font-ui, var(--font-sans));
   font-size: var(--text-ui);
-  line-height: 1.5;
+  line-height: var(--leading-ui, 20px);
 }
 
 .quiet-view-table thead th {
@@ -394,8 +507,8 @@
 }
 
 .quiet-view-table tbody td {
-  padding: 9px 10px;
-  min-height: 36px;
+  height: 36px;
+  padding: 8px 10px;
   color: var(--ink-primary);
   vertical-align: middle;
 }

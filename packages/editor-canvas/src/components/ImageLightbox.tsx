@@ -58,7 +58,7 @@ export function ImageLightbox({ src, alt, onClose }: ImageLightboxProps) {
             onClick={() => setScale(1)}
             title="Reset zoom"
           >
-            <RotateCcw size={15} />
+            <RotateCcw size={16} strokeWidth={1.75} />
           </button>
           <button
             type="button"
@@ -66,7 +66,7 @@ export function ImageLightbox({ src, alt, onClose }: ImageLightboxProps) {
             onClick={onClose}
             title="Close (Esc)"
           >
-            <X size={16} />
+            <X size={16} strokeWidth={1.75} />
           </button>
         </div>
       </div>

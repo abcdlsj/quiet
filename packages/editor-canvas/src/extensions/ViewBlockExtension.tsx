@@ -210,9 +210,9 @@ function ViewBlockRenderer({ node, extension }: NodeViewProps) {
       <div className="quiet-view-header">
         <div className="quiet-view-title-group">
           {spec.mode === "query" ? (
-            <Database size={13} strokeWidth={1.7} className="quiet-view-icon" />
+            <Database size={16} strokeWidth={1.75} className="quiet-view-icon" />
           ) : (
-            <Table2 size={13} strokeWidth={1.7} className="quiet-view-icon" />
+            <Table2 size={16} strokeWidth={1.75} className="quiet-view-icon" />
           )}
           <span className="quiet-view-title">{spec.title || spec.id}</span>
         </div>
@@ -232,7 +232,7 @@ function ViewBlockRenderer({ node, extension }: NodeViewProps) {
             onClick={() => void handleCopy("md")}
             title="Copy as Markdown table"
           >
-            {copied === "md" ? <Check size={12} /> : <Copy size={12} />}
+            {copied === "md" ? <Check size={12} strokeWidth={1.75} /> : <Copy size={12} strokeWidth={1.75} />}
             <span>Markdown</span>
           </button>
           <button
@@ -241,7 +241,7 @@ function ViewBlockRenderer({ node, extension }: NodeViewProps) {
             onClick={() => void handleCopy("json")}
             title="Copy as JSON"
           >
-            {copied === "json" ? <Check size={12} /> : <Copy size={12} />}
+            {copied === "json" ? <Check size={12} strokeWidth={1.75} /> : <Copy size={12} strokeWidth={1.75} />}
             <span>JSON</span>
           </button>
         </div>

@@ -18,6 +18,7 @@ import type {
   ThemeMode,
   WorkspaceChangeEvent,
 } from "./types";
+import { ICON, ICON_STROKE } from "./ui/icons";
 
 const FIRST_PAINT_STREAM_LIMIT = 60;
 const PAGE_STREAM_LIMIT = 500;
@@ -633,7 +634,7 @@ export function App() {
               title="Show sidebar (⌘\)"
               aria-label="Show sidebar"
             >
-              <PanelLeftOpen size={15} strokeWidth={1.7} />
+              <PanelLeftOpen size={ICON} strokeWidth={ICON_STROKE} />
             </button>
           )}
         </div>
