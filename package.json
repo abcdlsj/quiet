@@ -7,6 +7,7 @@
     "desktop:dev": "pnpm --filter @quiet/desktop dev",
     "desktop:build": "pnpm --filter @quiet/desktop build",
     "desktop:tauri": "pnpm --filter @quiet/desktop tauri",
+    "test": "pnpm -r test",
     "typecheck": "pnpm -r typecheck"
   },
   "pnpm": {

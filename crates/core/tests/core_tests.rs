@@ -3,10 +3,18 @@ use std::sync::mpsc;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use quiet_core::frontmatter::{parse_document, upsert_view_block};
-use quiet_core::model::{ReviewMode, StreamListOptions};
+use quiet_core::frontmatter::{
+    parse_document, render_document, set_agent_processed, split_frontmatter, upsert_view_block,
+};
+use quiet_core::fs_atomic::{atomic_write_bytes, resolve_safe_path, SelfWriteGuard};
+use quiet_core::fts_simple::build_fts_query;
+use quiet_core::model::{DocumentKind, ReviewMode, StreamListOptions};
 use quiet_core::{Workspace, WorkspaceWatcher};
 use tempfile::TempDir;
+
+// ============================================================================
+// Frontmatter & Markdown Parsing Edge Cases
+// ============================================================================
 
 #[test]
 fn parses_frontmatter_excerpt_and_extra_fields() {
@@ -52,6 +60,88 @@ Lin Ce checked the **solar eclipse** logs and linked [[Characters]].
 }
 
 #[test]
+fn frontmatter_missing_and_malformed_degrade_gracefully() {
+    // Missing frontmatter
+    let plain = "# Plain Note\n\nNo frontmatter header here.";
+    let parsed_plain = parse_document(plain);
+    assert!(parsed_plain.frontmatter.id.is_none());
+    assert_eq!(parsed_plain.first_heading.as_deref(), Some("Plain Note"));
+    assert_eq!(parsed_plain.meta_json, "{}");
+    assert!(parsed_plain
+        .body_plain
+        .contains("No frontmatter header here."));
+
+    // Malformed YAML inside frontmatter delimiters should never panic or lose body
+    let malformed = "---\nid: [unclosed\n  bad: : yaml:\n---\n\nBody survives malformed YAML.";
+    let parsed_bad = parse_document(malformed);
+    assert!(parsed_bad.frontmatter.id.is_none());
+    assert_eq!(parsed_bad.meta_json, "{}");
+    assert_eq!(parsed_bad.body_markdown, "Body survives malformed YAML.");
+    assert!(parsed_bad
+        .body_plain
+        .contains("Body survives malformed YAML."));
+}
+
+#[test]
+fn frontmatter_preserves_unknown_extra_fields_on_round_trip() {
+    let raw = r#"---
+id: 01JDMEXTRA0000000000000001
+created_at: 2026-11-01T10:00:00Z
+tags:
+  - archive
+custom_status: draft
+rating: 5
+nested:
+  arc: volume-1
+  verified: true
+---
+
+Original prose body.
+"#;
+
+    let parsed = parse_document(raw);
+    let rerendered = render_document(&parsed.frontmatter, &parsed.body_markdown).unwrap();
+    let reparsed = parse_document(&rerendered);
+
+    assert_eq!(reparsed.frontmatter.extra["custom_status"], "draft");
+    assert_eq!(reparsed.frontmatter.extra["rating"], 5);
+    assert_eq!(reparsed.frontmatter.extra["nested"]["arc"], "volume-1");
+    assert_eq!(reparsed.frontmatter.extra["nested"]["verified"], true);
+    assert_eq!(reparsed.body_markdown.trim(), "Original prose body.");
+
+    // `set_agent_processed` must also preserve unknown extra fields and body verbatim
+    let marked = set_agent_processed(raw, "FALLBACK", "2026-11-02T12:00:00Z").unwrap();
+    let reparsed_marked = parse_document(&marked);
+    assert!(reparsed_marked.frontmatter.agent_processed);
+    assert_eq!(reparsed_marked.frontmatter.extra["custom_status"], "draft");
+    assert_eq!(reparsed_marked.frontmatter.extra["rating"], 5);
+    assert_eq!(reparsed_marked.body_markdown.trim(), "Original prose body.");
+}
+
+#[test]
+fn frontmatter_handles_crlf_bom_and_empty_body() {
+    // UTF-8 BOM + CRLF line endings
+    let bom_crlf = "\u{feff}---\r\nid: BOM_CRLF_ID\r\ntitle: Windows Note\r\ntags: [win, crlf]\r\n---\r\n\r\nFirst line.\r\nSecond line.\r\n";
+    let parsed = parse_document(bom_crlf);
+    assert_eq!(parsed.frontmatter.id.as_deref(), Some("BOM_CRLF_ID"));
+    assert_eq!(parsed.frontmatter.title.as_deref(), Some("Windows Note"));
+    assert_eq!(parsed.frontmatter.tags, vec!["win", "crlf"]);
+    assert!(parsed.body_plain.contains("First line."));
+    assert!(parsed.body_plain.contains("Second line."));
+
+    // Empty body with closing `---` at EOF (no trailing newline)
+    let empty_body = "---\nid: EMPTY_BODY\ntitle: Metadata Only\n---";
+    let (fm_raw, body) = split_frontmatter(empty_body);
+    assert!(fm_raw.is_some());
+    assert_eq!(body, "");
+    let parsed_empty = parse_document(empty_body);
+    assert_eq!(parsed_empty.frontmatter.id.as_deref(), Some("EMPTY_BODY"));
+    assert_eq!(parsed_empty.char_count, 0);
+    assert_eq!(parsed_empty.excerpt, "");
+    assert!(!parsed_empty.is_truncated);
+}
+
+#[test]
 fn truncates_long_excerpt_after_eight_lines_or_300_chars() {
     let lines = (1..=12)
         .map(|i| format!("Line {i} of a long reflection entry."))
@@ -83,16 +173,61 @@ fn upserts_view_block_without_touching_surrounding_prose() {
         upsert_view_block(&updated, "timeline", "title: Timeline\nlayout: table\n").unwrap();
     assert!(appended.contains("id: character-status"));
     assert!(appended.contains("id: timeline"));
+
+    // Rejects mismatched id inside payload
+    let err = upsert_view_block(original, "expected-id", "id: other-id\ntitle: Bad\n");
+    assert!(err.is_err());
+}
+
+// ============================================================================
+// CJK / Pinyin Tokenization & FTS5 Query Building
+// ============================================================================
+
+#[test]
+fn build_fts_query_handles_cjk_pinyin_mixed_and_empty_inputs() {
+    // Empty, whitespace-only, and punctuation-only queries return None
+    assert_eq!(build_fts_query(""), None);
+    assert_eq!(build_fts_query("    \t\n  "), None);
+    assert_eq!(build_fts_query("!!! --- *** () \"\""), None);
+
+    // Single CJK character
+    assert_eq!(build_fts_query("影").as_deref(), Some("\"影\""));
+
+    // Multi-char CJK substring becomes exact adjacent phrase
+    assert_eq!(
+        build_fts_query("食之").as_deref(),
+        Some("(\"食\" + \"之\")")
+    );
+
+    // Pinyin initials ("rszy") include prefix + initial sequence
+    let rszy = build_fts_query("rszy").unwrap();
+    assert!(rszy.contains("\"rszy\"*"));
+    assert!(rszy.contains("(\"r\" + \"s\" + \"z\" + \"y\")"));
+
+    // Full Pinyin ("guancezhan") includes segmented syllables
+    let gcz = build_fts_query("guancezhan").unwrap();
+    assert!(gcz.contains("\"guan\" + \"ce\" + \"zhan\""));
+
+    // Prefix Pinyin ("rish") includes trailing prefix syllable
+    let rish = build_fts_query("rish").unwrap();
+    assert!(rish.contains("\"ri\" + \"sh\"*"));
+
+    // Mixed CJK + Latin splits cleanly with AND
+    let mixed = build_fts_query("日食tauri 2026").unwrap();
+    assert!(mixed.contains("(\"日\" + \"食\")"));
+    assert!(mixed.contains("\"tauri\"*"));
+    assert!(mixed.contains("\"2026\"*"));
+    assert!(mixed.contains(" AND "));
 }
 
 #[test]
-fn fts5_simple_tokenizer_supports_cjk_substrings_pinyin_and_initials() {
+fn fts5_simple_tokenizer_supports_cjk_substrings_pinyin_initials_and_mixed() {
     let tmp = TempDir::new().unwrap();
     let ws = Workspace::open(tmp.path()).unwrap();
 
     fs::write(
         tmp.path().join("pages/日食之影.md"),
-        "---\nid: PAGE_ECLIPSE\ntags: [小说, 科幻]\n---\n\n# 日食之影\n\n第一卷发生在高海拔观测站，林测重启了旧城议会的星图记录。\n",
+        "---\nid: PAGE_ECLIPSE\ntags: [小说, 科幻]\n---\n\n# 日食之影\n\n第一卷发生在高海拔观测站，林测重启了旧城议会的星图记录，使用 Tauri 本地引擎归档。\n",
     )
     .unwrap();
     fs::write(
@@ -108,7 +243,7 @@ fn fts5_simple_tokenizer_supports_cjk_substrings_pinyin_and_initials() {
     assert_eq!(r.len(), 1);
     assert_eq!(r[0].id, "PAGE_ECLIPSE");
 
-    // Mid-word CJK substring
+    // Mid-word CJK substring (no homophone false positives)
     let r = ws.search("食之", 10).unwrap();
     assert_eq!(r.len(), 1);
     assert_eq!(r[0].id, "PAGE_ECLIPSE");
@@ -134,14 +269,108 @@ fn fts5_simple_tokenizer_supports_cjk_substrings_pinyin_and_initials() {
     assert_eq!(r.len(), 1);
     assert_eq!(r[0].id, "PAGE_ECLIPSE");
 
-    // English prefix
-    let r = ws.search("taur", 10).unwrap();
+    // Mixed CJK + Latin query matches only document containing both
+    let r = ws.search("观测站 tauri", 10).unwrap();
     assert_eq!(r.len(), 1);
-    assert_eq!(r[0].id, "PAGE_ARCH");
+    assert_eq!(r[0].id, "PAGE_ECLIPSE");
 
-    // Punctuation/special characters never error
-    let r = ws.search("!!! *** \"unclosed (paren)", 10).unwrap();
-    assert!(r.is_empty());
+    // Mixed no-space CJK + Latin
+    let r = ws.search("日食tauri", 10).unwrap();
+    assert_eq!(r.len(), 1);
+    assert_eq!(r[0].id, "PAGE_ECLIPSE");
+
+    // English prefix matches both documents containing "tauri"
+    let r = ws.search("taur", 10).unwrap();
+    assert_eq!(r.len(), 2);
+
+    // Empty, whitespace, and punctuation queries return empty cleanly
+    assert!(ws.search("", 10).unwrap().is_empty());
+    assert!(ws.search("   \t\n  ", 10).unwrap().is_empty());
+    assert!(ws
+        .search("!!! *** \"unclosed (paren)", 10)
+        .unwrap()
+        .is_empty());
+}
+
+// ============================================================================
+// Workspace Contract, Atomic Writes, Ordering & Tree
+// ============================================================================
+
+#[test]
+fn workspace_contract_distinguishes_stream_and_pages_and_ignores_unrelated_files() {
+    let tmp = TempDir::new().unwrap();
+    let ws = Workspace::open(tmp.path()).unwrap();
+
+    // Ensure directory contract exists
+    assert!(tmp.path().join("stream").is_dir());
+    assert!(tmp.path().join("pages").is_dir());
+    assert!(tmp.path().join("assets").is_dir());
+    assert!(tmp.path().join(".internal/sync_base").is_dir());
+
+    fs::create_dir_all(tmp.path().join("stream/2026-11")).unwrap();
+    fs::write(
+        tmp.path()
+            .join("stream/2026-11/01JDM8X9K2P4R1234567890001.md"),
+        "A quick stream thought.",
+    )
+    .unwrap();
+    fs::write(
+        tmp.path().join("pages/Guide.md"),
+        "# Guide\n\nStructured page.",
+    )
+    .unwrap();
+    // Hidden/non-md/root files must be ignored
+    fs::write(tmp.path().join("README.md"), "Outside stream and pages").unwrap();
+    fs::write(tmp.path().join("pages/.hidden.md"), "Hidden").unwrap();
+    fs::write(tmp.path().join("pages/notes.txt"), "Not markdown").unwrap();
+
+    let count = ws.reindex_all().unwrap();
+    assert_eq!(count, 2);
+
+    let stream = ws.list_stream(&StreamListOptions::default()).unwrap();
+    assert_eq!(stream.total, 1);
+    assert_eq!(stream.items[0].kind, DocumentKind::Stream);
+
+    let tree = ws.page_tree().unwrap();
+    assert_eq!(tree.len(), 1);
+    assert_eq!(tree[0].title, "Guide");
+}
+
+#[test]
+fn atomic_write_cleans_up_temp_files_on_failure_and_rejects_traversal() {
+    let tmp = TempDir::new().unwrap();
+
+    // Reject path traversal
+    assert!(resolve_safe_path(tmp.path(), "../escape.md").is_err());
+    assert!(resolve_safe_path(tmp.path(), "/etc/passwd").is_err());
+
+    // Succeeding write leaves zero `.quiet-*.tmp` artifacts
+    let pages_dir = tmp.path().join("pages");
+    fs::create_dir_all(&pages_dir).unwrap();
+    atomic_write_bytes(tmp.path(), "pages/ok.md", b"hello", None).unwrap();
+    assert_eq!(
+        fs::read_to_string(pages_dir.join("ok.md")).unwrap(),
+        "hello"
+    );
+
+    // Force `fs::rename` failure by pointing target at an existing directory
+    fs::create_dir_all(pages_dir.join("occupied-dir")).unwrap();
+    let res = atomic_write_bytes(tmp.path(), "pages/occupied-dir", b"should-fail", None);
+    assert!(res.is_err());
+
+    // Verify zero `.quiet-*.tmp` leftovers remain in `pages/`
+    let leftover_temps: Vec<_> = fs::read_dir(&pages_dir)
+        .unwrap()
+        .filter_map(|e| e.ok())
+        .filter(|e| {
+            let name = e.file_name().to_string_lossy().into_owned();
+            name.starts_with(".quiet-") && name.ends_with(".tmp")
+        })
+        .collect();
+    assert!(
+        leftover_temps.is_empty(),
+        "found leaked temp files after failed atomic write: {leftover_temps:?}"
+    );
 }
 
 #[test]
@@ -155,9 +384,10 @@ fn builds_page_tree_respecting_order_json_and_backlinks() {
         "---\nid: NOVEL_ROOT\n---\n\n# 日食之影\n\n长篇小说总纲。\n",
     )
     .unwrap();
+    // Mix filename and stem in `_order.json`, leave a third chapter unlisted (alphabetical fallback)
     fs::write(
         tmp.path().join("pages/日食之影/_order.json"),
-        r#"["第二卷-星港.md", "第一卷-观测站.md"]"#,
+        r#"["第二卷-星港.md", "第一卷-观测站"]"#,
     )
     .unwrap();
     fs::write(
@@ -170,20 +400,25 @@ fn builds_page_tree_respecting_order_json_and_backlinks() {
         "---\nid: VOL_2\n---\n\n# 第二卷：星港\n\n抵达外环轨道。\n",
     )
     .unwrap();
+    fs::write(
+        tmp.path().join("pages/日食之影/附录-年表.md"),
+        "---\nid: APPENDIX\n---\n\n# 附录：年表\n\n时间线。\n",
+    )
+    .unwrap();
 
     ws.reindex_all().unwrap();
 
     let tree = ws.page_tree().unwrap();
     assert_eq!(tree.len(), 1);
     assert_eq!(tree[0].id, "NOVEL_ROOT");
-    assert_eq!(tree[0].children.len(), 2);
-    // `_order.json` places VOL_2 before VOL_1.
+    assert_eq!(tree[0].children.len(), 3);
     assert_eq!(tree[0].children[0].id, "VOL_2");
     assert_eq!(tree[0].children[1].id, "VOL_1");
+    assert_eq!(tree[0].children[2].id, "APPENDIX");
     assert!(tree[0].total_char_count > tree[0].char_count);
 
     let detail = ws.read_document("NOVEL_ROOT").unwrap();
-    assert_eq!(detail.children.len(), 2);
+    assert_eq!(detail.children.len(), 3);
     assert_eq!(detail.backlinks.len(), 1);
     assert_eq!(detail.backlinks[0].source_id, "VOL_1");
 }
@@ -214,8 +449,27 @@ fn stream_add_unprocessed_and_mark_processed_roundtrip() {
     assert_eq!(review.len(), 1);
 }
 
+// ============================================================================
+// Self-Write Suppression Whitelist & Watcher Incremental Reindex
+// ============================================================================
+
 #[test]
-fn watcher_suppresses_self_writes_and_indexes_external_edits() {
+fn self_write_guard_matches_exact_hash_and_consumes_once() {
+    let guard = SelfWriteGuard::new();
+    guard.record("pages/Note.md", "hash_aaa");
+
+    // Different hash does not match and does not consume the entry
+    assert!(!guard.consume_if_matches("pages/Note.md", "hash_bbb"));
+    // Unknown path does not match
+    assert!(!guard.consume_if_matches("pages/Other.md", "hash_aaa"));
+    // Exact match consumes once
+    assert!(guard.consume_if_matches("pages/Note.md", "hash_aaa"));
+    // Subsequent identical check returns false
+    assert!(!guard.consume_if_matches("pages/Note.md", "hash_aaa"));
+}
+
+#[test]
+fn watcher_suppresses_self_writes_and_incrementally_reindexes_external_changes() {
     let tmp = TempDir::new().unwrap();
     let ws = Arc::new(Workspace::open(tmp.path()).unwrap());
     let (tx, rx) = mpsc::channel();
@@ -228,7 +482,7 @@ fn watcher_suppresses_self_writes_and_indexes_external_edits() {
     // Give FSEvents a brief moment to attach.
     std::thread::sleep(Duration::from_millis(120));
 
-    // Self-write via `Workspace::add_stream_entry` must NOT fire watcher callback.
+    // 1. Self-write via `Workspace::add_stream_entry` must NOT fire watcher callback.
     let self_rec = ws
         .add_stream_entry("Self-written note should not echo.", &[])
         .unwrap();
@@ -237,27 +491,51 @@ fn watcher_suppresses_self_writes_and_indexes_external_edits() {
         "self-write unexpectedly triggered watcher loop"
     );
 
-    // External write directly on disk MUST trigger watcher callback and update index.
+    // 2. External create directly on disk MUST trigger watcher callback and update index.
     let ext_path = tmp.path().join("pages/ExternalAgentNote.md");
     fs::write(
         &ext_path,
-        "---\nid: EXT_NOTE\n---\n\n# External Agent Summary\n\nGenerated externally.\n",
+        "---\nid: EXT_NOTE\n---\n\n# External Agent Summary\n\nVersion one content.\n",
     )
     .unwrap();
 
     let evt = rx
         .recv_timeout(Duration::from_secs(3))
-        .expect("external file change should be detected by watcher");
+        .expect("external file creation should be detected by watcher");
     assert!(evt
         .changed_paths
         .iter()
         .any(|p| p == "pages/ExternalAgentNote.md"));
+    assert_eq!(ws.search("Version one", 10).unwrap().len(), 1);
 
-    let found = ws.search("External Agent", 10).unwrap();
-    assert_eq!(found.len(), 1);
-    assert_eq!(found[0].id, "EXT_NOTE");
+    // 3. External modification updates the SQLite index incrementally.
+    fs::write(
+        &ext_path,
+        "---\nid: EXT_NOTE\n---\n\n# External Agent Summary\n\nVersion two updated by agent.\n",
+    )
+    .unwrap();
+    let evt_mod = rx
+        .recv_timeout(Duration::from_secs(3))
+        .expect("external modification should be detected by watcher");
+    assert!(evt_mod
+        .changed_paths
+        .iter()
+        .any(|p| p == "pages/ExternalAgentNote.md"));
+    assert!(ws.search("Version one", 10).unwrap().is_empty());
+    assert_eq!(ws.search("Version two", 10).unwrap().len(), 1);
 
-    // Verify self-written doc is still indexed.
+    // 4. External deletion removes the document from SQLite and emits `removed_paths`.
+    fs::remove_file(&ext_path).unwrap();
+    let evt_rm = rx
+        .recv_timeout(Duration::from_secs(3))
+        .expect("external removal should be detected by watcher");
+    assert!(evt_rm
+        .removed_paths
+        .iter()
+        .any(|p| p == "pages/ExternalAgentNote.md"));
+    assert!(ws.search("Version two", 10).unwrap().is_empty());
+
+    // Self-written doc remains indexed.
     let self_doc = ws.read_document(&self_rec.id).unwrap();
     assert!(self_doc.body_markdown.contains("Self-written note"));
 }
@@ -301,7 +579,6 @@ fn handles_1000_stream_entries_with_sub_5ms_search() {
     assert_eq!(list.total, 1000);
     assert_eq!(list.items.len(), 50);
 
-    // Warm search timing check (must be fast, well below 5ms target in release; allow generous margin in debug).
     let start = Instant::now();
     let hits = ws.search("rszy", 20).unwrap();
     let elapsed = start.elapsed();
