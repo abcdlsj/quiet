@@ -38,15 +38,24 @@ export function CardGrid({ items, scrollRef, onOpen, onEndReached, ariaLabel, em
   const cardWidth = cardWidthFor(width, lanes);
   const [scrollMargin, setScrollMargin] = useState(0);
 
-  // Offset of the grid inside the scroll container (header + capture bar above
-  // it). Read in a layout effect when the width changes, never during scroll.
+  // Offset of the grid inside the scroll container (header + capture bar +
+  // optional heatmap above it). Read when the width changes and when the
+  // scroll content resizes (e.g. a panel opens above), never during scroll.
   useLayoutEffect(() => {
     const host = hostRef.current;
     const scroller = scrollRef.current;
     if (!host || !scroller) return;
-    const top =
-      host.getBoundingClientRect().top - scroller.getBoundingClientRect().top + scroller.scrollTop;
-    setScrollMargin((prev) => (Math.abs(prev - top) < 1 ? prev : Math.round(top)));
+    const measure = () => {
+      const top =
+        host.getBoundingClientRect().top - scroller.getBoundingClientRect().top + scroller.scrollTop;
+      setScrollMargin((prev) => (Math.abs(prev - top) < 1 ? prev : Math.round(top)));
+    };
+    measure();
+    const content = scroller.firstElementChild;
+    if (!content || typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(measure);
+    observer.observe(content);
+    return () => observer.disconnect();
   }, [scrollRef, width]);
 
   const virtualizer = useVirtualizer({

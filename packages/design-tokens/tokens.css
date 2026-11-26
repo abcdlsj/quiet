@@ -43,6 +43,15 @@
   --badge-rose-bg: #faf1f5;
   --badge-rose-ink: #c14c8a;
 
+  /* Activity heatmap: empty cell + 4-step single-hue green ramp (from the badge
+   * green). Steps validated for monotone lightness and >= 2:1 contrast of the
+   * first step against --bg-canvas. */
+  --heat-0: #ebebe9;
+  --heat-1: #8fbf9b;
+  --heat-2: #68a279;
+  --heat-3: #4a865f;
+  --heat-4: #2f6547;
+
   /* Typography
    * Latin/UI faces come first so digits and Latin words use them; CJK falls through
    * to PingFang / Hiragino / Noto / YaHei. `--font-ui` and `--font-content` are the
@@ -132,6 +141,13 @@
   --badge-purple-ink: #b088cc;
   --badge-rose-bg: #38242e;
   --badge-rose-ink: #d47aa8;
+
+  /* Activity heatmap (dark): ramp brightens with activity. */
+  --heat-0: #262626;
+  --heat-1: #2f5a40;
+  --heat-2: #3f7a55;
+  --heat-3: #56a06f;
+  --heat-4: #82c79c;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -170,6 +186,13 @@
     --badge-purple-ink: #b088cc;
     --badge-rose-bg: #38242e;
     --badge-rose-ink: #d47aa8;
+
+    /* Activity heatmap (dark): ramp brightens with activity. */
+    --heat-0: #262626;
+    --heat-1: #2f5a40;
+    --heat-2: #3f7a55;
+    --heat-3: #56a06f;
+    --heat-4: #82c79c;
   }
 }
 

@@ -6,6 +6,7 @@ import { formatCount } from "../utils/format";
 import { loadViewMode, saveViewMode, type ListViewMode } from "../utils/viewMode";
 import { CardGrid, type CardItem } from "./CardGrid";
 import { ViewModeToggle } from "./ViewModeToggle";
+import { ActivityHeatmap, HeatmapToggle, useHeatmapOpen } from "./ActivityHeatmap";
 
 interface SubpagesSectionProps {
   pageId: string;
@@ -39,6 +40,9 @@ export function SubpagesSection({
     saveViewMode(scope, next, undefined, "subpages");
   };
 
+  const [heatmapOpen, toggleHeatmap] = useHeatmapOpen(`page:${pageId}`);
+  const heatmapScope = useMemo(() => ({ kind: "page_subtree" as const, root_id: pageId }), [pageId]);
+
   const totalSubChars = children.reduce((sum, c) => sum + c.total_char_count, 0);
   const cards = useMemo<CardItem[]>(
     () =>
@@ -67,6 +71,9 @@ export function SubpagesSection({
               {formatCount(totalSubChars)} chars
             </span>
           )}
+          {children.length > 0 && (
+            <HeatmapToggle open={heatmapOpen} onToggle={toggleHeatmap} size="sm" />
+          )}
           {children.length > 0 && <ViewModeToggle mode={mode} onChange={changeMode} />}
           {onCreateSubpage && (
             <button
@@ -81,6 +88,9 @@ export function SubpagesSection({
           )}
         </div>
       </div>
+      {children.length > 0 && heatmapOpen && (
+        <ActivityHeatmap scope={heatmapScope} refreshKey={children} noun="pages" />
+      )}
       {children.length > 0 &&
         (mode === "grid" ? (
           <CardGrid

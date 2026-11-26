@@ -21,8 +21,11 @@ import {
 import { resolveDesktopAssetUrl } from "./DocumentView";
 import { CardGrid, type CardItem } from "./CardGrid";
 import { ViewModeToggle } from "./ViewModeToggle";
+import { ActivityHeatmap, HeatmapToggle, useHeatmapOpen } from "./ActivityHeatmap";
 import { loadViewMode, saveViewMode, type ListViewMode } from "../utils/viewMode";
 import { ICON_SM, ICON_STROKE } from "../ui/icons";
+
+const STREAM_SCOPE = { kind: "stream" } as const;
 
 interface StreamTimelineProps {
   items: DocumentRecord[];
@@ -78,6 +81,7 @@ export function StreamTimeline({
   const displayedItems = reviewMode ? reviewItems : items;
   const [viewMode, setViewMode] = useState<ListViewMode>(() => loadViewMode("stream"));
   const isGrid = viewMode === "grid";
+  const [heatmapOpen, toggleHeatmap] = useHeatmapOpen("stream");
   const changeViewMode = (mode: ListViewMode) => {
     setViewMode(mode);
     saveViewMode("stream", mode);
@@ -241,6 +245,7 @@ export function StreamTimeline({
               <h1 className="stream-heading">Stream &amp; Notes</h1>
 
               <div className="stream-header-actions">
+                <HeatmapToggle open={heatmapOpen} onToggle={toggleHeatmap} />
                 <ViewModeToggle mode={viewMode} onChange={changeViewMode} />
                 {reviewMode ? (
                   <>
@@ -293,6 +298,10 @@ export function StreamTimeline({
                   : `${formatCount(total)} entries · calm reading mode`}
             </p>
           </header>
+
+          {heatmapOpen && !reviewMode && (
+            <ActivityHeatmap scope={STREAM_SCOPE} refreshKey={items} noun="notes" />
+          )}
 
           {/* Restrained single-line Quick Capture bar (expands on click or N) */}
           {!reviewMode && (
