@@ -1,0 +1,82 @@
+import { useEffect, useState } from "react";
+import { RotateCcw, X } from "lucide-react";
+
+interface ImageLightboxProps {
+  src: string | null;
+  alt: string;
+  onClose: () => void;
+}
+
+/**
+ * Full-screen dark-backdrop original image viewer (`DESIGN.md` §6.4)
+ * supporting smooth scroll-wheel zoom for inspecting high-res assets.
+ */
+export function ImageLightbox({ src, alt, onClose }: ImageLightboxProps) {
+  const [scale, setScale] = useState(1);
+
+  useEffect(() => {
+    setScale(1);
+  }, [src]);
+
+  useEffect(() => {
+    if (!src) return;
+    const onKeyDown = (evt: KeyboardEvent) => {
+      if (evt.key === "Escape") {
+        evt.preventDefault();
+        onClose();
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [onClose, src]);
+
+  if (!src) return null;
+
+  return (
+    <div
+      className="quiet-lightbox"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
+      onWheel={(e) => {
+        e.preventDefault();
+        const delta = e.deltaY < 0 ? 0.18 : -0.18;
+        setScale((s) => Math.min(5, Math.max(0.5, Number((s + delta).toFixed(2)))));
+      }}
+      role="dialog"
+      aria-modal="true"
+      aria-label="Image viewer"
+    >
+      <div className="quiet-lightbox-bar">
+        <span className="quiet-lightbox-meta tabular-nums">
+          {alt || "Image"} · {Math.round(scale * 100)}%
+        </span>
+        <div className="quiet-lightbox-actions">
+          <button
+            type="button"
+            className="quiet-lightbox-btn"
+            onClick={() => setScale(1)}
+            title="Reset zoom"
+          >
+            <RotateCcw size={15} />
+          </button>
+          <button
+            type="button"
+            className="quiet-lightbox-btn"
+            onClick={onClose}
+            title="Close (Esc)"
+          >
+            <X size={16} />
+          </button>
+        </div>
+      </div>
+
+      <img
+        src={src}
+        alt={alt}
+        className="quiet-lightbox-img"
+        style={{ transform: `scale(${scale})` }}
+      />
+    </div>
+  );
+}

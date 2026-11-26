@@ -1,0 +1,143 @@
+import { describe, expect, it } from "vitest";
+import {
+  markdownToTiptap,
+  mergeExternalViewUpdates,
+  tiptapToMarkdown,
+} from "./markdown";
+
+const FIXTURES: Array<{ name: string; markdown: string }> = [
+  {
+    name: "headings and inline marks",
+    markdown: `# Eclipse Observatory
+
+## Chapter Notes
+
+Lin Ce reviewed **orbital logs**, *shadow drift*, ~~old theory~~, ==key clue==, and \`telemetry.rs\` via [Archive](https://quiet.local).
+
+### Subheading
+`,
+  },
+  {
+    name: "nested lists and task lists",
+    markdown: `- Top bullet
+  - Nested bullet A
+  - Nested bullet B
+- Second bullet
+
+1. First step
+2. Second step
+
+- [ ] Review chapter outline
+- [x] Export SQLite FTS5 index
+`,
+  },
+  {
+    name: "blockquote, code block, horizontal rule",
+    markdown: `> Silence is not emptiness; it is breathing room for thought.
+
+\`\`\`rust
+fn main() {
+    println!("quiet");
+}
+\`\`\`
+
+---
+`,
+  },
+  {
+    name: "GFM table with inline code",
+    markdown: `| Module | Responsibility | Target |
+| --- | --- | --- |
+| \`quiet-core\` | SQLite FTS5 & watcher | < 5ms |
+| \`editor-canvas\` | Tiptap v3 WYSIWYG | 120Hz |
+`,
+  },
+  {
+    name: "canonical asset images mapped through runtime resolver",
+    markdown: `Visual reference below:
+
+![Observatory Map](assets/7f/7f83b1657ff1fc53b92dc18148a1d65dfc2d4b1fa3d677284addd200126d9069.png)
+`,
+  },
+  {
+    name: "Agent-written Markdown with declarative view block",
+    markdown: `# 日食之影：角色总览
+
+人类手写的第一段说明文字，不能被外部 Agent 破坏。
+
+\`\`\`view
+id: character-status
+title: Core Character Status
+layout: table
+updated_by: agent
+columns:
+  - key: name
+    label: Character
+    type: text
+    width: 140
+  - key: faction
+    label: Faction
+    type: badge
+  - key: mentions
+    label: Mentions
+    type: number
+rows:
+  - name: 林测
+    faction:
+      text: Observatory
+      color: blue
+    mentions: 148
+  - name: 周烬
+    faction:
+      text: Old Council
+      color: amber
+    mentions: 63
+\`\`\`
+
+人类手写的收尾段落。
+`,
+  },
+];
+
+describe("clean Markdown <-> Tiptap round-trip serializer", () => {
+  for (const fixture of FIXTURES) {
+    it(`round-trips cleanly: ${fixture.name}`, () => {
+      const resolveUrl = (src: string) =>
+        src.startsWith("assets/")
+          ? `quiet-asset://localhost/${src.slice("assets/".length)}`
+          : src;
+
+      const doc = markdownToTiptap(fixture.markdown, resolveUrl);
+      const serialized = tiptapToMarkdown(doc);
+
+      // Must never leak raw HTML tags
+      expect(serialized).not.toMatch(/<\/?(p|div|span|strong|em|table|tr|td|img)[\s>]/i);
+      expect(serialized).toBe(fixture.markdown);
+
+      // Second pass must be strictly idempotent
+      const secondPass = tiptapToMarkdown(markdownToTiptap(serialized, resolveUrl));
+      expect(secondPass).toBe(serialized);
+    });
+  }
+});
+
+describe("mergeExternalViewUpdates", () => {
+  it("merges CLI-updated view blocks without clobbering unsaved local prose", () => {
+    const base = `# Cast\n\nInitial intro.\n\n\`\`\`view\nid: cast\ntitle: Old\nrows: []\n\`\`\`\n`;
+    const local = `# Cast\n\nInitial intro plus unsaved human draft!\n\n\`\`\`view\nid: cast\ntitle: Old\nrows: []\n\`\`\`\n`;
+    const external = `# Cast\n\nInitial intro.\n\n\`\`\`view\nid: cast\ntitle: Updated by Agent\nrows:\n  - name: Lin Ce\n\`\`\`\n`;
+
+    const merged = mergeExternalViewUpdates(base, local, external);
+    expect(merged).not.toBeNull();
+    expect(merged).toContain("Initial intro plus unsaved human draft!");
+    expect(merged).toContain("title: Updated by Agent");
+    expect(merged).not.toContain("title: Old");
+  });
+
+  it("returns null if external prose also diverged from base", () => {
+    const base = "# Doc\n\nBase line.\n";
+    const local = "# Doc\n\nHuman line.\n";
+    const external = "# Doc\n\nDifferent external prose.\n";
+    expect(mergeExternalViewUpdates(base, local, external)).toBeNull();
+  });
+});

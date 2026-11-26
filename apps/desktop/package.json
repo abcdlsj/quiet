@@ -13,6 +13,7 @@
   },
   "dependencies": {
     "@quiet/design-tokens": "workspace:*",
+    "@quiet/editor-canvas": "workspace:*",
     "@tanstack/react-virtual": "^3.13.0",
     "@tauri-apps/api": "^2.12.0",
     "lucide-react": "^0.511.0",

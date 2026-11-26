@@ -1,0 +1,195 @@
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { EditorCanvas } from "./EditorCanvas";
+
+afterEach(() => {
+  cleanup();
+});
+
+const VIEW_DOC = `# Character Dossier
+
+Handwritten introduction.
+
+\`\`\`view
+id: character-status
+title: Core Character Status
+layout: table
+updated_by: agent
+columns:
+  - key: name
+    label: Character
+    type: text
+    width: 140
+  - key: faction
+    label: Faction
+    type: badge
+  - key: mentions
+    label: Mentions
+    type: number
+rows:
+  - name: Lin Ce
+    faction:
+      text: Observatory
+      color: blue
+    mentions: 148
+\`\`\`
+`;
+
+describe("EditorCanvas (Tiptap v3)", () => {
+  it("renders declarative ```view blocks as read-only Notion-style tables with badges and tabular numbers", async () => {
+    render(
+      <EditorCanvas
+        documentId="doc-1"
+        markdown={VIEW_DOC}
+        readOnly={false}
+      />
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText("Core Character Status")).toBeTruthy();
+      expect(screen.getByText("Lin Ce")).toBeTruthy();
+      expect(screen.getByText("Observatory")).toBeTruthy();
+      expect(screen.getByText("148")).toBeTruthy();
+    });
+
+    const badge = screen.getByText("Observatory");
+    expect(badge.getAttribute("data-color")).toBe("blue");
+
+    // True WYSIWYG: raw ```view YAML fence must NOT appear as text
+    expect(screen.queryByText("```view")).toBeNull();
+  });
+
+  it("executes mode: query view blocks through onQueryView callback", async () => {
+    const onQueryView = vi.fn().mockResolvedValue([
+      { title: "Chapter 1", chars: 2400 },
+      { title: "Chapter 2", chars: 3150 },
+    ]);
+
+    const queryDoc = `\`\`\`view
+id: chapter-stats
+title: Chapter Overview
+mode: query
+layout: table
+columns:
+  - key: title
+    label: Chapter
+    type: text
+  - key: chars
+    label: Characters
+    type: number
+query:
+  kind: page
+  limit: 10
+\`\`\`
+`;
+
+    render(
+      <EditorCanvas
+        documentId="doc-query"
+        markdown={queryDoc}
+        onQueryView={onQueryView}
+      />
+    );
+
+    await waitFor(() => {
+      expect(onQueryView).toHaveBeenCalledWith({ kind: "page", limit: 10 });
+      expect(screen.getByText("Chapter 1")).toBeTruthy();
+      expect(screen.getByText("3,150")).toBeTruthy();
+    });
+  });
+
+  it("suspends external updates during DOM compositionstart..compositionend", async () => {
+    const { rerender } = render(
+      <EditorCanvas
+        documentId="doc-ime"
+        markdown={"# Initial Title\n\nBase paragraph.\n"}
+      />
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText("Base paragraph.")).toBeTruthy();
+    });
+
+    const pm = document.querySelector(".quiet-prosemirror") as HTMLElement;
+    expect(pm).toBeTruthy();
+
+    // Begin Chinese IME composition
+    fireEvent.compositionStart(pm);
+
+    // Incoming external update while composing must NOT inject yet
+    rerender(
+      <EditorCanvas
+        documentId="doc-ime"
+        markdown={"# Initial Title\n\nUpdated by CLI during IME.\n"}
+      />
+    );
+
+    expect(screen.queryByText("Updated by CLI during IME.")).toBeNull();
+    expect(screen.getByText("Base paragraph.")).toBeTruthy();
+
+    // End IME composition -> deferred external update applies cleanly
+    fireEvent.compositionEnd(pm);
+
+    await waitFor(() => {
+      expect(screen.getByText("Updated by CLI during IME.")).toBeTruthy();
+    });
+  });
+
+  it("uploads pasted binary images via Uint8Array without base64", async () => {
+    const onUploadImage = vi
+      .fn()
+      .mockResolvedValue("assets/ab/abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789.png");
+
+    render(
+      <EditorCanvas
+        documentId="doc-img"
+        markdown={"Drop an image here.\n"}
+        onUploadImage={onUploadImage}
+        resolveAssetUrl={(src) =>
+          `quiet-asset://localhost/${src.replace(/^assets\//, "")}`
+        }
+      />
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText("Drop an image here.")).toBeTruthy();
+    });
+
+    const pm = document.querySelector(".quiet-prosemirror") as HTMLElement;
+    const rawBytes = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+    const file = new File([rawBytes], "diagram.png", { type: "image/png" });
+
+    // Dispatch synthetic paste event carrying a binary File item
+    const pasteEvent = new Event("paste", { bubbles: true, cancelable: true });
+    Object.defineProperty(pasteEvent, "clipboardData", {
+      value: {
+        getData: () => "",
+        items: [
+          {
+            kind: "file",
+            type: "image/png",
+            getAsFile: () => file,
+          },
+        ],
+      },
+    });
+    pm.dispatchEvent(pasteEvent);
+
+    await waitFor(() => {
+      expect(onUploadImage).toHaveBeenCalledTimes(1);
+    });
+
+    const [uploadedBytes, ext, mime] = onUploadImage.mock.calls[0];
+    expect(uploadedBytes).toBeInstanceOf(Uint8Array);
+    expect(Array.from(uploadedBytes as Uint8Array)).toEqual(Array.from(rawBytes));
+    expect(ext).toBe("png");
+    expect(mime).toBe("image/png");
+
+    await waitFor(() => {
+      const img = document.querySelector("img.quiet-editor-image") as HTMLImageElement | null;
+      expect(img).toBeTruthy();
+      expect(img?.getAttribute("src")).toContain("quiet-asset://localhost/ab/");
+      expect(img?.getAttribute("data-canonical-src")).toContain("assets/ab/");
+    });
+  });
+});

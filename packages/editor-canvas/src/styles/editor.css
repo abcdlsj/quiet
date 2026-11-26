@@ -1,0 +1,523 @@
+/*
+ * Quiet Editor Canvas Styles (`DESIGN.md` §6.1–6.4)
+ * Uses CSS variables from `@quiet/design-tokens/tokens.css`.
+ */
+
+.quiet-editor-root {
+  position: relative;
+  width: 100%;
+  color: var(--ink-primary);
+  font-family: var(--font-sans);
+  font-size: var(--text-body);
+  line-height: var(--leading-body);
+}
+
+.quiet-prosemirror {
+  outline: none;
+  min-height: 220px;
+}
+
+.quiet-editor-root--readonly .quiet-prosemirror {
+  min-height: 0;
+}
+
+.quiet-prosemirror > * {
+  position: relative;
+}
+
+.quiet-prosemirror p {
+  margin: 0 0 var(--paragraph-gap);
+}
+
+.quiet-prosemirror p.is-editor-empty:first-child::before {
+  content: attr(data-placeholder);
+  float: left;
+  height: 0;
+  pointer-events: none;
+  color: var(--ink-muted);
+}
+
+/* Heading scale & zero-jitter left-margin indicator (DESIGN.md §6.3) */
+.quiet-prosemirror h1 {
+  font-size: var(--text-h1);
+  font-weight: 600;
+  line-height: 1.35;
+  letter-spacing: -0.015em;
+  margin: 1.5em 0 0.5em;
+}
+
+.quiet-prosemirror h2 {
+  font-size: var(--text-h2);
+  font-weight: 600;
+  line-height: 1.4;
+  margin: 1.35em 0 0.45em;
+}
+
+.quiet-prosemirror h3 {
+  font-size: var(--text-h3);
+  font-weight: 600;
+  line-height: 1.45;
+  margin: 1.15em 0 0.4em;
+}
+
+.quiet-prosemirror .quiet-heading-active::before {
+  content: attr(data-heading-level);
+  position: absolute;
+  left: -36px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 26px;
+  text-align: right;
+  font-size: var(--text-micro);
+  font-weight: 500;
+  letter-spacing: 0.02em;
+  color: var(--ink-muted);
+  user-select: none;
+  pointer-events: none;
+  animation: quiet-fade-in 120ms ease;
+}
+
+@keyframes quiet-fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+.quiet-prosemirror blockquote {
+  margin: 0 0 var(--paragraph-gap);
+  padding: 2px 0 2px 16px;
+  border-left: 2px solid var(--hairline-subtle);
+  color: var(--ink-secondary);
+}
+
+.quiet-prosemirror ul,
+.quiet-prosemirror ol {
+  margin: 0 0 var(--paragraph-gap);
+  padding-left: 22px;
+}
+
+.quiet-prosemirror li {
+  margin-bottom: 3px;
+}
+
+.quiet-prosemirror li > p {
+  margin-bottom: 2px;
+}
+
+/* Task lists */
+.quiet-prosemirror ul[data-type="taskList"] {
+  list-style: none;
+  padding-left: 2px;
+}
+
+.quiet-prosemirror ul[data-type="taskList"] li {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.quiet-prosemirror ul[data-type="taskList"] li > label {
+  margin-top: 5px;
+  flex-shrink: 0;
+}
+
+.quiet-prosemirror ul[data-type="taskList"] li > label input[type="checkbox"] {
+  accent-color: var(--ink-primary);
+  cursor: pointer;
+}
+
+.quiet-prosemirror ul[data-type="taskList"] li[data-checked="true"] > div {
+  color: var(--ink-secondary);
+  text-decoration: line-through;
+}
+
+/* Inline marks */
+.quiet-prosemirror code {
+  font-family: var(--font-mono);
+  font-size: 0.87em;
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: var(--bg-sidebar);
+}
+
+.quiet-prosemirror mark {
+  background: var(--highlight-bg);
+  color: var(--highlight-ink);
+  border-radius: 3px;
+  padding: 0 2px;
+}
+
+.quiet-prosemirror a {
+  color: var(--ink-primary);
+  text-decoration: underline;
+  text-decoration-color: var(--ink-muted);
+  text-underline-offset: 3px;
+}
+
+.quiet-prosemirror pre {
+  margin: 0 0 var(--paragraph-gap);
+  padding: 14px 16px;
+  border-radius: var(--radius-item);
+  background: var(--bg-sidebar);
+  overflow-x: auto;
+  font-family: var(--font-mono);
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+.quiet-prosemirror pre code {
+  padding: 0;
+  background: transparent;
+}
+
+.quiet-prosemirror hr {
+  border: none;
+  border-top: 1px solid var(--hairline-subtle);
+  margin: 24px 0;
+}
+
+/* Standard GFM inline tables (Notion-style clean borders) */
+.quiet-prosemirror table:not(.quiet-view-table) {
+  width: 100%;
+  border-collapse: collapse;
+  margin: 12px 0 18px;
+  font-size: var(--text-ui);
+}
+
+.quiet-prosemirror table:not(.quiet-view-table) th,
+.quiet-prosemirror table:not(.quiet-view-table) td {
+  text-align: left;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--hairline-subtle);
+  vertical-align: top;
+}
+
+.quiet-prosemirror table:not(.quiet-view-table) th {
+  font-size: var(--text-meta);
+  font-weight: 600;
+  color: var(--ink-secondary);
+}
+
+/* Images (DESIGN.md §6.4) */
+.quiet-prosemirror .quiet-editor-image {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  margin: 14px 0;
+  border-radius: var(--radius-item);
+  cursor: zoom-in;
+}
+
+/* Consecutive images side-by-side when adjacent */
+.quiet-prosemirror .quiet-editor-image + .quiet-editor-image {
+  margin-top: 10px;
+}
+
+.quiet-upload-pill {
+  position: sticky;
+  top: 8px;
+  z-index: 20;
+  display: inline-flex;
+  align-items: center;
+  padding: 4px 10px;
+  margin-bottom: 8px;
+  border-radius: var(--radius-item);
+  background: var(--bg-sidebar);
+  box-shadow: var(--shadow-popover);
+  font-size: var(--text-meta);
+  color: var(--ink-secondary);
+}
+
+/* ============================================================================
+ * Selection Bubble Menu (DESIGN.md §6.4)
+ * ========================================================================== */
+
+.quiet-bubble-menu {
+  position: fixed;
+  transform: translateX(-50%);
+  z-index: 60;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 4px;
+  border-radius: 8px;
+  background: var(--bg-elevated);
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.08), 0 0 0 1px var(--hairline-subtle);
+}
+
+.quiet-bubble-btn {
+  width: 28px;
+  height: 28px;
+  border: none;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--ink-secondary);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+.quiet-bubble-btn:hover {
+  background: var(--bg-hover);
+  color: var(--ink-primary);
+}
+
+.quiet-bubble-btn.is-active {
+  background: var(--bg-active);
+  color: var(--ink-primary);
+}
+
+/* ============================================================================
+ * Declarative ```view Block (DESIGN.md §3.2 & §6.4)
+ * ========================================================================== */
+
+.quiet-view-block {
+  margin: 20px 0 24px;
+  user-select: none;
+}
+
+.quiet-view-block--error {
+  padding: 12px 14px;
+  border-radius: var(--radius-item);
+  background: var(--bg-sidebar);
+}
+
+.quiet-view-error-title {
+  font-size: var(--text-meta);
+  font-weight: 600;
+  color: var(--badge-rose-ink);
+  margin-bottom: 4px;
+}
+
+.quiet-view-error-msg {
+  margin: 0;
+  font-size: var(--text-meta);
+  color: var(--ink-secondary);
+}
+
+.quiet-view-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 8px;
+}
+
+.quiet-view-title-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.quiet-view-icon {
+  color: var(--ink-muted);
+}
+
+.quiet-view-title {
+  font-size: var(--text-ui);
+  font-weight: 600;
+  color: var(--ink-primary);
+}
+
+.quiet-view-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  opacity: 0;
+  transition: opacity 140ms ease;
+}
+
+.quiet-view-block:hover .quiet-view-actions,
+.quiet-view-block:focus-within .quiet-view-actions {
+  opacity: 1;
+}
+
+.quiet-view-attribution {
+  font-size: var(--text-micro);
+  color: var(--ink-muted);
+}
+
+.quiet-view-action-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 7px;
+  border: 1px solid var(--hairline-subtle);
+  border-radius: var(--radius-badge);
+  background: transparent;
+  color: var(--ink-secondary);
+  font-size: var(--text-micro);
+  cursor: pointer;
+}
+
+.quiet-view-action-btn:hover {
+  background: var(--bg-hover);
+  color: var(--ink-primary);
+}
+
+.quiet-view-table-scroll {
+  overflow-x: auto;
+}
+
+/* Borderless Notion-style table: no outer frame, no vertical gridlines */
+.quiet-view-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--text-ui);
+  line-height: 1.5;
+}
+
+.quiet-view-table thead th {
+  text-align: left;
+  padding: 8px 10px;
+  font-size: var(--text-meta);
+  font-weight: 500;
+  color: var(--ink-secondary);
+  border-bottom: 1px solid var(--hairline-subtle);
+  white-space: nowrap;
+}
+
+.quiet-view-table tbody tr {
+  border-bottom: 1px solid var(--hairline-subtle);
+  transition: background-color 100ms ease;
+}
+
+.quiet-view-table tbody tr:hover {
+  background: var(--bg-hover);
+}
+
+.quiet-view-table tbody td {
+  padding: 9px 10px;
+  min-height: 36px;
+  color: var(--ink-primary);
+  vertical-align: middle;
+}
+
+.quiet-view-col-num {
+  text-align: right !important;
+}
+
+.quiet-view-null {
+  color: var(--ink-muted);
+}
+
+.quiet-view-tags {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.quiet-view-empty {
+  padding: 16px 0;
+  font-size: var(--text-meta);
+  color: var(--ink-muted);
+}
+
+/* Gallery card grid layout */
+.quiet-view-gallery {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(195px, 1fr));
+  gap: 12px;
+}
+
+.quiet-view-card {
+  padding: 12px 14px;
+  border-radius: var(--radius-item);
+  background: var(--bg-sidebar);
+  border: 1px solid var(--hairline-subtle);
+}
+
+.quiet-view-card-title {
+  font-size: var(--text-ui);
+  font-weight: 600;
+  margin-bottom: 8px;
+}
+
+.quiet-view-card-fields {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.quiet-view-card-field {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: var(--text-meta);
+}
+
+.quiet-view-card-label {
+  color: var(--ink-secondary);
+}
+
+.quiet-view-card-value {
+  color: var(--ink-primary);
+}
+
+/* ============================================================================
+ * Full-Screen Image Lightbox (DESIGN.md §6.4)
+ * ========================================================================== */
+
+.quiet-lightbox {
+  position: fixed;
+  inset: 0;
+  z-index: 200;
+  background: rgba(12, 12, 12, 0.9);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+}
+
+.quiet-lightbox-bar {
+  position: fixed;
+  top: 16px;
+  left: 20px;
+  right: 20px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  color: #e5e5e5;
+  pointer-events: none;
+}
+
+.quiet-lightbox-meta {
+  font-size: var(--text-meta);
+  opacity: 0.85;
+}
+
+.quiet-lightbox-actions {
+  display: flex;
+  gap: 6px;
+  pointer-events: auto;
+}
+
+.quiet-lightbox-btn {
+  width: 32px;
+  height: 32px;
+  border: none;
+  border-radius: var(--radius-item);
+  background: rgba(255, 255, 255, 0.12);
+  color: #ffffff;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+.quiet-lightbox-btn:hover {
+  background: rgba(255, 255, 255, 0.22);
+}
+
+.quiet-lightbox-img {
+  max-width: 90vw;
+  max-height: 86vh;
+  border-radius: var(--radius-item);
+  transition: transform 90ms ease-out;
+  user-select: none;
+}
