@@ -3,11 +3,9 @@ import { EditorCanvas } from "@quiet/editor-canvas";
 import {
   ChevronDown,
   ChevronRight,
-  FileText,
   Link2,
   Maximize2,
   Minimize2,
-  Plus,
   X,
 } from "lucide-react";
 import { api } from "../api";
@@ -17,6 +15,7 @@ import { formatCount, formatTimestamp } from "../utils/format";
 import { findAncestorTrail } from "../utils/properties";
 import { prefersReducedMotion } from "../state/motion";
 import { PageProperties } from "./PageProperties";
+import { SubpagesSection } from "./SubpagesSection";
 
 interface DocumentViewProps {
   detail: DocumentDetail | null;
@@ -74,6 +73,7 @@ export function DocumentView({
   const [titleDraft, setTitleDraft] = useState("");
   const calmTimerRef = useRef<number | null>(null);
   const measureRef = useRef<HTMLDivElement>(null);
+  const scrollRef = useRef<HTMLDivElement>(null);
   const shownDocId = detail?.record.id ?? null;
 
   // Page open: fade the column up with a composited (transform/opacity) Web
@@ -158,7 +158,6 @@ export function DocumentView({
 
   const { record, children, backlinks } = detail;
   const trail = record.kind === "page" && pageTree ? findAncestorTrail(pageTree, record.id) : [];
-  const totalSubChars = children.reduce((sum, c) => sum + c.total_char_count, 0);
 
   const commitTitleIfChanged = () => {
     if (readOnly || !onSaveDocument) return;
@@ -170,6 +169,7 @@ export function DocumentView({
 
   return (
     <div
+      ref={scrollRef}
       className={`canvas-scroll ${calmTyping ? "canvas-scroll--calm" : ""}`}
       onMouseMove={handlePointerWake}
     >
@@ -290,50 +290,15 @@ export function DocumentView({
 
         {/* Automatic borderless child chapters list for parent pages (DESIGN.md §7.2) */}
         {record.kind === "page" && (children.length > 0 || (!readOnly && onCreateSubpage)) && (
-          <section className="doc-children" aria-label="Subpages">
-            <div className="doc-section-header">
-              <span>Subpages</span>
-              <div className="doc-section-right">
-                {children.length > 0 && (
-                  <span className="tabular-nums">
-                    {children.length} {children.length === 1 ? "page" : "pages"} ·{" "}
-                    {formatCount(totalSubChars)} chars
-                  </span>
-                )}
-                {!readOnly && onCreateSubpage && (
-                  <button
-                    type="button"
-                    className="icon-btn icon-btn--sm"
-                    onClick={() => void onCreateSubpage(record.id)}
-                    title="Add subpage"
-                    aria-label="Add subpage"
-                  >
-                    <Plus size={ICON_SM} strokeWidth={ICON_STROKE} />
-                  </button>
-                )}
-              </div>
-            </div>
-            {children.length > 0 && (
-              <div className="doc-children-list">
-                {children.map((child) => (
-                  <button
-                    key={child.id}
-                    type="button"
-                    className="doc-child-row"
-                    onClick={(e) => onSelectPage(child.id, e.altKey)}
-                  >
-                    <span className="doc-child-left">
-                      <FileText size={ICON} strokeWidth={ICON_STROKE} />
-                      <span className="doc-child-title">{child.title}</span>
-                    </span>
-                    <span className="doc-child-chars tabular-nums">
-                      {formatCount(child.total_char_count)}
-                    </span>
-                  </button>
-                ))}
-              </div>
-            )}
-          </section>
+          <SubpagesSection
+            pageId={record.id}
+            children={children}
+            scrollRef={scrollRef}
+            onSelectPage={onSelectPage}
+            onCreateSubpage={
+              !readOnly && onCreateSubpage ? (pid) => void onCreateSubpage(pid) : undefined
+            }
+          />
         )}
 
         {/* Restrained collapsible backlinks footer (DESIGN.md §3.3) */}

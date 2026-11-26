@@ -2088,3 +2088,101 @@ button.doc-crumb:hover:not(:disabled) {
     scroll-behavior: auto !important;
   }
 }
+
+/* ============================================================================
+ * Card grid view (masonry, virtualized)
+ * ========================================================================== */
+
+.segmented--icons .segmented-btn {
+  width: 28px;
+  padding: 0;
+  justify-content: center;
+}
+
+.stream-measure--grid {
+  max-width: 1040px;
+}
+
+.card-grid {
+  position: relative;
+  width: 100%;
+}
+
+.note-card {
+  position: absolute;
+  top: 0;
+  left: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 14px 14px;
+  border-radius: var(--radius-card);
+  background: var(--bg-canvas);
+  box-shadow: 0 0 0 1px var(--hairline-subtle), 0 1px 2px rgba(0, 0, 0, 0.03);
+  cursor: pointer;
+  outline: none;
+  contain: layout paint style;
+}
+
+.note-card:hover {
+  background: var(--bg-canvas-warm);
+  box-shadow: 0 0 0 1px var(--hairline-subtle), 0 2px 8px rgba(0, 0, 0, 0.06);
+}
+
+.note-card:focus-visible {
+  box-shadow: 0 0 0 2px var(--selection-bg);
+}
+
+.note-card-title {
+  margin: 0;
+  font-family: var(--font-content);
+  font-size: 15px;
+  line-height: 22px;
+  font-weight: 600;
+  color: var(--ink-primary);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.note-card-body {
+  margin: 0;
+  font-family: var(--font-content);
+  font-size: 13.5px;
+  line-height: 21px;
+  color: var(--ink-primary);
+  white-space: pre-line;
+  overflow-wrap: break-word;
+  line-break: strict;
+  text-autospace: normal;
+  display: -webkit-box;
+  -webkit-line-clamp: 9;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.note-card-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 4px;
+  min-height: 24px;
+  align-items: center;
+}
+
+.note-card-meta {
+  height: 20px;
+  margin-top: 4px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: var(--text-micro);
+  line-height: var(--leading-micro);
+  color: var(--ink-muted);
+}
+
+.doc-children--grid .card-grid {
+  margin-top: 4px;
+}

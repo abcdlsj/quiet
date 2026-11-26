@@ -1,0 +1,39 @@
+import { LayoutGrid, List } from "lucide-react";
+import type { ListViewMode } from "../utils/viewMode";
+import { ICON_SM, ICON_STROKE } from "../ui/icons";
+
+/** Two-icon segmented switch between list and card grid. */
+export function ViewModeToggle({
+  mode,
+  onChange,
+}: {
+  mode: ListViewMode;
+  onChange: (mode: ListViewMode) => void;
+}) {
+  return (
+    <div className="segmented segmented--icons" role="radiogroup" aria-label="Layout">
+      <button
+        type="button"
+        role="radio"
+        aria-checked={mode === "list"}
+        aria-label="List view"
+        title="List view"
+        className={`segmented-btn ${mode === "list" ? "segmented-btn--active" : ""}`}
+        onClick={() => onChange("list")}
+      >
+        <List size={ICON_SM} strokeWidth={ICON_STROKE} />
+      </button>
+      <button
+        type="button"
+        role="radio"
+        aria-checked={mode === "grid"}
+        aria-label="Grid view"
+        title="Grid view"
+        className={`segmented-btn ${mode === "grid" ? "segmented-btn--active" : ""}`}
+        onClick={() => onChange("grid")}
+      >
+        <LayoutGrid size={ICON_SM} strokeWidth={ICON_STROKE} />
+      </button>
+    </div>
+  );
+}

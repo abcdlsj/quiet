@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { EditorCanvas } from "@quiet/editor-canvas";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import {
@@ -19,6 +19,9 @@ import {
   formatTimestamp,
 } from "../utils/format";
 import { resolveDesktopAssetUrl } from "./DocumentView";
+import { CardGrid, type CardItem } from "./CardGrid";
+import { ViewModeToggle } from "./ViewModeToggle";
+import { loadViewMode, saveViewMode, type ListViewMode } from "../utils/viewMode";
 import { ICON_SM, ICON_STROKE } from "../ui/icons";
 
 interface StreamTimelineProps {
@@ -73,9 +76,34 @@ export function StreamTimeline({
   const [highlightedId, setHighlightedId] = useState<string | null>(null);
 
   const displayedItems = reviewMode ? reviewItems : items;
+  const [viewMode, setViewMode] = useState<ListViewMode>(() => loadViewMode("stream"));
+  const isGrid = viewMode === "grid";
+  const changeViewMode = (mode: ListViewMode) => {
+    setViewMode(mode);
+    saveViewMode("stream", mode);
+  };
+
+  const cardItems = useMemo<CardItem[]>(
+    () =>
+      isGrid
+        ? displayedItems.map((r) => ({
+            id: r.id,
+            title: r.title,
+            excerpt: r.excerpt,
+            tags: r.tags,
+            metaLeft: formatTimestamp(r.created_ms),
+            metaRight: `${formatCount(r.char_count)} chars`,
+          }))
+        : [],
+    [displayedItems, isGrid]
+  );
+  const recordsById = useMemo(
+    () => new Map(displayedItems.map((r) => [r.id, r])),
+    [displayedItems]
+  );
 
   const virtualizer = useVirtualizer({
-    count: displayedItems.length,
+    count: isGrid ? 0 : displayedItems.length,
     getScrollElement: () => scrollRef.current,
     estimateSize: () => 136,
     overscan: 8,
@@ -206,13 +234,14 @@ export function StreamTimeline({
   return (
     <div className="stream-shell">
       <div ref={scrollRef} className="canvas-scroll">
-        <div className="stream-measure view-enter">
+        <div className={`stream-measure view-enter ${isGrid ? "stream-measure--grid" : ""}`}>
           {/* Stream header with restrained review buttons */}
           <header className="stream-header">
             <div className="stream-header-row">
               <h1 className="stream-heading">Stream &amp; Notes</h1>
 
               <div className="stream-header-actions">
+                <ViewModeToggle mode={viewMode} onChange={changeViewMode} />
                 {reviewMode ? (
                   <>
                     <button
@@ -330,8 +359,22 @@ export function StreamTimeline({
             </div>
           )}
 
-          {/* Virtualized list */}
-          {displayedItems.length === 0 ? (
+          {/* Virtualized list or masonry card grid */}
+          {isGrid && displayedItems.length > 0 ? (
+            <CardGrid
+              items={cardItems}
+              scrollRef={scrollRef}
+              ariaLabel="Stream notes"
+              onOpen={(id, fullPage) => {
+                const rec = recordsById.get(id);
+                if (rec) {
+                  onSelectEntry?.(rec);
+                  onOpenEntry?.(rec, !fullPage);
+                }
+              }}
+              onEndReached={reviewMode ? undefined : onLoadMore}
+            />
+          ) : displayedItems.length === 0 ? (
             <div className="stream-empty">
               No stream entries yet. Press <kbd>N</kbd> or run{" "}
               <code>quiet add &quot;First note&quot;</code> to begin.
@@ -494,7 +537,7 @@ export function StreamTimeline({
       </div>
 
       {/* Right-edge hover-reveal Year-Month Scrubber Ruler (DESIGN.md §7.2) */}
-      {!reviewMode && months.length > 1 && (
+      {!reviewMode && !isGrid && months.length > 1 && (
         <nav className="month-ruler" aria-label="Jump to month">
           {months.slice(0, 28).map((bucket) => {
             const isCurrent = bucket.month === activeMonth;

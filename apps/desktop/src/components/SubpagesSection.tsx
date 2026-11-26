@@ -1,0 +1,114 @@
+import { useMemo, useState, type RefObject } from "react";
+import { FileText, Plus } from "lucide-react";
+import type { PageTreeNode } from "../types";
+import { ICON, ICON_SM, ICON_STROKE } from "../ui/icons";
+import { formatCount } from "../utils/format";
+import { loadViewMode, saveViewMode, type ListViewMode } from "../utils/viewMode";
+import { CardGrid, type CardItem } from "./CardGrid";
+import { ViewModeToggle } from "./ViewModeToggle";
+
+interface SubpagesSectionProps {
+  pageId: string;
+  children: PageTreeNode[];
+  scrollRef: RefObject<HTMLElement | null>;
+  onSelectPage: (id: string, openInPeek?: boolean) => void;
+  onCreateSubpage?: (parentId: string) => void;
+}
+
+/**
+ * The page's own collection header and its child pages (DESIGN.md §7.2: a
+ * borderless chapter list), switchable to a card grid; the choice is persisted
+ * per page, and pages never toggled inherit the last page-list choice.
+ */
+export function SubpagesSection({
+  pageId,
+  children,
+  scrollRef,
+  onSelectPage,
+  onCreateSubpage,
+}: SubpagesSectionProps) {
+  const scope = `subpages:${pageId}`;
+  const [modeState, setModeState] = useState<{ scope: string; mode: ListViewMode }>(() => ({
+    scope,
+    mode: loadViewMode(scope, "subpages"),
+  }));
+  // Re-read the saved mode when the section is reused for a different page.
+  const mode = modeState.scope === scope ? modeState.mode : loadViewMode(scope, "subpages");
+  const changeMode = (next: ListViewMode) => {
+    setModeState({ scope, mode: next });
+    saveViewMode(scope, next, undefined, "subpages");
+  };
+
+  const totalSubChars = children.reduce((sum, c) => sum + c.total_char_count, 0);
+  const cards = useMemo<CardItem[]>(
+    () =>
+      children.map((c) => ({
+        id: c.id,
+        title: c.title,
+        excerpt: c.excerpt,
+        tags: [],
+        metaLeft:
+          c.children.length > 0
+            ? `${c.children.length} ${c.children.length === 1 ? "subpage" : "subpages"}`
+            : "",
+        metaRight: `${formatCount(c.total_char_count)} chars`,
+      })),
+    [children]
+  );
+
+  return (
+    <section className={`doc-children ${mode === "grid" ? "doc-children--grid" : ""}`} aria-label="Subpages">
+      <div className="doc-section-header">
+        <span>Subpages</span>
+        <div className="doc-section-right">
+          {children.length > 0 && (
+            <span className="tabular-nums">
+              {children.length} {children.length === 1 ? "page" : "pages"} ·{" "}
+              {formatCount(totalSubChars)} chars
+            </span>
+          )}
+          {children.length > 0 && <ViewModeToggle mode={mode} onChange={changeMode} />}
+          {onCreateSubpage && (
+            <button
+              type="button"
+              className="icon-btn icon-btn--sm"
+              onClick={() => onCreateSubpage(pageId)}
+              title="Add subpage"
+              aria-label="Add subpage"
+            >
+              <Plus size={ICON_SM} strokeWidth={ICON_STROKE} />
+            </button>
+          )}
+        </div>
+      </div>
+      {children.length > 0 &&
+        (mode === "grid" ? (
+          <CardGrid
+            items={cards}
+            scrollRef={scrollRef}
+            ariaLabel="Subpages"
+            onOpen={(id, fullPage) => onSelectPage(id, !fullPage)}
+          />
+        ) : (
+          <div className="doc-children-list">
+            {children.map((child) => (
+              <button
+                key={child.id}
+                type="button"
+                className="doc-child-row"
+                onClick={(e) => onSelectPage(child.id, e.altKey)}
+              >
+                <span className="doc-child-left">
+                  <FileText size={ICON} strokeWidth={ICON_STROKE} />
+                  <span className="doc-child-title">{child.title}</span>
+                </span>
+                <span className="doc-child-chars tabular-nums">
+                  {formatCount(child.total_char_count)}
+                </span>
+              </button>
+            ))}
+          </div>
+        ))}
+    </section>
+  );
+}
