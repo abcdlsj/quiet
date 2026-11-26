@@ -98,8 +98,12 @@ async function connect(wsUrl) {
   return { send, on, evaluate, screenshot, sleep };
 }
 
-export async function openApp(client, { url, scheme = "light", width = 1280, height = 820, reducedMotion = false }) {
-  const mock = readFileSync(new URL("./mock-tauri.js", import.meta.url), "utf8");
+export async function openApp(
+  client,
+  { url, scheme = "light", width = 1280, height = 820, reducedMotion = false, preamble = "" }
+) {
+  // `preamble` runs before the mock (e.g. `window.__QUIET_MOCK_STREAM_COUNT__ = 1500;`).
+  const mock = preamble + readFileSync(new URL("./mock-tauri.js", import.meta.url), "utf8");
   await client.send("Page.enable");
   await client.send("Runtime.enable");
   await client.send("Emulation.setDeviceMetricsOverride", {
@@ -114,7 +118,16 @@ export async function openApp(client, { url, scheme = "light", width = 1280, hei
       { name: "prefers-reduced-motion", value: reducedMotion ? "reduce" : "no-preference" },
     ],
   });
-  await client.send("Page.addScriptToEvaluateOnNewDocument", { source: mock });
+  // Replace (not stack) the mock when a session opens the app more than once.
+  if (client.mockScriptId) {
+    await client.send("Page.removeScriptToEvaluateOnNewDocument", {
+      identifier: client.mockScriptId,
+    });
+  }
+  const { identifier } = await client.send("Page.addScriptToEvaluateOnNewDocument", {
+    source: mock,
+  });
+  client.mockScriptId = identifier;
   await client.send("Page.navigate", { url });
   for (let i = 0; i < 100; i += 1) {
     const ready = await client

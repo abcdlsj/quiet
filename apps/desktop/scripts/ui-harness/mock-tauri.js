@@ -57,7 +57,10 @@
       const tag = pick(TAGS);
       if (!tags.includes(tag)) tags.push(tag);
     }
-    const edited = rand() > 0.7 ? created + Math.floor(rand() * 40) * DAY : created;
+    // Some notes get a later edit; edits that would land after "now" are dropped
+    // rather than clamped, which would pile them all onto today.
+    const laterEdit = created + Math.floor(rand() * 40) * DAY;
+    const edited = rand() > 0.7 && laterEdit <= NOW ? laterEdit : created;
     stream.push({
       id: makeId("01JSTREAM", i),
       rel_path: `stream/${new Date(created).toISOString().slice(0, 7)}/${makeId("01JSTREAM", i)}.md`,
