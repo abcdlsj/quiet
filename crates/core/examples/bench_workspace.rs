@@ -182,7 +182,7 @@ fn seed_workspace(root: &Path, stream_count: usize) -> Result<(), Box<dyn std::e
     )?;
     fs::write(
         novel_dir.join("人物与伏笔设定表.md"),
-        "---\nid: PAGE_CAST\ntags: [设定集]\n---\n\n# 人物与伏笔设定表\n\n核心人物档案与伏笔回收进度，供外部 Agent 通过 `quiet upsert-view` 维护。\n",
+        "---\nid: PAGE_CAST\ntags: [设定集]\n---\n\n# 人物与伏笔设定表\n\n## 核心角色追踪\n\n核心人物档案与伏笔回收进度，供外部 Agent 通过 `quiet upsert-view` 维护。\n\n```view\nid: character-status\ntitle: Core Character Status\nlayout: table\nupdated_by: agent\ncolumns:\n  - key: name\n    label: Character\n    type: text\n    width: 140\n  - key: faction\n    label: Faction\n    type: badge\n  - key: chapter\n    label: Last Seen\n    type: text\n  - key: mentions\n    label: Mentions\n    type: number\nrows:\n  - name: 林测\n    faction: { text: Observatory, color: blue }\n    chapter: Chapter 12\n    mentions: 148\n  - name: 周烬\n    faction: { text: Old Council, color: amber }\n    chapter: Chapter 11\n    mentions: 63\n```\n",
     )?;
     fs::write(
         root.join("pages/Architecture.md"),

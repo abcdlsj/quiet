@@ -25,6 +25,16 @@ export const api = {
     return invoke<void>("report_bench_metrics", { report });
   },
 
+  verifyM2Action(
+    action: string,
+    payload: Record<string, unknown>
+  ): Promise<Record<string, unknown>> {
+    return invoke<Record<string, unknown>>("verify_m2_action", {
+      action,
+      payload,
+    });
+  },
+
   listStream(options: StreamListOptions = {}): Promise<StreamListResult> {
     return invoke<StreamListResult>("list_stream", { options });
   },

@@ -30,6 +30,7 @@ struct WorkspaceInfoResponse {
     stats: WorkspaceStats,
     startup_ms: f64,
     bench_mode: bool,
+    verify_mode: bool,
 }
 
 #[derive(Serialize)]
@@ -43,16 +44,144 @@ async fn get_workspace_info(state: State<'_, AppState>) -> Result<WorkspaceInfoR
     let ws = state.current_workspace();
     let started_at = state.started_at;
     let bench_mode = std::env::var_os("QUIET_BENCH_REPORT").is_some();
+    let verify_mode = std::env::var_os("QUIET_VERIFY_DIR").is_some();
     tauri::async_runtime::spawn_blocking(move || {
         let stats = ws.stats().map_err(|e| e.to_string())?;
         Ok(WorkspaceInfoResponse {
             stats,
             startup_ms: started_at.elapsed().as_secs_f64() * 1000.0,
             bench_mode,
+            verify_mode,
         })
     })
     .await
     .map_err(|e| e.to_string())?
+}
+
+/// Opt-in macOS verification helper (strictly inert unless `QUIET_VERIFY_DIR` is set).
+#[tauri::command]
+async fn verify_m2_action(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    action: String,
+    payload: serde_json::Value,
+) -> Result<serde_json::Value, String> {
+    let Some(verify_dir) = std::env::var_os("QUIET_VERIFY_DIR") else {
+        return Err("QUIET_VERIFY_DIR is not enabled".to_string());
+    };
+    let verify_dir = PathBuf::from(verify_dir);
+    fs::create_dir_all(&verify_dir).map_err(|e| e.to_string())?;
+
+    match action.as_str() {
+        "screenshot" => {
+            let name = payload["name"].as_str().unwrap_or("capture").to_string();
+            let out_path = verify_dir.join(format!("{name}.png"));
+            if let Some(win) = app.get_webview_window("main") {
+                let _ = win.show();
+                let _ = win.set_focus();
+            }
+            let pid = std::process::id();
+            let out_clone = out_path.clone();
+            let captured = tauri::async_runtime::spawn_blocking(move || {
+                std::thread::sleep(std::time::Duration::from_millis(250));
+                capture_macos_window(pid, &out_clone)
+            })
+            .await
+            .map_err(|e| e.to_string())??;
+            Ok(serde_json::json!({
+                "path": out_path.to_string_lossy(),
+                "captured": captured
+            }))
+        }
+        "run_cli_upsert_view" => {
+            let cli_bin = std::env::var("QUIET_VERIFY_CLI_BIN")
+                .map_err(|_| "QUIET_VERIFY_CLI_BIN not set".to_string())?;
+            let ws_root = state.current_workspace().root().to_path_buf();
+            let target = payload["target"].as_str().unwrap_or_default().to_string();
+            let view_id = payload["view_id"].as_str().unwrap_or_default().to_string();
+            let yaml = payload["yaml"].as_str().unwrap_or_default().to_string();
+
+            let stdout = tauri::async_runtime::spawn_blocking(move || {
+                use std::io::Write;
+                use std::process::{Command, Stdio};
+                let mut child = Command::new(&cli_bin)
+                    .args([
+                        "--workspace",
+                        ws_root.to_string_lossy().as_ref(),
+                        "upsert-view",
+                        &target,
+                        "--view-id",
+                        &view_id,
+                    ])
+                    .stdin(Stdio::piped())
+                    .stdout(Stdio::piped())
+                    .stderr(Stdio::piped())
+                    .spawn()
+                    .map_err(|e| e.to_string())?;
+                if let Some(stdin) = child.stdin.as_mut() {
+                    stdin
+                        .write_all(yaml.as_bytes())
+                        .map_err(|e| e.to_string())?;
+                }
+                let output = child.wait_with_output().map_err(|e| e.to_string())?;
+                if !output.status.success() {
+                    return Err(String::from_utf8_lossy(&output.stderr).into_owned());
+                }
+                Ok::<String, String>(String::from_utf8_lossy(&output.stdout).into_owned())
+            })
+            .await
+            .map_err(|e| e.to_string())??;
+
+            Ok(serde_json::json!({ "stdout": stdout }))
+        }
+        "finish" => {
+            let report_path = verify_dir.join("verify-report.json");
+            let text = serde_json::to_string_pretty(&payload).map_err(|e| e.to_string())?;
+            fs::write(&report_path, text).map_err(|e| e.to_string())?;
+            app.exit(0);
+            Ok(serde_json::json!({ "report": report_path.to_string_lossy() }))
+        }
+        other => Err(format!("unknown verify action: {other}")),
+    }
+}
+
+#[cfg(target_os = "macos")]
+fn capture_macos_window(pid: u32, out_path: &Path) -> Result<bool, String> {
+    use std::process::Command;
+
+    let swift_script = format!(
+        "import CoreGraphics\n\
+         if let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] {{\n\
+           for w in list {{\n\
+             if let owner = w[kCGWindowOwnerPID as String] as? Int, owner == {pid},\n\
+                let layer = w[kCGWindowLayer as String] as? Int, layer == 0,\n\
+                let wid = w[kCGWindowNumber as String] as? Int {{\n\
+               print(wid)\n\
+               break\n\
+             }}\n\
+           }}\n\
+         }}"
+    );
+
+    let wid_out = Command::new("swift")
+        .args(["-e", &swift_script])
+        .output()
+        .map_err(|e| e.to_string())?;
+    let wid = String::from_utf8_lossy(&wid_out.stdout).trim().to_string();
+    if wid.is_empty() {
+        return Ok(false);
+    }
+
+    let status = Command::new("screencapture")
+        .args(["-x", "-o", "-l", &wid, out_path.to_string_lossy().as_ref()])
+        .status()
+        .map_err(|e| e.to_string())?;
+    Ok(status.success() && out_path.is_file())
+}
+
+#[cfg(not(target_os = "macos"))]
+fn capture_macos_window(_pid: u32, _out_path: &Path) -> Result<bool, String> {
+    Ok(false)
 }
 
 #[tauri::command]
@@ -461,6 +590,7 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             get_workspace_info,
+            verify_m2_action,
             report_bench_metrics,
             list_stream,
             get_stream_months,

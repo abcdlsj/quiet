@@ -303,7 +303,8 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
+  flex-wrap: wrap;
+  gap: 8px 12px;
   margin-bottom: 8px;
 }
 
@@ -327,6 +328,7 @@
   display: inline-flex;
   align-items: center;
   gap: 6px;
+  flex-shrink: 0;
   opacity: 0;
   transition: opacity 140ms ease;
 }
@@ -339,6 +341,7 @@
 .quiet-view-attribution {
   font-size: var(--text-micro);
   color: var(--ink-muted);
+  white-space: nowrap;
 }
 
 .quiet-view-action-btn {

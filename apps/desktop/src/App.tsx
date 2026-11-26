@@ -7,6 +7,7 @@ import { QuickCaptureModal } from "./components/QuickCaptureModal";
 import { SearchModal } from "./components/SearchModal";
 import { Sidebar } from "./components/Sidebar";
 import { StreamTimeline } from "./components/StreamTimeline";
+import { runM2LiveVerification } from "./verifyM2";
 import type {
   ActiveRoute,
   DocumentDetail,
@@ -69,6 +70,7 @@ export function App() {
 
   const loadingMoreRef = useRef(false);
   const benchRanRef = useRef(false);
+  const verifyRanRef = useRef(false);
   const activeDocRef = useRef<DocumentDetail | null>(null);
   activeDocRef.current = activeDoc;
   const splitDocRef = useRef<DocumentDetail | null>(null);
@@ -188,6 +190,18 @@ export function App() {
       })();
     } else {
       void hydrateRest();
+      if (info.verify_mode && !verifyRanRef.current) {
+        verifyRanRef.current = true;
+        void runM2LiveVerification({
+          setTheme,
+          setSearchOpen,
+          navigate: (route) => {
+            setHistory((prev) => [...prev, route]);
+            setHistoryIndex((idx) => idx + 1);
+          },
+          openSplit: setSplitDocId,
+        });
+      }
     }
   }, []);
 
