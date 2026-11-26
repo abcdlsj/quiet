@@ -36,11 +36,11 @@ interface SidebarProps {
   streamCount: number;
   pageTree: PageTreeNode[];
   activeRoute: ActiveRoute;
-  splitDocId: string | null;
+  peekDocId: string | null;
   theme: ThemeMode;
   workspacePath: string;
   onSelectStream: () => void;
-  onSelectPage: (id: string, openInSplit?: boolean) => void;
+  onSelectPage: (id: string, openInPeek?: boolean) => void;
   onCreatePage: (parentId: string | null) => void;
   onMovePage: (pageId: string, newParentId: string | null, newIndex: number) => void;
   onOpenSearch: () => void;
@@ -60,7 +60,7 @@ export function Sidebar({
   streamCount,
   pageTree,
   activeRoute,
-  splitDocId,
+  peekDocId,
   theme,
   workspacePath,
   onSelectStream,
@@ -216,7 +216,7 @@ export function Sidebar({
               siblingIndex={index}
               depth={0}
               activePageId={activeRoute.view === "page" ? activeRoute.id : null}
-              splitDocId={splitDocId}
+              peekDocId={peekDocId}
               expandedIds={expandedIds}
               draggingId={draggingId}
               dropHint={dropHint}
@@ -343,12 +343,12 @@ interface TreeItemProps {
   siblingIndex: number;
   depth: number;
   activePageId: string | null;
-  splitDocId: string | null;
+  peekDocId: string | null;
   expandedIds: Record<string, boolean>;
   draggingId: string | null;
   dropHint: DropHint | null;
   onToggleExpand: (id: string, evt: MouseEvent) => void;
-  onSelectPage: (id: string, openInSplit?: boolean) => void;
+  onSelectPage: (id: string, openInPeek?: boolean) => void;
   onCreateSubpage: (parentId: string) => void;
   onDragStartNode: (id: string) => void;
   onDragOverNode: (hint: DropHint | null) => void;
@@ -367,7 +367,7 @@ function TreeItem({
   siblingIndex,
   depth,
   activePageId,
-  splitDocId,
+  peekDocId,
   expandedIds,
   draggingId,
   dropHint,
@@ -382,7 +382,7 @@ function TreeItem({
   const hasChildren = node.children.length > 0;
   const isExpanded = Boolean(expandedIds[node.id]);
   const isActive = activePageId === node.id;
-  const isSplit = splitDocId === node.id;
+  const isPeeked = peekDocId === node.id;
   const isDragging = draggingId === node.id;
   const activeDropPos = dropHint?.targetId === node.id ? dropHint.position : null;
 
@@ -400,7 +400,7 @@ function TreeItem({
         className={[
           "tree-row",
           isActive ? "tree-row--active" : "",
-          isSplit ? "tree-row--split" : "",
+          isPeeked ? "tree-row--peek" : "",
           isDragging ? "tree-row--dragging" : "",
           activeDropPos === "before" ? "tree-row--drop-before" : "",
           activeDropPos === "inside" ? "tree-row--drop-inside" : "",
@@ -433,7 +433,7 @@ function TreeItem({
         }}
         onDragEnd={onDragEndNode}
         onClick={(e) => onSelectPage(node.id, e.altKey)}
-        title={`${node.title} (⌥Click for split view)`}
+        title={`${node.title} (⌥Click to open in side peek)`}
       >
         {hasChildren ? (
           <button
@@ -474,7 +474,7 @@ function TreeItem({
               siblingIndex={idx}
               depth={depth + 1}
               activePageId={activePageId}
-              splitDocId={splitDocId}
+              peekDocId={peekDocId}
               expandedIds={expandedIds}
               draggingId={draggingId}
               dropHint={dropHint}

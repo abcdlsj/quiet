@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useReducer, useRef, useState } from "react";
 import { PanelLeftOpen } from "lucide-react";
 import { api } from "./api";
 import { DocumentView } from "./components/DocumentView";
@@ -6,6 +6,9 @@ import { PromoteModal } from "./components/PromoteModal";
 import { QuickCaptureModal } from "./components/QuickCaptureModal";
 import { SearchModal } from "./components/SearchModal";
 import { SettingsModal } from "./components/SettingsModal";
+import { SidePeek } from "./components/SidePeek";
+import { INITIAL_PEEK, computePeekLayout, peekReducer } from "./state/peek";
+import { useElementWidth } from "./state/useElementWidth";
 import { Sidebar } from "./components/Sidebar";
 import { StreamTimeline } from "./components/StreamTimeline";
 import { runM2LiveVerification } from "./verifyM2";
@@ -61,10 +64,17 @@ export function App() {
   const [activeDoc, setActiveDoc] = useState<DocumentDetail | null>(null);
   const [docLoading, setDocLoading] = useState(false);
 
-  // Side-by-side Split Reference Pane (DESIGN.md §7.2)
-  const [splitDocId, setSplitDocId] = useState<string | null>(null);
-  const [splitDoc, setSplitDoc] = useState<DocumentDetail | null>(null);
-  const [splitLoading, setSplitLoading] = useState(false);
+  // Side peek: right-side slide-in detail panel (replaces the M2 Split Reference
+  // Pane; DESIGN.md §7.2, docs/DECISIONS.md §8).
+  const [peek, dispatchPeek] = useReducer(peekReducer, INITIAL_PEEK);
+  const peekDocId = peek.docId;
+  const [peekDoc, setPeekDoc] = useState<DocumentDetail | null>(null);
+  const [peekLoading, setPeekLoading] = useState(false);
+  const panesRef = useRef<HTMLDivElement>(null);
+  const panesWidth = useElementWidth(panesRef);
+  const peekLayout = computePeekLayout(panesWidth);
+  const openPeek = useCallback((id: string) => dispatchPeek({ type: "open", docId: id }), []);
+  const closePeek = useCallback(() => dispatchPeek({ type: "close" }), []);
 
   // Selected stream entry for Cmd+Shift+P promotion
   const [selectedStreamEntry, setSelectedStreamEntry] = useState<DocumentRecord | null>(
@@ -83,8 +93,8 @@ export function App() {
   const verifyRanRef = useRef(false);
   const activeDocRef = useRef<DocumentDetail | null>(null);
   activeDocRef.current = activeDoc;
-  const splitDocRef = useRef<DocumentDetail | null>(null);
-  splitDocRef.current = splitDoc;
+  const peekDocRef = useRef<DocumentDetail | null>(null);
+  peekDocRef.current = peekDoc;
 
   // Sync theme attribute to <html>
   useEffect(() => {
@@ -215,7 +225,7 @@ export function App() {
             setHistory((prev) => [...prev, route]);
             setHistoryIndex((idx) => idx + 1);
           },
-          openSplit: setSplitDocId,
+          openSplit: (id) => (id ? openPeek(id) : closePeek()),
         });
       }
     }
@@ -255,8 +265,8 @@ export function App() {
             .catch(() => {});
         }
 
-        // Live-reload right split reference pane if updated externally.
-        const curSplit = splitDocRef.current;
+        // Live-reload the side peek document if updated externally.
+        const curSplit = peekDocRef.current;
         if (
           curSplit &&
           (isFullSync || evt.changed_paths.includes(curSplit.record.rel_path))
@@ -264,7 +274,7 @@ export function App() {
           api
             .readDocument(curSplit.record.id)
             .then((fresh) => {
-              if (active) setSplitDoc(fresh);
+              if (active) setPeekDoc(fresh);
             })
             .catch(() => {});
         }
@@ -281,7 +291,7 @@ export function App() {
       active = false;
       unlisten?.();
     };
-  }, [refreshWorkspace]);
+  }, [closePeek, openPeek, refreshWorkspace]);
 
   // Load selected structured page on demand.
   useEffect(() => {
@@ -303,26 +313,26 @@ export function App() {
     };
   }, [activeRoute]);
 
-  // Load split reference pane document on demand.
+  // Load the side peek document on demand (kept while the panel slides out).
   useEffect(() => {
-    if (!splitDocId) {
-      setSplitDoc(null);
+    if (!peekDocId) {
+      setPeekDoc(null);
       return;
     }
     let cancelled = false;
-    setSplitLoading(true);
+    setPeekLoading(true);
     api
-      .readDocument(splitDocId)
+      .readDocument(peekDocId)
       .then((detail) => {
-        if (!cancelled) setSplitDoc(detail);
+        if (!cancelled) setPeekDoc(detail);
       })
       .finally(() => {
-        if (!cancelled) setSplitLoading(false);
+        if (!cancelled) setPeekLoading(false);
       });
     return () => {
       cancelled = true;
     };
-  }, [splitDocId]);
+  }, [peekDocId]);
 
   const navigate = useCallback(
     (next: ActiveRoute) => {
@@ -345,16 +355,22 @@ export function App() {
   }, [history.length]);
 
   const openPage = useCallback(
-    (id: string, openInSplit = false) => {
-      if (openInSplit) {
-        setSplitDocId(id);
+    (id: string, openInPeek = false) => {
+      if (openInPeek) {
+        openPeek(id);
         setSidebarPeeking(false);
       } else {
         navigate({ view: "page", id });
       }
     },
-    [navigate]
+    [navigate, openPeek]
   );
+
+  const expandPeek = useCallback(() => {
+    if (!peekDocId) return;
+    navigate({ view: "page", id: peekDocId });
+    dispatchPeek({ type: "close" });
+  }, [navigate, peekDocId]);
 
   // Desktop keyboard shortcut matrix (DESIGN.md §7.3)
   useEffect(() => {
@@ -372,10 +388,24 @@ export function App() {
         return;
       }
 
-      // Cmd+Shift+\ closes right Split Reference View (DESIGN.md §7.2)
+      // Cmd+Shift+\ (DESIGN.md §7.2) and Esc close the side peek.
       if (mod && evt.shiftKey && evt.key === "\\") {
         evt.preventDefault();
-        setSplitDocId(null);
+        closePeek();
+        return;
+      }
+
+      if (
+        evt.key === "Escape" &&
+        !evt.defaultPrevented &&
+        peek.phase === "open" &&
+        !searchOpen &&
+        !captureModalOpen &&
+        !promoteModalOpen &&
+        !settingsOpen
+      ) {
+        evt.preventDefault();
+        closePeek();
         return;
       }
 
@@ -442,6 +472,9 @@ export function App() {
   }, [
     activeRoute.view,
     captureModalOpen,
+    closePeek,
+    peek.phase,
+    settingsOpen,
     navigateBack,
     navigateForward,
     promoteModalOpen,
@@ -491,7 +524,7 @@ export function App() {
           ? { ...prev, record: updated, body_markdown: bodyMarkdown }
           : prev
       );
-      setSplitDoc((prev) =>
+      setPeekDoc((prev) =>
         prev && prev.record.id === id
           ? { ...prev, record: updated, body_markdown: bodyMarkdown }
           : prev
@@ -544,9 +577,9 @@ export function App() {
   );
 
   const handleSelectSearchResult = useCallback(
-    (result: SearchResult, openInSplit = false) => {
-      if (openInSplit) {
-        setSplitDocId(result.id);
+    (result: SearchResult, openInPeek = false) => {
+      if (openInPeek) {
+        openPeek(result.id);
         return;
       }
       if (result.kind === "page") {
@@ -555,7 +588,7 @@ export function App() {
         navigate({ view: "stream", focusId: result.id });
       }
     },
-    [navigate]
+    [navigate, openPeek]
   );
 
   const handleStartResize = useCallback(
@@ -593,8 +626,8 @@ export function App() {
     async (path: string) => {
       await api.switchWorkspace(path);
       setActiveDoc(null);
-      setSplitDocId(null);
-      setSplitDoc(null);
+      dispatchPeek({ type: "close" });
+      setPeekDoc(null);
       setHistory([{ view: "stream" }]);
       setHistoryIndex(0);
       await refreshWorkspace();
@@ -620,7 +653,7 @@ export function App() {
         streamCount={streamTotal}
         pageTree={pageTree}
         activeRoute={activeRoute}
-        splitDocId={splitDocId}
+        peekDocId={peek.phase === "open" ? peekDocId : null}
         theme={theme}
         workspacePath={workspacePath}
         onSelectStream={() => navigate({ view: "stream" })}
@@ -661,8 +694,13 @@ export function App() {
           )}
         </div>
 
-        <div className={`canvas-panes ${splitDocId ? "canvas-panes--split" : ""}`}>
-          <section className="canvas-pane canvas-pane--primary">
+        <div ref={panesRef} className="canvas-panes">
+          <section
+            className={`canvas-pane canvas-pane--primary ${
+              peek.phase === "open" && peekLayout.shift > 0 ? "canvas-pane--shifted" : ""
+            }`}
+            style={{ ["--peek-shift" as string]: `${-peekLayout.shift}px` }}
+          >
             {activeRoute.view === "stream" ? (
               <StreamTimeline
                 items={streamItems}
@@ -695,21 +733,28 @@ export function App() {
             )}
           </section>
 
-          {splitDocId && (
-            <aside
-              className="canvas-pane canvas-pane--reference"
-              aria-label="Reference document"
+          {peekDocId && (
+            <SidePeek
+              phase={peek.phase}
+              width={peekLayout.width}
+              onClosed={() => dispatchPeek({ type: "closed" })}
             >
               <DocumentView
-                detail={splitDoc}
-                loading={splitLoading}
-                readOnly
-                isSplitPane
+                detail={peekDoc}
+                loading={peekLoading}
+                isPeek
                 onSelectPage={openPage}
-                onCloseSplit={() => setSplitDocId(null)}
+                onSaveDocument={handleSaveDocument}
+                onCreateSubpage={(pid) => handleCreatePage(pid)}
+                onClosePeek={closePeek}
+                onExpandPeek={expandPeek}
                 pageTree={pageTree}
+                onOpenStream={() => {
+                  closePeek();
+                  navigate({ view: "stream" });
+                }}
               />
-            </aside>
+            </SidePeek>
           )}
         </div>
       </main>

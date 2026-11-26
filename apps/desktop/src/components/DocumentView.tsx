@@ -3,7 +3,6 @@ import { EditorCanvas } from "@quiet/editor-canvas";
 import {
   ChevronDown,
   ChevronRight,
-  Columns2,
   FileText,
   Link2,
   Maximize2,
@@ -14,7 +13,7 @@ import {
 import { api } from "../api";
 import type { DocumentDetail, PageTreeNode } from "../types";
 import { ICON, ICON_SM, ICON_STROKE } from "../ui/icons";
-import { formatCount } from "../utils/format";
+import { formatCount, formatTimestamp } from "../utils/format";
 import { findAncestorTrail } from "../utils/properties";
 import { PageProperties } from "./PageProperties";
 
@@ -22,11 +21,13 @@ interface DocumentViewProps {
   detail: DocumentDetail | null;
   loading: boolean;
   readOnly?: boolean;
-  isSplitPane?: boolean;
-  onSelectPage: (id: string, openInSplit?: boolean) => void;
+  /** Rendered inside the side peek panel (expand / close controls, no width toggle). */
+  isPeek?: boolean;
+  onSelectPage: (id: string, openInPeek?: boolean) => void;
   onSaveDocument?: (id: string, bodyMarkdown: string, title?: string) => Promise<void>;
   onCreateSubpage?: (parentId: string) => Promise<void>;
-  onCloseSplit?: () => void;
+  onClosePeek?: () => void;
+  onExpandPeek?: () => void;
   /** Page tree used to render the ancestor breadcrumb trail. */
   pageTree?: PageTreeNode[];
   /** Navigates to the Stream & Notes timeline (breadcrumb root for stream notes). */
@@ -50,17 +51,19 @@ export function resolveDesktopAssetUrl(canonicalSrc: string): string {
 
 /**
  * Structured page view powered by `@quiet/editor-canvas` (Tiptap v3 WYSIWYG).
- * Supports editable primary canvas and read-only right-side Split Reference Pane (`DESIGN.md` §7.2).
+ * Full page detail (breadcrumb, title, properties, body) used both as the primary
+ * canvas and inside the editable side peek (`DESIGN.md` §7.2).
  */
 export function DocumentView({
   detail,
   loading,
   readOnly = false,
-  isSplitPane = false,
+  isPeek = false,
   onSelectPage,
   onSaveDocument,
   onCreateSubpage,
-  onCloseSplit,
+  onClosePeek,
+  onExpandPeek,
   pageTree,
   onOpenStream,
 }: DocumentViewProps) {
@@ -151,15 +154,9 @@ export function DocumentView({
       className={`canvas-scroll ${calmTyping ? "canvas-scroll--calm" : ""}`}
       onMouseMove={handlePointerWake}
     >
-      <div className={`doc-measure ${wide && !isSplitPane ? "doc-measure--wide" : ""}`}>
+      <div className={`doc-measure ${wide && !isPeek ? "doc-measure--wide" : ""}`}>
         <div className="doc-topbar">
           <nav className="doc-breadcrumb" aria-label="Breadcrumb">
-            {isSplitPane && (
-              <span className="split-pill">
-                <Columns2 size={ICON_SM - 2} strokeWidth={ICON_STROKE} />
-                Reference
-              </span>
-            )}
             {record.kind === "stream" ? (
               <button
                 type="button"
@@ -183,12 +180,12 @@ export function DocumentView({
               ))
             )}
             <span className="doc-crumb doc-crumb--current" aria-current="page">
-              {record.title || "Untitled"}
+              {record.title || (record.kind === "stream" ? formatTimestamp(record.created_ms) : "Untitled")}
             </span>
           </nav>
 
           <div className="doc-topbar-actions">
-            {!isSplitPane && (
+            {!isPeek && (
               <button
                 type="button"
                 className="pill-btn"
@@ -205,15 +202,26 @@ export function DocumentView({
                 <span>{wide ? "Standard" : "Wide"}</span>
               </button>
             )}
-            {isSplitPane && onCloseSplit && (
+            {isPeek && onExpandPeek && (
               <button
                 type="button"
-                className="pill-btn"
-                onClick={onCloseSplit}
-                title="Close split reference pane (⌘⇧\)"
+                className="icon-btn"
+                onClick={onExpandPeek}
+                title="Open as full page"
+                aria-label="Open as full page"
               >
-                <X size={ICON_SM} strokeWidth={ICON_STROKE} />
-                <span>Close</span>
+                <Maximize2 size={ICON_SM} strokeWidth={ICON_STROKE} />
+              </button>
+            )}
+            {isPeek && onClosePeek && (
+              <button
+                type="button"
+                className="icon-btn"
+                onClick={onClosePeek}
+                title="Close side peek (Esc)"
+                aria-label="Close side peek"
+              >
+                <X size={ICON} strokeWidth={ICON_STROKE} />
               </button>
             )}
           </div>
@@ -227,7 +235,7 @@ export function DocumentView({
               type="text"
               className="doc-title-input"
               value={titleDraft}
-              placeholder="Untitled"
+              placeholder={record.kind === "stream" ? formatTimestamp(record.created_ms) : "Untitled"}
               onChange={(e) => setTitleDraft(e.target.value)}
               onBlur={commitTitleIfChanged}
               onKeyDown={(e) => {
@@ -259,7 +267,7 @@ export function DocumentView({
         />
 
         {/* Automatic borderless child chapters list for parent pages (DESIGN.md §7.2) */}
-        {(children.length > 0 || (!readOnly && onCreateSubpage)) && (
+        {record.kind === "page" && (children.length > 0 || (!readOnly && onCreateSubpage)) && (
           <section className="doc-children" aria-label="Subpages">
             <div className="doc-section-header">
               <span>Subpages</span>

@@ -76,7 +76,7 @@ describe("SearchModal (Cmd+K)", () => {
     expect(onClose).toHaveBeenCalledTimes(1);
   });
 
-  it("opens result in right split reference pane on Opt+Enter", async () => {
+  it("opens result in the side peek on Opt+Enter", async () => {
     mockSearchDocuments.mockResolvedValue({
       results: sampleResults,
       elapsed_ms: 0.31,

@@ -8,7 +8,7 @@ import { ICON, ICON_STROKE } from "../ui/icons";
 interface SearchModalProps {
   open: boolean;
   onClose: () => void;
-  onSelectResult: (result: SearchResult, openInSplit?: boolean) => void;
+  onSelectResult: (result: SearchResult, openInPeek?: boolean) => void;
 }
 
 export function SearchModal({
@@ -183,7 +183,7 @@ export function SearchModal({
             <kbd>↵</kbd> Open
           </span>
           <span>
-            <kbd>⌥↵</kbd> Split View
+            <kbd>⌥↵</kbd> Side Peek
           </span>
           <span>
             <kbd>Esc</kbd> Close

@@ -42,7 +42,7 @@ const tree: PageTreeNode[] = [
 ];
 
 describe("Sidebar page tree", () => {
-  it("supports Opt+Click to open in split view and drag-and-drop nesting", () => {
+  it("supports Opt+Click to open in side peek and drag-and-drop nesting", () => {
     const onSelectPage = vi.fn();
     const onMovePage = vi.fn();
 
@@ -54,7 +54,7 @@ describe("Sidebar page tree", () => {
         streamCount={42}
         pageTree={tree}
         activeRoute={{ view: "stream" }}
-        splitDocId={null}
+        peekDocId={null}
         theme="light"
         workspacePath="/tmp/quiet"
         onSelectStream={vi.fn()}
@@ -79,7 +79,7 @@ describe("Sidebar page tree", () => {
     fireEvent.click(wikiRow);
     expect(onSelectPage).toHaveBeenCalledWith("P2", false);
 
-    // Opt+Click opens split reference pane
+    // Opt+Click opens the side peek
     fireEvent.click(wikiRow, { altKey: true });
     expect(onSelectPage).toHaveBeenCalledWith("P2", true);
 
