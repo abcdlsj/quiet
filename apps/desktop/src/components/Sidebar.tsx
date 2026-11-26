@@ -10,6 +10,7 @@ import {
   Plus,
   RefreshCw,
   Search,
+  Settings,
   Sun,
 } from "lucide-react";
 import type { ActiveRoute, PageTreeNode, ThemeMode } from "../types";
@@ -45,6 +46,7 @@ interface SidebarProps {
   onOpenSearch: () => void;
   onToggleCollapse: () => void;
   onCycleTheme: () => void;
+  onOpenSettings: () => void;
   onReindex: () => void;
   onSwitchWorkspace: (path: string) => void;
   onStartResize: (evt: MouseEvent) => void;
@@ -68,6 +70,7 @@ export function Sidebar({
   onOpenSearch,
   onToggleCollapse,
   onCycleTheme,
+  onOpenSettings,
   onReindex,
   onSwitchWorkspace,
   onStartResize,
@@ -308,6 +311,15 @@ export function Sidebar({
             aria-label={`Switch theme (current: ${themeLabel})`}
           >
             <ThemeIcon size={ICON_SM} strokeWidth={ICON_STROKE} />
+          </button>
+          <button
+            type="button"
+            className="icon-btn"
+            onClick={onOpenSettings}
+            title="Settings (⌘,)"
+            aria-label="Open settings"
+          >
+            <Settings size={ICON_SM} strokeWidth={ICON_STROKE} />
           </button>
         </div>
       </div>

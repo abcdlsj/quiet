@@ -5,6 +5,7 @@ import { DocumentView } from "./components/DocumentView";
 import { PromoteModal } from "./components/PromoteModal";
 import { QuickCaptureModal } from "./components/QuickCaptureModal";
 import { SearchModal } from "./components/SearchModal";
+import { SettingsModal } from "./components/SettingsModal";
 import { Sidebar } from "./components/Sidebar";
 import { StreamTimeline } from "./components/StreamTimeline";
 import { runM2LiveVerification } from "./verifyM2";
@@ -19,6 +20,12 @@ import type {
   WorkspaceChangeEvent,
 } from "./types";
 import { ICON, ICON_STROKE } from "./ui/icons";
+import {
+  applyTypography,
+  loadTypography,
+  saveTypography,
+  type TypographySettings,
+} from "./settings/typography";
 
 const FIRST_PAINT_STREAM_LIMIT = 60;
 const PAGE_STREAM_LIMIT = 500;
@@ -34,6 +41,7 @@ function loadSavedTheme(): ThemeMode {
 
 export function App() {
   const [theme, setTheme] = useState<ThemeMode>(loadSavedTheme);
+  const [typography, setTypography] = useState<TypographySettings>(loadTypography);
   const [sidebarWidth, setSidebarWidth] = useState(230);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [sidebarPeeking, setSidebarPeeking] = useState(false);
@@ -67,6 +75,7 @@ export function App() {
   const [searchOpen, setSearchOpen] = useState(false);
   const [captureModalOpen, setCaptureModalOpen] = useState(false);
   const [promoteModalOpen, setPromoteModalOpen] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
   const [inlineCaptureTrigger, setInlineCaptureTrigger] = useState(0);
 
   const loadingMoreRef = useRef(false);
@@ -82,6 +91,12 @@ export function App() {
     document.documentElement.setAttribute("data-theme", theme);
     window.localStorage.setItem(THEME_STORAGE_KEY, theme);
   }, [theme]);
+
+  // Apply typography CSS variables live and persist them (Settings → Typography).
+  useEffect(() => {
+    applyTypography(typography);
+    saveTypography(typography);
+  }, [typography]);
 
   const refreshWorkspace = useCallback(async () => {
     // Phase 1: minimal payload for instant first screen.
@@ -371,6 +386,12 @@ export function App() {
         return;
       }
 
+      if (mod && evt.key === ",") {
+        evt.preventDefault();
+        setSettingsOpen((prev) => !prev);
+        return;
+      }
+
       if (mod && evt.key.toLowerCase() === "j") {
         evt.preventDefault();
         setCaptureModalOpen(true);
@@ -614,6 +635,7 @@ export function App() {
           setSidebarPeeking(false);
         }}
         onCycleTheme={handleCycleTheme}
+        onOpenSettings={() => setSettingsOpen(true)}
         onReindex={() => void handleReindex()}
         onSwitchWorkspace={(path) => void handleSwitchWorkspace(path)}
         onStartResize={handleStartResize}
@@ -698,6 +720,15 @@ export function App() {
         open={captureModalOpen}
         onClose={() => setCaptureModalOpen(false)}
         onSubmit={handleAddStreamEntry}
+      />
+
+      <SettingsModal
+        open={settingsOpen}
+        theme={theme}
+        typography={typography}
+        onChangeTheme={setTheme}
+        onChangeTypography={setTypography}
+        onClose={() => setSettingsOpen(false)}
       />
 
       <PromoteModal

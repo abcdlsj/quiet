@@ -64,6 +64,7 @@ describe("Sidebar page tree", () => {
         onOpenSearch={vi.fn()}
         onToggleCollapse={vi.fn()}
         onCycleTheme={vi.fn()}
+        onOpenSettings={vi.fn()}
         onReindex={vi.fn()}
         onSwitchWorkspace={vi.fn()}
         onStartResize={vi.fn()}
