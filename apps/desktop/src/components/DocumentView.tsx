@@ -1,33 +1,109 @@
-import { useMemo, useState, type ReactNode } from "react";
-import { ChevronDown, ChevronRight, FileText, Link2, Maximize2, Minimize2 } from "lucide-react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { EditorCanvas } from "@quiet/editor-canvas";
+import {
+  ChevronDown,
+  ChevronRight,
+  Columns2,
+  FileText,
+  Link2,
+  Maximize2,
+  Minimize2,
+  Plus,
+  X,
+} from "lucide-react";
+import { api } from "../api";
 import type { DocumentDetail } from "../types";
 import { badgeColorForTag, formatCount, formatDate } from "../utils/format";
 
 interface DocumentViewProps {
   detail: DocumentDetail | null;
   loading: boolean;
-  onSelectPage: (id: string) => void;
+  readOnly?: boolean;
+  isSplitPane?: boolean;
+  onSelectPage: (id: string, openInSplit?: boolean) => void;
+  onSaveDocument?: (id: string, bodyMarkdown: string, title?: string) => Promise<void>;
+  onCreateSubpage?: (parentId: string) => Promise<void>;
+  onCloseSplit?: () => void;
+}
+
+export function resolveDesktopAssetUrl(canonicalSrc: string): string {
+  if (
+    canonicalSrc.startsWith("quiet-asset://") ||
+    canonicalSrc.startsWith("http://") ||
+    canonicalSrc.startsWith("https://")
+  ) {
+    return canonicalSrc;
+  }
+  const idx = canonicalSrc.indexOf("assets/");
+  if (idx >= 0) {
+    return `quiet-asset://localhost/${canonicalSrc.slice(idx + "assets/".length)}`;
+  }
+  return canonicalSrc;
 }
 
 /**
- * M1 read-only structured page view.
- *
- * Intentionally isolated behind this component boundary so Milestone M2 can
- * mount `@quiet/editor-canvas` (Tiptap v3 WYSIWYG + `view` table renderer)
- * without restructuring the desktop shell.
+ * Structured page view powered by `@quiet/editor-canvas` (Tiptap v3 WYSIWYG).
+ * Supports editable primary canvas and read-only right-side Split Reference Pane (`DESIGN.md` §7.2).
  */
 export function DocumentView({
   detail,
   loading,
+  readOnly = false,
+  isSplitPane = false,
   onSelectPage,
+  onSaveDocument,
+  onCreateSubpage,
+  onCloseSplit,
 }: DocumentViewProps) {
   const [wide, setWide] = useState(false);
   const [backlinksOpen, setBacklinksOpen] = useState(false);
+  const [calmTyping, setCalmTyping] = useState(false);
+  const [titleDraft, setTitleDraft] = useState("");
+  const calmTimerRef = useRef<number | null>(null);
 
-  const blocks = useMemo(() => {
-    if (!detail) return [];
-    return parseMarkdownBlocks(detail.body_markdown);
+  useEffect(() => {
+    if (detail) {
+      setTitleDraft(detail.record.title);
+    }
   }, [detail]);
+
+  // Continuous typing for >3s fades subtle word count (DESIGN.md §7.2).
+  const handleTypingActivity = useCallback(() => {
+    if (calmTimerRef.current !== null) {
+      window.clearTimeout(calmTimerRef.current);
+    }
+    calmTimerRef.current = window.setTimeout(() => {
+      setCalmTyping(true);
+    }, 3000);
+  }, []);
+
+  const handlePointerWake = useCallback(() => {
+    if (calmTyping) {
+      setCalmTyping(false);
+    }
+    if (calmTimerRef.current !== null) {
+      window.clearTimeout(calmTimerRef.current);
+      calmTimerRef.current = null;
+    }
+  }, [calmTyping]);
+
+  useEffect(() => {
+    return () => {
+      if (calmTimerRef.current !== null) {
+        window.clearTimeout(calmTimerRef.current);
+      }
+    };
+  }, []);
+
+  const handleUploadImage = useCallback(async (bytes: Uint8Array, ext: string) => {
+    const res = await api.uploadImageAsset(bytes, ext);
+    return res.rel_path;
+  }, []);
+
+  const handleQueryView = useCallback(
+    async (spec: Parameters<typeof api.queryView>[0]) => api.queryView(spec),
+    []
+  );
 
   if (loading && !detail) {
     return (
@@ -52,24 +128,78 @@ export function DocumentView({
   const { record, children, backlinks } = detail;
   const totalSubChars = children.reduce((sum, c) => sum + c.total_char_count, 0);
 
+  const commitTitleIfChanged = () => {
+    if (readOnly || !onSaveDocument) return;
+    const trimmed = titleDraft.trim();
+    if (trimmed && trimmed !== record.title) {
+      void onSaveDocument(record.id, detail.body_markdown, trimmed);
+    }
+  };
+
   return (
-    <div className="canvas-scroll">
-      <div className={`doc-measure ${wide ? "doc-measure--wide" : ""}`}>
+    <div
+      className={`canvas-scroll ${calmTyping ? "canvas-scroll--calm" : ""}`}
+      onMouseMove={handlePointerWake}
+    >
+      <div className={`doc-measure ${wide && !isSplitPane ? "doc-measure--wide" : ""}`}>
         <div className="doc-topbar">
-          <span className="doc-breadcrumb">{record.rel_path}</span>
-          <button
-            type="button"
-            className="pill-btn"
-            onClick={() => setWide((w) => !w)}
-            title={wide ? "Switch to standard width (680px)" : "Switch to wide width (960px)"}
-          >
-            {wide ? <Minimize2 size={13} /> : <Maximize2 size={13} />}
-            <span>{wide ? "Standard" : "Wide"}</span>
-          </button>
+          <span className="doc-breadcrumb">
+            {isSplitPane && (
+              <span className="split-pill">
+                <Columns2 size={11} />
+                Reference
+              </span>
+            )}
+            {record.rel_path}
+          </span>
+
+          <div className="doc-topbar-actions">
+            {!isSplitPane && (
+              <button
+                type="button"
+                className="pill-btn"
+                onClick={() => setWide((w) => !w)}
+                title={
+                  wide ? "Switch to standard width (680px)" : "Switch to wide width (960px)"
+                }
+              >
+                {wide ? <Minimize2 size={13} /> : <Maximize2 size={13} />}
+                <span>{wide ? "Standard" : "Wide"}</span>
+              </button>
+            )}
+            {isSplitPane && onCloseSplit && (
+              <button
+                type="button"
+                className="pill-btn"
+                onClick={onCloseSplit}
+                title="Close split reference pane (⌘⇧\)"
+              >
+                <X size={13} />
+                <span>Close</span>
+              </button>
+            )}
+          </div>
         </div>
 
         <header className="doc-header">
-          <h1 className="doc-title">{record.title}</h1>
+          {readOnly ? (
+            <h1 className="doc-title">{record.title}</h1>
+          ) : (
+            <input
+              type="text"
+              className="doc-title-input"
+              value={titleDraft}
+              onChange={(e) => setTitleDraft(e.target.value)}
+              onBlur={commitTitleIfChanged}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") {
+                  e.currentTarget.blur();
+                }
+              }}
+              aria-label="Page title"
+            />
+          )}
+
           <div className="doc-meta tabular-nums">
             <span>Updated {formatDate(record.updated_ms)}</span>
             <span>·</span>
@@ -90,38 +220,67 @@ export function DocumentView({
           </div>
         </header>
 
-        <div className="doc-prose">
-          {blocks.map((block, idx) => renderBlock(block, idx))}
-        </div>
+        <EditorCanvas
+          documentId={record.id}
+          markdown={detail.body_markdown}
+          readOnly={readOnly}
+          placeholder="Write here..."
+          onSave={
+            readOnly || !onSaveDocument
+              ? undefined
+              : (nextMd) => onSaveDocument(record.id, nextMd)
+          }
+          onUploadImage={readOnly ? undefined : handleUploadImage}
+          onQueryView={handleQueryView}
+          resolveAssetUrl={resolveDesktopAssetUrl}
+          onTypingActivity={handleTypingActivity}
+        />
 
         {/* Automatic borderless child chapters list for parent pages (DESIGN.md §7.2) */}
-        {children.length > 0 && (
+        {(children.length > 0 || (!readOnly && onCreateSubpage)) && (
           <section className="doc-children" aria-label="Subpages">
             <div className="doc-section-header">
               <span>Subpages</span>
-              <span className="tabular-nums">
-                {children.length} {children.length === 1 ? "page" : "pages"} ·{" "}
-                {formatCount(totalSubChars)} chars
-              </span>
-            </div>
-            <div className="doc-children-list">
-              {children.map((child) => (
-                <button
-                  key={child.id}
-                  type="button"
-                  className="doc-child-row"
-                  onClick={() => onSelectPage(child.id)}
-                >
-                  <span className="doc-child-left">
-                    <FileText size={14} strokeWidth={1.65} />
-                    <span className="doc-child-title">{child.title}</span>
+              <div className="doc-section-right">
+                {children.length > 0 && (
+                  <span className="tabular-nums">
+                    {children.length} {children.length === 1 ? "page" : "pages"} ·{" "}
+                    {formatCount(totalSubChars)} chars
                   </span>
-                  <span className="doc-child-chars tabular-nums">
-                    {formatCount(child.total_char_count)}
-                  </span>
-                </button>
-              ))}
+                )}
+                {!readOnly && onCreateSubpage && (
+                  <button
+                    type="button"
+                    className="icon-btn"
+                    onClick={() => void onCreateSubpage(record.id)}
+                    title="Add subpage"
+                    aria-label="Add subpage"
+                  >
+                    <Plus size={13} />
+                  </button>
+                )}
+              </div>
             </div>
+            {children.length > 0 && (
+              <div className="doc-children-list">
+                {children.map((child) => (
+                  <button
+                    key={child.id}
+                    type="button"
+                    className="doc-child-row"
+                    onClick={(e) => onSelectPage(child.id, e.altKey)}
+                  >
+                    <span className="doc-child-left">
+                      <FileText size={14} strokeWidth={1.65} />
+                      <span className="doc-child-title">{child.title}</span>
+                    </span>
+                    <span className="doc-child-chars tabular-nums">
+                      {formatCount(child.total_char_count)}
+                    </span>
+                  </button>
+                ))}
+              </div>
+            )}
           </section>
         )}
 
@@ -145,7 +304,7 @@ export function DocumentView({
                     key={`${item.source_id}-${item.context_line}`}
                     type="button"
                     className="doc-backlink-row"
-                    onClick={() => onSelectPage(item.source_id)}
+                    onClick={(e) => onSelectPage(item.source_id, e.altKey)}
                   >
                     <div className="doc-backlink-title">
                       {item.source_title || item.source_rel_path}
@@ -160,196 +319,15 @@ export function DocumentView({
           </section>
         )}
       </div>
+
+      {/* Subtle floating chapter word counter that fades during continuous typing */}
+      <div
+        className={`doc-floating-count tabular-nums ${
+          calmTyping ? "doc-floating-count--faded" : ""
+        }`}
+      >
+        {formatCount(record.char_count)} chars
+      </div>
     </div>
   );
-}
-
-type MarkdownBlock =
-  | { type: "heading"; level: 1 | 2 | 3; text: string }
-  | { type: "paragraph"; text: string }
-  | { type: "quote"; text: string }
-  | { type: "list"; items: string[] }
-  | { type: "code"; lang: string; code: string }
-  | { type: "image"; alt: string; src: string }
-  | { type: "hr" };
-
-function parseMarkdownBlocks(markdown: string): MarkdownBlock[] {
-  const lines = markdown.replace(/\r\n/g, "\n").split("\n");
-  const blocks: MarkdownBlock[] = [];
-  let i = 0;
-
-  while (i < lines.length) {
-    const line = lines[i];
-    const trimmed = line.trim();
-
-    if (!trimmed) {
-      i += 1;
-      continue;
-    }
-
-    if (trimmed.startsWith("```")) {
-      const lang = trimmed.slice(3).trim();
-      const codeLines: string[] = [];
-      i += 1;
-      while (i < lines.length && !lines[i].trim().startsWith("```")) {
-        codeLines.push(lines[i]);
-        i += 1;
-      }
-      i += 1;
-      blocks.push({ type: "code", lang, code: codeLines.join("\n") });
-      continue;
-    }
-
-    if (trimmed === "---" || trimmed === "***") {
-      blocks.push({ type: "hr" });
-      i += 1;
-      continue;
-    }
-
-    const headingMatch = /^(#{1,3})\s+(.*)$/.exec(trimmed);
-    if (headingMatch) {
-      blocks.push({
-        type: "heading",
-        level: headingMatch[1].length as 1 | 2 | 3,
-        text: headingMatch[2],
-      });
-      i += 1;
-      continue;
-    }
-
-    const imageMatch = /^!\[([^\]]*)\]\(([^)]+)\)$/.exec(trimmed);
-    if (imageMatch) {
-      blocks.push({
-        type: "image",
-        alt: imageMatch[1],
-        src: normalizeAssetUrl(imageMatch[2]),
-      });
-      i += 1;
-      continue;
-    }
-
-    if (trimmed.startsWith(">")) {
-      const quoteLines: string[] = [];
-      while (i < lines.length && lines[i].trim().startsWith(">")) {
-        quoteLines.push(lines[i].trim().replace(/^>\s?/, ""));
-        i += 1;
-      }
-      blocks.push({ type: "quote", text: quoteLines.join("\n") });
-      continue;
-    }
-
-    if (/^[-*+]\s+/.test(trimmed) || /^\d+\.\s+/.test(trimmed)) {
-      const listItems: string[] = [];
-      while (
-        i < lines.length &&
-        (/^[-*+]\s+/.test(lines[i].trim()) || /^\d+\.\s+/.test(lines[i].trim()))
-      ) {
-        listItems.push(
-          lines[i]
-            .trim()
-            .replace(/^[-*+]\s+/, "")
-            .replace(/^\d+\.\s+/, "")
-        );
-        i += 1;
-      }
-      blocks.push({ type: "list", items: listItems });
-      continue;
-    }
-
-    const paraLines: string[] = [];
-    while (
-      i < lines.length &&
-      lines[i].trim() &&
-      !lines[i].trim().startsWith("```") &&
-      !lines[i].trim().startsWith("#") &&
-      !lines[i].trim().startsWith(">") &&
-      !/^[-*+]\s+/.test(lines[i].trim())
-    ) {
-      paraLines.push(lines[i]);
-      i += 1;
-    }
-    blocks.push({ type: "paragraph", text: paraLines.join("\n") });
-  }
-
-  return blocks;
-}
-
-function normalizeAssetUrl(raw: string): string {
-  if (
-    raw.startsWith("quiet-asset://") ||
-    raw.startsWith("asset://") ||
-    raw.startsWith("http://") ||
-    raw.startsWith("https://")
-  ) {
-    return raw;
-  }
-  const idx = raw.indexOf("assets/");
-  if (idx >= 0) {
-    return `quiet-asset://localhost/${raw.slice(idx + "assets/".length)}`;
-  }
-  return raw;
-}
-
-function renderInline(text: string): ReactNode[] {
-  const tokens: ReactNode[] = [];
-  const regex = /(\*\*[^*]+\*\*|`[^`]+`|\*[^*]+\*)/g;
-  let last = 0;
-  let match: RegExpExecArray | null;
-  let key = 0;
-
-  while ((match = regex.exec(text)) !== null) {
-    if (match.index > last) {
-      tokens.push(text.slice(last, match.index));
-    }
-    const seg = match[0];
-    if (seg.startsWith("**")) {
-      tokens.push(<strong key={key++}>{seg.slice(2, -2)}</strong>);
-    } else if (seg.startsWith("`")) {
-      tokens.push(<code key={key++}>{seg.slice(1, -1)}</code>);
-    } else if (seg.startsWith("*")) {
-      tokens.push(<em key={key++}>{seg.slice(1, -1)}</em>);
-    }
-    last = regex.lastIndex;
-  }
-
-  if (last < text.length) {
-    tokens.push(text.slice(last));
-  }
-  return tokens;
-}
-
-function renderBlock(block: MarkdownBlock, key: number): ReactNode {
-  switch (block.type) {
-    case "heading":
-      if (block.level === 1) return <h1 key={key}>{renderInline(block.text)}</h1>;
-      if (block.level === 2) return <h2 key={key}>{renderInline(block.text)}</h2>;
-      return <h3 key={key}>{renderInline(block.text)}</h3>;
-    case "paragraph":
-      return <p key={key}>{renderInline(block.text)}</p>;
-    case "quote":
-      return <blockquote key={key}>{renderInline(block.text)}</blockquote>;
-    case "list":
-      return (
-        <ul key={key}>
-          {block.items.map((item, idx) => (
-            <li key={idx}>{renderInline(item)}</li>
-          ))}
-        </ul>
-      );
-    case "code":
-      return (
-        <pre key={key} className="doc-code-block" data-lang={block.lang || undefined}>
-          <code>{block.code}</code>
-        </pre>
-      );
-    case "image":
-      return (
-        <figure key={key} className="doc-image-figure">
-          <img src={block.src} alt={block.alt} loading="lazy" />
-          {block.alt && <figcaption>{block.alt}</figcaption>}
-        </figure>
-      );
-    case "hr":
-      return <hr key={key} />;
-  }
 }

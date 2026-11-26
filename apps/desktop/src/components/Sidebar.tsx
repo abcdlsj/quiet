@@ -1,4 +1,4 @@
-import { useState, type MouseEvent } from "react";
+import { useState, type DragEvent, type MouseEvent } from "react";
 import {
   ChevronRight,
   Clock,
@@ -7,12 +7,20 @@ import {
   Monitor,
   Moon,
   PanelLeftClose,
+  Plus,
   RefreshCw,
   Search,
   Sun,
 } from "lucide-react";
 import type { ActiveRoute, PageTreeNode, ThemeMode } from "../types";
 import { formatCount } from "../utils/format";
+
+type DropPosition = "before" | "inside" | "after";
+
+interface DropHint {
+  targetId: string;
+  position: DropPosition;
+}
 
 interface SidebarProps {
   width: number;
@@ -21,10 +29,13 @@ interface SidebarProps {
   streamCount: number;
   pageTree: PageTreeNode[];
   activeRoute: ActiveRoute;
+  splitDocId: string | null;
   theme: ThemeMode;
   workspacePath: string;
   onSelectStream: () => void;
-  onSelectPage: (id: string) => void;
+  onSelectPage: (id: string, openInSplit?: boolean) => void;
+  onCreatePage: (parentId: string | null) => void;
+  onMovePage: (pageId: string, newParentId: string | null, newIndex: number) => void;
   onOpenSearch: () => void;
   onToggleCollapse: () => void;
   onCycleTheme: () => void;
@@ -41,10 +52,13 @@ export function Sidebar({
   streamCount,
   pageTree,
   activeRoute,
+  splitDocId,
   theme,
   workspacePath,
   onSelectStream,
   onSelectPage,
+  onCreatePage,
+  onMovePage,
   onOpenSearch,
   onToggleCollapse,
   onCycleTheme,
@@ -56,6 +70,9 @@ export function Sidebar({
   const [expandedIds, setExpandedIds] = useState<Record<string, boolean>>({});
   const [switching, setSwitching] = useState(false);
   const [pathDraft, setPathDraft] = useState(workspacePath);
+  const [draggingId, setDraggingId] = useState<string | null>(null);
+  const [dropHint, setDropHint] = useState<DropHint | null>(null);
+  const [rootDropActive, setRootDropActive] = useState(false);
 
   const toggleExpand = (id: string, evt: MouseEvent) => {
     evt.stopPropagation();
@@ -68,6 +85,32 @@ export function Sidebar({
     if (trimmed) {
       onSwitchWorkspace(trimmed);
       setSwitching(false);
+    }
+  };
+
+  const clearDrag = () => {
+    setDraggingId(null);
+    setDropHint(null);
+    setRootDropActive(false);
+  };
+
+  const handleDropOnNode = (
+    targetNode: PageTreeNode,
+    parentId: string | null,
+    siblingIndex: number,
+    position: DropPosition
+  ) => {
+    const sourceId = draggingId;
+    clearDrag();
+    if (!sourceId || sourceId === targetNode.id) return;
+
+    if (position === "inside") {
+      setExpandedIds((prev) => ({ ...prev, [targetNode.id]: true }));
+      onMovePage(sourceId, targetNode.id, targetNode.children.length);
+    } else if (position === "before") {
+      onMovePage(sourceId, parentId, siblingIndex);
+    } else {
+      onMovePage(sourceId, parentId, siblingIndex + 1);
     }
   };
 
@@ -135,25 +178,76 @@ export function Sidebar({
         </button>
       </div>
 
-      {/* Unified Pages Tree */}
-      <div className="sidebar-section-header">Pages</div>
+      {/* Unified Pages Tree with unlimited nesting & drag-and-drop */}
+      <div className="sidebar-section-header">
+        <span>Pages</span>
+        <button
+          type="button"
+          className="icon-btn sidebar-add-page-btn"
+          onClick={() => onCreatePage(null)}
+          title="New page"
+          aria-label="New page"
+        >
+          <Plus size={13} strokeWidth={1.9} />
+        </button>
+      </div>
+
       <div className="sidebar-tree" role="tree" aria-label="Pages">
         {pageTree.length === 0 ? (
           <div className="sidebar-empty">
-            No pages yet. Add Markdown files under <code>pages/</code>.
+            No pages yet. Click <strong>+</strong> or add Markdown under{" "}
+            <code>pages/</code>.
           </div>
         ) : (
-          pageTree.map((node) => (
+          pageTree.map((node, index) => (
             <TreeItem
               key={node.id}
               node={node}
+              parentId={null}
+              siblingIndex={index}
               depth={0}
               activePageId={activeRoute.view === "page" ? activeRoute.id : null}
+              splitDocId={splitDocId}
               expandedIds={expandedIds}
+              draggingId={draggingId}
+              dropHint={dropHint}
               onToggleExpand={toggleExpand}
               onSelectPage={onSelectPage}
+              onCreateSubpage={(pid) => {
+                setExpandedIds((prev) => ({ ...prev, [pid]: true }));
+                onCreatePage(pid);
+              }}
+              onDragStartNode={(id) => setDraggingId(id)}
+              onDragOverNode={(hint) => setDropHint(hint)}
+              onDropOnNode={handleDropOnNode}
+              onDragEndNode={clearDrag}
             />
           ))
+        )}
+
+        {/* Root-level drop target for un-nesting dragged subpages */}
+        {draggingId && (
+          <div
+            className={`tree-root-dropzone ${
+              rootDropActive ? "tree-root-dropzone--active" : ""
+            }`}
+            onDragOver={(e) => {
+              e.preventDefault();
+              setDropHint(null);
+              setRootDropActive(true);
+            }}
+            onDragLeave={() => setRootDropActive(false)}
+            onDrop={(e) => {
+              e.preventDefault();
+              const sourceId = draggingId;
+              clearDrag();
+              if (sourceId) {
+                onMovePage(sourceId, null, pageTree.length);
+              }
+            }}
+          >
+            Drop here to move to root
+          </div>
         )}
       </div>
 
@@ -227,31 +321,101 @@ export function Sidebar({
 
 interface TreeItemProps {
   node: PageTreeNode;
+  parentId: string | null;
+  siblingIndex: number;
   depth: number;
   activePageId: string | null;
+  splitDocId: string | null;
   expandedIds: Record<string, boolean>;
+  draggingId: string | null;
+  dropHint: DropHint | null;
   onToggleExpand: (id: string, evt: MouseEvent) => void;
-  onSelectPage: (id: string) => void;
+  onSelectPage: (id: string, openInSplit?: boolean) => void;
+  onCreateSubpage: (parentId: string) => void;
+  onDragStartNode: (id: string) => void;
+  onDragOverNode: (hint: DropHint | null) => void;
+  onDropOnNode: (
+    targetNode: PageTreeNode,
+    parentId: string | null,
+    siblingIndex: number,
+    position: DropPosition
+  ) => void;
+  onDragEndNode: () => void;
 }
 
 function TreeItem({
   node,
+  parentId,
+  siblingIndex,
   depth,
   activePageId,
+  splitDocId,
   expandedIds,
+  draggingId,
+  dropHint,
   onToggleExpand,
   onSelectPage,
+  onCreateSubpage,
+  onDragStartNode,
+  onDragOverNode,
+  onDropOnNode,
+  onDragEndNode,
 }: TreeItemProps) {
   const hasChildren = node.children.length > 0;
   const isExpanded = Boolean(expandedIds[node.id]);
   const isActive = activePageId === node.id;
+  const isSplit = splitDocId === node.id;
+  const isDragging = draggingId === node.id;
+  const activeDropPos = dropHint?.targetId === node.id ? dropHint.position : null;
+
+  const computeDropPosition = (evt: DragEvent<HTMLDivElement>): DropPosition => {
+    const rect = evt.currentTarget.getBoundingClientRect();
+    const ratio = (evt.clientY - rect.top) / Math.max(1, rect.height);
+    if (ratio < 0.28) return "before";
+    if (ratio > 0.72) return "after";
+    return "inside";
+  };
 
   return (
     <div role="treeitem" aria-expanded={hasChildren ? isExpanded : undefined}>
       <div
-        className={`tree-row ${isActive ? "tree-row--active" : ""}`}
+        className={[
+          "tree-row",
+          isActive ? "tree-row--active" : "",
+          isSplit ? "tree-row--split" : "",
+          isDragging ? "tree-row--dragging" : "",
+          activeDropPos === "before" ? "tree-row--drop-before" : "",
+          activeDropPos === "inside" ? "tree-row--drop-inside" : "",
+          activeDropPos === "after" ? "tree-row--drop-after" : "",
+        ]
+          .filter(Boolean)
+          .join(" ")}
         style={{ paddingLeft: `${8 + depth * 14}px` }}
-        onClick={() => onSelectPage(node.id)}
+        draggable
+        onDragStart={(e) => {
+          e.stopPropagation();
+          e.dataTransfer.effectAllowed = "move";
+          e.dataTransfer.setData("text/plain", node.id);
+          onDragStartNode(node.id);
+        }}
+        onDragOver={(e) => {
+          if (!draggingId || draggingId === node.id) return;
+          e.preventDefault();
+          e.stopPropagation();
+          e.dataTransfer.dropEffect = "move";
+          onDragOverNode({
+            targetId: node.id,
+            position: computeDropPosition(e),
+          });
+        }}
+        onDrop={(e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          onDropOnNode(node, parentId, siblingIndex, computeDropPosition(e));
+        }}
+        onDragEnd={onDragEndNode}
+        onClick={(e) => onSelectPage(node.id, e.altKey)}
+        title={`${node.title} (⌥Click for split view)`}
       >
         {hasChildren ? (
           <button
@@ -268,19 +432,41 @@ function TreeItem({
           </span>
         )}
         <span className="tree-row-title">{node.title}</span>
+        <button
+          type="button"
+          className="tree-row-add"
+          onClick={(evt) => {
+            evt.stopPropagation();
+            onCreateSubpage(node.id);
+          }}
+          title="Add subpage"
+          aria-label={`Add subpage under ${node.title}`}
+        >
+          <Plus size={12} strokeWidth={2} />
+        </button>
       </div>
 
       {hasChildren && isExpanded && (
         <div role="group">
-          {node.children.map((child) => (
+          {node.children.map((child, idx) => (
             <TreeItem
               key={child.id}
               node={child}
+              parentId={node.id}
+              siblingIndex={idx}
               depth={depth + 1}
               activePageId={activePageId}
+              splitDocId={splitDocId}
               expandedIds={expandedIds}
+              draggingId={draggingId}
+              dropHint={dropHint}
               onToggleExpand={onToggleExpand}
               onSelectPage={onSelectPage}
+              onCreateSubpage={onCreateSubpage}
+              onDragStartNode={onDragStartNode}
+              onDragOverNode={onDragOverNode}
+              onDropOnNode={onDropOnNode}
+              onDragEndNode={onDragEndNode}
             />
           ))}
         </div>

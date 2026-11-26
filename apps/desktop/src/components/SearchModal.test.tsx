@@ -72,8 +72,30 @@ describe("SearchModal (Cmd+K)", () => {
     fireEvent.keyDown(input, { key: "ArrowDown" });
     fireEvent.keyDown(input, { key: "Enter" });
 
-    expect(onSelect).toHaveBeenCalledWith(sampleResults[1]);
+    expect(onSelect).toHaveBeenCalledWith(sampleResults[1], false);
     expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it("opens result in right split reference pane on Opt+Enter", async () => {
+    mockSearchDocuments.mockResolvedValue({
+      results: sampleResults,
+      elapsed_ms: 0.31,
+    });
+
+    const onSelect = vi.fn();
+    const onClose = vi.fn();
+
+    render(<SearchModal open={true} onClose={onClose} onSelectResult={onSelect} />);
+
+    const input = screen.getByPlaceholderText(/Search notes, pages/i);
+    fireEvent.change(input, { target: { value: "rszy" } });
+
+    await waitFor(() => {
+      expect(screen.getByText(/2 hits/)).toBeTruthy();
+    });
+
+    fireEvent.keyDown(input, { key: "Enter", altKey: true });
+    expect(onSelect).toHaveBeenCalledWith(sampleResults[0], true);
   });
 
   it("closes on Escape without selecting", () => {

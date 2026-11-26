@@ -101,6 +101,22 @@ export interface WorkspaceChangeEvent {
   removed_paths: string[];
 }
 
+export interface AssetUploadResult {
+  hash: string;
+  rel_path: string;
+  byte_size: number;
+  deduplicated: boolean;
+}
+
+export interface ViewQuerySpec {
+  kind?: "stream" | "page";
+  tag?: string;
+  parent_id?: string;
+  agent_processed?: boolean;
+  order_by?: "updated_desc" | "created_desc" | "title_asc" | "chars_desc";
+  limit?: number;
+}
+
 export type ThemeMode = "system" | "light" | "dark";
 
 export type ActiveRoute =

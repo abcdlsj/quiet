@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { EditorCanvas } from "@quiet/editor-canvas";
 import { useVirtualizer } from "@tanstack/react-virtual";
-import { Calendar, ChevronDown, ChevronUp, Shuffle, X } from "lucide-react";
+import { ArrowUpRight, Calendar, ChevronDown, ChevronUp, Shuffle, X } from "lucide-react";
 import { api } from "../api";
 import type { DocumentRecord, MonthBucket, ReviewMode } from "../types";
 import {
@@ -9,6 +10,7 @@ import {
   formatMonthLabel,
   formatTimestamp,
 } from "../utils/format";
+import { resolveDesktopAssetUrl } from "./DocumentView";
 
 interface StreamTimelineProps {
   items: DocumentRecord[];
@@ -16,9 +18,13 @@ interface StreamTimelineProps {
   hasMore: boolean;
   months: MonthBucket[];
   focusId?: string;
+  selectedStreamId?: string | null;
   captureTrigger: number;
   onLoadMore: () => void;
   onAddEntry: (content: string, tags: string[]) => Promise<void>;
+  onSaveEntry?: (id: string, bodyMarkdown: string) => Promise<void>;
+  onSelectEntry?: (record: DocumentRecord) => void;
+  onPromoteEntry?: (record: DocumentRecord) => void;
 }
 
 export function StreamTimeline({
@@ -27,9 +33,13 @@ export function StreamTimeline({
   hasMore,
   months,
   focusId,
+  selectedStreamId,
   captureTrigger,
   onLoadMore,
   onAddEntry,
+  onSaveEntry,
+  onSelectEntry,
+  onPromoteEntry,
 }: StreamTimelineProps) {
   const scrollRef = useRef<HTMLDivElement>(null);
   const inlineInputRef = useRef<HTMLTextAreaElement>(null);
@@ -43,8 +53,9 @@ export function StreamTimeline({
   const [reviewMode, setReviewMode] = useState<ReviewMode | null>(null);
   const [reviewItems, setReviewItems] = useState<DocumentRecord[]>([]);
 
-  // On-demand expanded full body cache (UI never touches disk during scroll)
+  // On-demand expanded full body cache & in-place WYSIWYG edit target (DESIGN.md §7.1)
   const [expandedBodies, setExpandedBodies] = useState<Record<string, string>>({});
+  const [editingId, setEditingId] = useState<string | null>(null);
   const [loadingIds, setLoadingIds] = useState<Record<string, boolean>>({});
   const [activeMonth, setActiveMonth] = useState<string>("");
   const [highlightedId, setHighlightedId] = useState<string | null>(null);
@@ -99,17 +110,11 @@ export function StreamTimeline({
     }
   }, [displayedItems, reviewMode, virtualRows]);
 
-  const handleToggleExpand = useCallback(
-    async (record: DocumentRecord) => {
+  const ensureBodyLoaded = useCallback(
+    async (record: DocumentRecord): Promise<string> => {
       if (expandedBodies[record.id] !== undefined) {
-        setExpandedBodies((prev) => {
-          const next = { ...prev };
-          delete next[record.id];
-          return next;
-        });
-        return;
+        return expandedBodies[record.id];
       }
-
       setLoadingIds((prev) => ({ ...prev, [record.id]: true }));
       try {
         const detail = await api.readDocument(record.id);
@@ -117,12 +122,45 @@ export function StreamTimeline({
           ...prev,
           [record.id]: detail.body_markdown,
         }));
+        return detail.body_markdown;
       } finally {
         setLoadingIds((prev) => ({ ...prev, [record.id]: false }));
       }
     },
     [expandedBodies]
   );
+
+  const handleToggleExpand = useCallback(
+    async (record: DocumentRecord) => {
+      if (expandedBodies[record.id] !== undefined) {
+        if (editingId === record.id) setEditingId(null);
+        setExpandedBodies((prev) => {
+          const next = { ...prev };
+          delete next[record.id];
+          return next;
+        });
+        return;
+      }
+      await ensureBodyLoaded(record);
+    },
+    [editingId, ensureBodyLoaded, expandedBodies]
+  );
+
+  // Seamless click-to-edit in place for stream entries (DESIGN.md §7.1)
+  const handleEnterInlineEdit = useCallback(
+    async (record: DocumentRecord) => {
+      onSelectEntry?.(record);
+      if (!onSaveEntry || editingId === record.id) return;
+      await ensureBodyLoaded(record);
+      setEditingId(record.id);
+    },
+    [editingId, ensureBodyLoaded, onSaveEntry, onSelectEntry]
+  );
+
+  const handleUploadImage = useCallback(async (bytes: Uint8Array, ext: string) => {
+    const res = await api.uploadImageAsset(bytes, ext);
+    return res.rel_path;
+  }, []);
 
   const handleInlineSubmit = async () => {
     const trimmed = draft.trim();
@@ -296,20 +334,27 @@ export function StreamTimeline({
                 if (!record) return null;
                 const expandedBody = expandedBodies[record.id];
                 const isExpanded = expandedBody !== undefined;
+                const isEditing = editingId === record.id && isExpanded;
                 const isLoading = Boolean(loadingIds[record.id]);
                 const isHighlighted = highlightedId === record.id;
+                const isSelected = selectedStreamId === record.id;
 
                 return (
                   <article
                     key={record.id}
                     data-index={vRow.index}
                     ref={virtualizer.measureElement}
-                    className={`stream-entry ${
-                      isHighlighted ? "stream-entry--highlight" : ""
-                    }`}
+                    className={[
+                      "stream-entry",
+                      isHighlighted ? "stream-entry--highlight" : "",
+                      isSelected ? "stream-entry--selected" : "",
+                    ]
+                      .filter(Boolean)
+                      .join(" ")}
                     style={{
                       transform: `translateY(${vRow.start}px)`,
                     }}
+                    onClick={() => onSelectEntry?.(record)}
                   >
                     <div className="stream-entry-meta">
                       <time className="stream-entry-time tabular-nums">
@@ -331,28 +376,71 @@ export function StreamTimeline({
                       <span className="stream-entry-chars tabular-nums">
                         {formatCount(record.char_count)} chars
                       </span>
+                      {onPromoteEntry && (
+                        <button
+                          type="button"
+                          className="stream-promote-btn"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            onPromoteEntry(record);
+                          }}
+                          title="Promote to page tree (⌘⇧P)"
+                          aria-label="Promote to page tree"
+                        >
+                          <ArrowUpRight size={13} />
+                        </button>
+                      )}
                     </div>
 
                     {record.title && (
                       <h2 className="stream-entry-title">{record.title}</h2>
                     )}
 
-                    <div
-                      className={`stream-entry-body ${
-                        record.is_truncated && !isExpanded
-                          ? "stream-entry-body--faded"
-                          : ""
-                      }`}
-                    >
-                      {isExpanded ? expandedBody : record.excerpt}
-                    </div>
+                    {isEditing ? (
+                      <div className="stream-inline-editor">
+                        <EditorCanvas
+                          documentId={record.id}
+                          markdown={expandedBody}
+                          autoFocus
+                          saveDebounceMs={350}
+                          onSave={async (nextMd) => {
+                            setExpandedBodies((prev) => ({
+                              ...prev,
+                              [record.id]: nextMd,
+                            }));
+                            await onSaveEntry?.(record.id, nextMd);
+                          }}
+                          onUploadImage={handleUploadImage}
+                          resolveAssetUrl={resolveDesktopAssetUrl}
+                          onBlur={() => setEditingId(null)}
+                        />
+                      </div>
+                    ) : (
+                      <div
+                        className={`stream-entry-body ${
+                          record.is_truncated && !isExpanded
+                            ? "stream-entry-body--faded"
+                            : ""
+                        }`}
+                        onClick={(e) => {
+                          if (!onSaveEntry) return;
+                          e.stopPropagation();
+                          void handleEnterInlineEdit(record);
+                        }}
+                      >
+                        {isExpanded ? expandedBody : record.excerpt}
+                      </div>
+                    )}
 
-                    {(record.is_truncated || isExpanded) && (
+                    {(record.is_truncated || isExpanded) && !isEditing && (
                       <button
                         type="button"
                         className="stream-expand-btn"
                         disabled={isLoading}
-                        onClick={() => void handleToggleExpand(record)}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          void handleToggleExpand(record);
+                        }}
                       >
                         {isLoading ? (
                           <span>Loading...</span>

@@ -7,7 +7,7 @@ import { formatDate, parseHighlightedSnippet } from "../utils/format";
 interface SearchModalProps {
   open: boolean;
   onClose: () => void;
-  onSelectResult: (result: SearchResult) => void;
+  onSelectResult: (result: SearchResult, openInSplit?: boolean) => void;
 }
 
 export function SearchModal({
@@ -78,7 +78,7 @@ export function SearchModal({
       );
     } else if (evt.key === "Enter" && results[selectedIndex]) {
       evt.preventDefault();
-      onSelectResult(results[selectedIndex]);
+      onSelectResult(results[selectedIndex], evt.altKey);
       onClose();
     }
   };
@@ -133,8 +133,8 @@ export function SearchModal({
                     isSelected ? "search-result-row--active" : ""
                   }`}
                   onMouseEnter={() => setSelectedIndex(index)}
-                  onClick={() => {
-                    onSelectResult(item);
+                  onClick={(evt) => {
+                    onSelectResult(item, evt.altKey);
                     onClose();
                   }}
                 >
@@ -180,6 +180,9 @@ export function SearchModal({
           </span>
           <span>
             <kbd>↵</kbd> Open
+          </span>
+          <span>
+            <kbd>⌥↵</kbd> Split View
           </span>
           <span>
             <kbd>Esc</kbd> Close

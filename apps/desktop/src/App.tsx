@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { PanelLeftOpen } from "lucide-react";
 import { api } from "./api";
 import { DocumentView } from "./components/DocumentView";
+import { PromoteModal } from "./components/PromoteModal";
 import { QuickCaptureModal } from "./components/QuickCaptureModal";
 import { SearchModal } from "./components/SearchModal";
 import { Sidebar } from "./components/Sidebar";
@@ -14,6 +15,7 @@ import type {
   PageTreeNode,
   SearchResult,
   ThemeMode,
+  WorkspaceChangeEvent,
 } from "./types";
 
 const FIRST_PAINT_STREAM_LIMIT = 60;
@@ -49,13 +51,28 @@ export function App() {
   const [activeDoc, setActiveDoc] = useState<DocumentDetail | null>(null);
   const [docLoading, setDocLoading] = useState(false);
 
+  // Side-by-side Split Reference Pane (DESIGN.md §7.2)
+  const [splitDocId, setSplitDocId] = useState<string | null>(null);
+  const [splitDoc, setSplitDoc] = useState<DocumentDetail | null>(null);
+  const [splitLoading, setSplitLoading] = useState(false);
+
+  // Selected stream entry for Cmd+Shift+P promotion
+  const [selectedStreamEntry, setSelectedStreamEntry] = useState<DocumentRecord | null>(
+    null
+  );
+
   // Modals & triggers
   const [searchOpen, setSearchOpen] = useState(false);
   const [captureModalOpen, setCaptureModalOpen] = useState(false);
+  const [promoteModalOpen, setPromoteModalOpen] = useState(false);
   const [inlineCaptureTrigger, setInlineCaptureTrigger] = useState(0);
 
   const loadingMoreRef = useRef(false);
   const benchRanRef = useRef(false);
+  const activeDocRef = useRef<DocumentDetail | null>(null);
+  activeDocRef.current = activeDoc;
+  const splitDocRef = useRef<DocumentDetail | null>(null);
+  splitDocRef.current = splitDoc;
 
   // Sync theme attribute to <html>
   useEffect(() => {
@@ -64,7 +81,7 @@ export function App() {
   }, [theme]);
 
   const refreshWorkspace = useCallback(async () => {
-    // Phase 1: minimal payload for instant first screen (< 150ms cold start target).
+    // Phase 1: minimal payload for instant first screen.
     const [info, streamRes, monthsRes, treeRes] = await Promise.all([
       api.getWorkspaceInfo(),
       api.listStream({ limit: FIRST_PAINT_STREAM_LIMIT, offset: 0 }),
@@ -111,11 +128,9 @@ export function App() {
           const firstPaintDeltaMs = performance.now() - afterDataMs;
           const coldStartTotalMs = info.startup_ms + firstPaintDeltaMs;
 
-          // Hydrate full 1,200+ stream items before scrolling through the entire timeline.
           await hydrateRest();
           await yieldTick();
 
-          // Measure virtualized scroll main-thread work across 100 full-timeline scroll steps.
           const scroller = document.querySelector<HTMLElement>(".canvas-scroll");
           const jsWorkTimes: number[] = [];
           let domCountDuringScroll = 0;
@@ -124,7 +139,6 @@ export function App() {
             for (let step = 1; step <= 100; step += 1) {
               const workStart = performance.now();
               scroller.scrollTop = (maxScroll * step) / 100;
-              // Force synchronous layout & style recalculation to measure true frame work.
               void scroller.scrollHeight;
               jsWorkTimes.push(performance.now() - workStart);
               await yieldTick();
@@ -141,7 +155,6 @@ export function App() {
           const p95JsWork = jsWorkTimes[Math.floor(jsWorkTimes.length * 0.95)] ?? 0;
           const maxJsWork = jsWorkTimes[jsWorkTimes.length - 1] ?? 0;
 
-          // Measure end-to-end IPC + FTS5 search latency from the live WebView.
           const queries = ["影", "食之", "guancezhan", "rish", "rszy", "tauri"];
           const searches: Record<string, { hits: number; rust_ms: number; ipc_ms: number }> = {};
           for (const q of queries) {
@@ -186,14 +199,45 @@ export function App() {
     });
   }, [refreshWorkspace]);
 
-  // Listen to Rust file-watcher external updates.
+  // Listen to Rust file-watcher external updates (live CLI-to-editor closed loop).
   useEffect(() => {
     let unlisten: (() => void) | undefined;
     let active = true;
     api
-      .onWorkspaceChanged(() => {
+      .onWorkspaceChanged((evt: WorkspaceChangeEvent) => {
         if (!active) return;
         void refreshWorkspace();
+
+        const isFullSync =
+          evt.changed_paths.length === 0 && evt.removed_paths.length === 0;
+
+        // Live-reload open primary page if updated externally (EditorCanvas IME/view merge protects active edits).
+        const curPrimary = activeDocRef.current;
+        if (
+          curPrimary &&
+          (isFullSync || evt.changed_paths.includes(curPrimary.record.rel_path))
+        ) {
+          api
+            .readDocument(curPrimary.record.id)
+            .then((fresh) => {
+              if (active) setActiveDoc(fresh);
+            })
+            .catch(() => {});
+        }
+
+        // Live-reload right split reference pane if updated externally.
+        const curSplit = splitDocRef.current;
+        if (
+          curSplit &&
+          (isFullSync || evt.changed_paths.includes(curSplit.record.rel_path))
+        ) {
+          api
+            .readDocument(curSplit.record.id)
+            .then((fresh) => {
+              if (active) setSplitDoc(fresh);
+            })
+            .catch(() => {});
+        }
       })
       .then((fn) => {
         if (active) {
@@ -229,6 +273,27 @@ export function App() {
     };
   }, [activeRoute]);
 
+  // Load split reference pane document on demand.
+  useEffect(() => {
+    if (!splitDocId) {
+      setSplitDoc(null);
+      return;
+    }
+    let cancelled = false;
+    setSplitLoading(true);
+    api
+      .readDocument(splitDocId)
+      .then((detail) => {
+        if (!cancelled) setSplitDoc(detail);
+      })
+      .finally(() => {
+        if (!cancelled) setSplitLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [splitDocId]);
+
   const navigate = useCallback(
     (next: ActiveRoute) => {
       setHistory((prev) => {
@@ -249,6 +314,18 @@ export function App() {
     setHistoryIndex((idx) => Math.min(history.length - 1, idx + 1));
   }, [history.length]);
 
+  const openPage = useCallback(
+    (id: string, openInSplit = false) => {
+      if (openInSplit) {
+        setSplitDocId(id);
+        setSidebarPeeking(false);
+      } else {
+        navigate({ view: "page", id });
+      }
+    },
+    [navigate]
+  );
+
   // Desktop keyboard shortcut matrix (DESIGN.md §7.3)
   useEffect(() => {
     const onKeyDown = (evt: KeyboardEvent) => {
@@ -265,7 +342,14 @@ export function App() {
         return;
       }
 
-      if (mod && evt.key === "\\") {
+      // Cmd+Shift+\ closes right Split Reference View (DESIGN.md §7.2)
+      if (mod && evt.shiftKey && evt.key === "\\") {
+        evt.preventDefault();
+        setSplitDocId(null);
+        return;
+      }
+
+      if (mod && !evt.shiftKey && evt.key === "\\") {
         evt.preventDefault();
         setSidebarCollapsed((prev) => !prev);
         setSidebarPeeking(false);
@@ -290,12 +374,25 @@ export function App() {
         return;
       }
 
+      // Cmd+Shift+P promotes active/selected stream entry into page tree (DESIGN.md §7.3)
+      if (mod && evt.shiftKey && evt.key.toLowerCase() === "p") {
+        if (activeRoute.view === "stream" && (selectedStreamEntry || streamItems[0])) {
+          evt.preventDefault();
+          if (!selectedStreamEntry && streamItems[0]) {
+            setSelectedStreamEntry(streamItems[0]);
+          }
+          setPromoteModalOpen(true);
+        }
+        return;
+      }
+
       if (
         !mod &&
         !evt.altKey &&
         !isEditing &&
         !searchOpen &&
         !captureModalOpen &&
+        !promoteModalOpen &&
         activeRoute.view === "stream" &&
         evt.key.toLowerCase() === "n"
       ) {
@@ -306,7 +403,16 @@ export function App() {
 
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [activeRoute.view, captureModalOpen, navigateBack, navigateForward, searchOpen]);
+  }, [
+    activeRoute.view,
+    captureModalOpen,
+    navigateBack,
+    navigateForward,
+    promoteModalOpen,
+    searchOpen,
+    selectedStreamEntry,
+    streamItems,
+  ]);
 
   const handleLoadMoreStream = useCallback(async () => {
     if (loadingMoreRef.current || !streamHasMore) return;
@@ -339,8 +445,74 @@ export function App() {
     []
   );
 
+  const handleSaveDocument = useCallback(
+    async (id: string, bodyMarkdown: string, title?: string) => {
+      const updated = await api.saveDocument(id, bodyMarkdown, title);
+
+      // Update local state optimistically without triggering watcher round-trip.
+      setActiveDoc((prev) =>
+        prev && prev.record.id === id
+          ? { ...prev, record: updated, body_markdown: bodyMarkdown }
+          : prev
+      );
+      setSplitDoc((prev) =>
+        prev && prev.record.id === id
+          ? { ...prev, record: updated, body_markdown: bodyMarkdown }
+          : prev
+      );
+      if (updated.kind === "stream") {
+        setStreamItems((prev) =>
+          prev.map((item) => (item.id === id ? updated : item))
+        );
+      } else {
+        const treeRes = await api.getPageTree();
+        setPageTree(treeRes);
+      }
+    },
+    []
+  );
+
+  const handleCreatePage = useCallback(
+    async (parentId: string | null) => {
+      const created = await api.createPage("Untitled", parentId);
+      const treeRes = await api.getPageTree();
+      setPageTree(treeRes);
+      navigate({ view: "page", id: created.id });
+    },
+    [navigate]
+  );
+
+  const handleMovePage = useCallback(
+    async (pageId: string, newParentId: string | null, newIndex: number) => {
+      try {
+        const nextTree = await api.movePage(pageId, newParentId, newIndex);
+        setPageTree(nextTree);
+        if (activeDocRef.current?.record.id === pageId) {
+          const fresh = await api.readDocument(pageId);
+          setActiveDoc(fresh);
+        }
+      } catch (err) {
+        console.error("Failed to move page:", err);
+      }
+    },
+    []
+  );
+
+  const handlePromoteStream = useCallback(
+    async (streamId: string, title: string, parentId: string | null) => {
+      const promoted = await api.promoteStreamToPage(streamId, title, parentId);
+      await refreshWorkspace();
+      navigate({ view: "page", id: promoted.id });
+    },
+    [navigate, refreshWorkspace]
+  );
+
   const handleSelectSearchResult = useCallback(
-    (result: SearchResult) => {
+    (result: SearchResult, openInSplit = false) => {
+      if (openInSplit) {
+        setSplitDocId(result.id);
+        return;
+      }
       if (result.kind === "page") {
         navigate({ view: "page", id: result.id });
       } else {
@@ -385,6 +557,8 @@ export function App() {
     async (path: string) => {
       await api.switchWorkspace(path);
       setActiveDoc(null);
+      setSplitDocId(null);
+      setSplitDoc(null);
       setHistory([{ view: "stream" }]);
       setHistoryIndex(0);
       await refreshWorkspace();
@@ -410,10 +584,15 @@ export function App() {
         streamCount={streamTotal}
         pageTree={pageTree}
         activeRoute={activeRoute}
+        splitDocId={splitDocId}
         theme={theme}
         workspacePath={workspacePath}
         onSelectStream={() => navigate({ view: "stream" })}
-        onSelectPage={(id) => navigate({ view: "page", id })}
+        onSelectPage={openPage}
+        onCreatePage={(parentId) => void handleCreatePage(parentId)}
+        onMovePage={(pageId, newParentId, newIndex) =>
+          void handleMovePage(pageId, newParentId, newIndex)
+        }
         onOpenSearch={() => setSearchOpen(true)}
         onToggleCollapse={() => {
           setSidebarCollapsed((c) => !c);
@@ -445,24 +624,53 @@ export function App() {
           )}
         </div>
 
-        {activeRoute.view === "stream" ? (
-          <StreamTimeline
-            items={streamItems}
-            total={streamTotal}
-            hasMore={streamHasMore}
-            months={streamMonths}
-            focusId={activeRoute.focusId}
-            captureTrigger={inlineCaptureTrigger}
-            onLoadMore={() => void handleLoadMoreStream()}
-            onAddEntry={handleAddStreamEntry}
-          />
-        ) : (
-          <DocumentView
-            detail={activeDoc}
-            loading={docLoading}
-            onSelectPage={(id) => navigate({ view: "page", id })}
-          />
-        )}
+        <div className={`canvas-panes ${splitDocId ? "canvas-panes--split" : ""}`}>
+          <section className="canvas-pane canvas-pane--primary">
+            {activeRoute.view === "stream" ? (
+              <StreamTimeline
+                items={streamItems}
+                total={streamTotal}
+                hasMore={streamHasMore}
+                months={streamMonths}
+                focusId={activeRoute.focusId}
+                selectedStreamId={selectedStreamEntry?.id ?? null}
+                captureTrigger={inlineCaptureTrigger}
+                onLoadMore={() => void handleLoadMoreStream()}
+                onAddEntry={handleAddStreamEntry}
+                onSaveEntry={(id, md) => handleSaveDocument(id, md)}
+                onSelectEntry={(rec) => setSelectedStreamEntry(rec)}
+                onPromoteEntry={(rec) => {
+                  setSelectedStreamEntry(rec);
+                  setPromoteModalOpen(true);
+                }}
+              />
+            ) : (
+              <DocumentView
+                detail={activeDoc}
+                loading={docLoading}
+                onSelectPage={openPage}
+                onSaveDocument={handleSaveDocument}
+                onCreateSubpage={(pid) => handleCreatePage(pid)}
+              />
+            )}
+          </section>
+
+          {splitDocId && (
+            <aside
+              className="canvas-pane canvas-pane--reference"
+              aria-label="Reference document"
+            >
+              <DocumentView
+                detail={splitDoc}
+                loading={splitLoading}
+                readOnly
+                isSplitPane
+                onSelectPage={openPage}
+                onCloseSplit={() => setSplitDocId(null)}
+              />
+            </aside>
+          )}
+        </div>
       </main>
 
       <SearchModal
@@ -475,6 +683,14 @@ export function App() {
         open={captureModalOpen}
         onClose={() => setCaptureModalOpen(false)}
         onSubmit={handleAddStreamEntry}
+      />
+
+      <PromoteModal
+        open={promoteModalOpen}
+        entry={selectedStreamEntry}
+        pageTree={pageTree}
+        onClose={() => setPromoteModalOpen(false)}
+        onPromote={handlePromoteStream}
       />
     </div>
   );

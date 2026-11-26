@@ -1,6 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import type {
+  AssetUploadResult,
   DocumentDetail,
   DocumentRecord,
   MonthBucket,
@@ -9,6 +10,7 @@ import type {
   SearchResponse,
   StreamListOptions,
   StreamListResult,
+  ViewQuerySpec,
   WorkspaceChangeEvent,
   WorkspaceInfoResponse,
   WorkspaceStats,
@@ -41,6 +43,62 @@ export const api = {
 
   readDocument(idOrPath: string): Promise<DocumentDetail> {
     return invoke<DocumentDetail>("read_document", { idOrPath });
+  },
+
+  saveDocument(
+    idOrPath: string,
+    bodyMarkdown: string,
+    title?: string
+  ): Promise<DocumentRecord> {
+    return invoke<DocumentRecord>("save_document", {
+      idOrPath,
+      bodyMarkdown,
+      title,
+    });
+  },
+
+  uploadImageAsset(
+    bytes: Uint8Array,
+    extension: string
+  ): Promise<AssetUploadResult> {
+    return invoke<AssetUploadResult>("upload_image_asset", bytes, {
+      headers: { "x-quiet-ext": extension },
+    });
+  },
+
+  createPage(title: string, parentId?: string | null): Promise<DocumentRecord> {
+    return invoke<DocumentRecord>("create_page", {
+      title,
+      parentId: parentId ?? null,
+    });
+  },
+
+  movePage(
+    pageId: string,
+    newParentId: string | null,
+    newIndex: number
+  ): Promise<PageTreeNode[]> {
+    return invoke<PageTreeNode[]>("move_page", {
+      pageId,
+      newParentId,
+      newIndex,
+    });
+  },
+
+  promoteStreamToPage(
+    streamId: string,
+    title?: string,
+    parentId?: string | null
+  ): Promise<DocumentRecord> {
+    return invoke<DocumentRecord>("promote_stream_to_page", {
+      streamId,
+      title,
+      parentId: parentId ?? null,
+    });
+  },
+
+  queryView(spec: ViewQuerySpec): Promise<Record<string, unknown>[]> {
+    return invoke<Record<string, unknown>[]>("query_view", { spec });
   },
 
   addStreamEntry(content: string, tags: string[] = []): Promise<DocumentRecord> {
