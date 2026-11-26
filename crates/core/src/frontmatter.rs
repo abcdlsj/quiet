@@ -1,0 +1,605 @@
+use std::collections::BTreeSet;
+
+use pulldown_cmark::{CodeBlockKind, Event, HeadingLevel, Options, Parser, Tag, TagEnd};
+use serde_json::{Map as JsonMap, Value as JsonValue};
+use serde_yaml_ng::{Mapping as YamlMapping, Value as YamlValue};
+
+use crate::error::{QuietError, Result};
+use crate::model::Frontmatter;
+
+const EXCERPT_MAX_CHARS: usize = 300;
+const EXCERPT_MAX_LINES: usize = 8;
+
+/// Extracted content and metadata from a single Markdown file.
+#[derive(Debug, Clone)]
+pub struct ParsedDocument {
+    pub frontmatter: Frontmatter,
+    pub meta_json: String,
+    pub body_markdown: String,
+    pub body_plain: String,
+    pub first_heading: Option<String>,
+    pub excerpt: String,
+    pub is_truncated: bool,
+    pub char_count: usize,
+    pub raw_links: Vec<(String, String)>,
+    pub asset_hashes: Vec<String>,
+}
+
+/// Splits optional leading YAML frontmatter (`---`) from the Markdown body.
+pub fn split_frontmatter(raw: &str) -> (Option<&str>, &str) {
+    let content = raw.strip_prefix('\u{feff}').unwrap_or(raw);
+
+    let after_open = if let Some(rest) = content.strip_prefix("---\r\n") {
+        rest
+    } else if let Some(rest) = content.strip_prefix("---\n") {
+        rest
+    } else {
+        return (None, content);
+    };
+
+    let mut offset = 0usize;
+    for line in after_open.split_inclusive('\n') {
+        let trimmed = line.trim_end_matches(['\r', '\n']);
+        if trimmed == "---" {
+            let yaml_part = &after_open[..offset];
+            let body_start = offset + line.len();
+            let body = after_open[body_start..].trim_start_matches(['\r', '\n']);
+            return (Some(yaml_part), body);
+        }
+        offset += line.len();
+    }
+
+    // Handle closing `---` at EOF without trailing newline.
+    if after_open.ends_with("\n---") {
+        let idx = after_open.len() - 3;
+        return (Some(&after_open[..idx - 1]), "");
+    }
+
+    (None, content)
+}
+
+/// Parses frontmatter, plain text, excerpt, links, and asset references from Markdown.
+pub fn parse_document(raw: &str) -> ParsedDocument {
+    let (yaml_opt, body_markdown) = split_frontmatter(raw);
+    let (frontmatter, meta_json) = match yaml_opt {
+        Some(yaml_str) => parse_frontmatter_yaml(yaml_str),
+        None => (Frontmatter::default(), "{}".to_string()),
+    };
+
+    let extracted = extract_markdown_features(body_markdown);
+
+    ParsedDocument {
+        frontmatter,
+        meta_json,
+        body_markdown: body_markdown.to_string(),
+        body_plain: extracted.body_plain,
+        first_heading: extracted.first_heading,
+        excerpt: extracted.excerpt,
+        is_truncated: extracted.is_truncated,
+        char_count: extracted.char_count,
+        raw_links: extracted.raw_links,
+        asset_hashes: extracted.asset_hashes,
+    }
+}
+
+fn parse_frontmatter_yaml(yaml_str: &str) -> (Frontmatter, String) {
+    let parsed: std::result::Result<YamlValue, _> = serde_yaml_ng::from_str(yaml_str);
+    let Ok(YamlValue::Mapping(map)) = parsed else {
+        return (Frontmatter::default(), "{}".to_string());
+    };
+
+    let mut fm = Frontmatter::default();
+    let mut full_json = JsonMap::new();
+
+    for (k, v) in map {
+        let Some(key) = k.as_str() else {
+            continue;
+        };
+        let json_val = serde_json::to_value(&v).unwrap_or(JsonValue::Null);
+        full_json.insert(key.to_string(), json_val.clone());
+
+        match key {
+            "id" => {
+                fm.id = v
+                    .as_str()
+                    .map(|s| s.trim().to_string())
+                    .filter(|s| !s.is_empty());
+            }
+            "title" => {
+                fm.title = v
+                    .as_str()
+                    .map(|s| s.trim().to_string())
+                    .filter(|s| !s.is_empty());
+            }
+            "created_at" => {
+                fm.created_at = yaml_scalar_to_string(&v);
+            }
+            "updated_at" => {
+                fm.updated_at = yaml_scalar_to_string(&v);
+            }
+            "tags" => {
+                fm.tags = extract_tags(&v);
+            }
+            "agent_processed" => {
+                fm.agent_processed = v.as_bool().unwrap_or(false);
+            }
+            other => {
+                fm.extra.insert(other.to_string(), json_val);
+            }
+        }
+    }
+
+    let meta_json =
+        serde_json::to_string(&JsonValue::Object(full_json)).unwrap_or_else(|_| "{}".to_string());
+    (fm, meta_json)
+}
+
+fn yaml_scalar_to_string(v: &YamlValue) -> Option<String> {
+    match v {
+        YamlValue::String(s) => {
+            let trimmed = s.trim();
+            if trimmed.is_empty() {
+                None
+            } else {
+                Some(trimmed.to_string())
+            }
+        }
+        YamlValue::Number(n) => Some(n.to_string()),
+        _ => None,
+    }
+}
+
+fn extract_tags(v: &YamlValue) -> Vec<String> {
+    let mut seen = BTreeSet::new();
+    let mut out = Vec::new();
+    match v {
+        YamlValue::Sequence(seq) => {
+            for item in seq {
+                if let Some(s) = item.as_str() {
+                    let trimmed = s.trim();
+                    if !trimmed.is_empty() && seen.insert(trimmed.to_string()) {
+                        out.push(trimmed.to_string());
+                    }
+                }
+            }
+        }
+        YamlValue::String(s) => {
+            for part in s.split(',') {
+                let trimmed = part.trim();
+                if !trimmed.is_empty() && seen.insert(trimmed.to_string()) {
+                    out.push(trimmed.to_string());
+                }
+            }
+        }
+        _ => {}
+    }
+    out
+}
+
+struct ExtractedMarkdown {
+    body_plain: String,
+    first_heading: Option<String>,
+    excerpt: String,
+    is_truncated: bool,
+    char_count: usize,
+    raw_links: Vec<(String, String)>,
+    asset_hashes: Vec<String>,
+}
+
+fn extract_markdown_features(markdown: &str) -> ExtractedMarkdown {
+    let mut options = Options::empty();
+    options.insert(Options::ENABLE_TABLES);
+    options.insert(Options::ENABLE_STRIKETHROUGH);
+    options.insert(Options::ENABLE_TASKLISTS);
+
+    let parser = Parser::new_ext(markdown, options);
+
+    let mut plain = String::with_capacity(markdown.len());
+    let mut first_heading: Option<String> = None;
+    let mut in_h1 = false;
+    let mut h1_buf = String::new();
+    let mut in_view_block = false;
+    let mut view_buf = String::new();
+    let mut raw_links: Vec<(String, String)> = Vec::new();
+    let mut asset_set: BTreeSet<String> = BTreeSet::new();
+
+    for event in parser {
+        match event {
+            Event::Start(Tag::Heading {
+                level: HeadingLevel::H1,
+                ..
+            }) => {
+                if first_heading.is_none() {
+                    in_h1 = true;
+                    h1_buf.clear();
+                }
+            }
+            Event::End(TagEnd::Heading(HeadingLevel::H1)) => {
+                if in_h1 {
+                    let trimmed = h1_buf.trim().to_string();
+                    if !trimmed.is_empty() {
+                        first_heading = Some(trimmed);
+                    }
+                    in_h1 = false;
+                }
+                push_newline(&mut plain);
+            }
+            Event::End(
+                TagEnd::Paragraph
+                | TagEnd::Heading(_)
+                | TagEnd::Item
+                | TagEnd::BlockQuote(_)
+                | TagEnd::TableRow,
+            ) => {
+                push_newline(&mut plain);
+            }
+            Event::Start(Tag::CodeBlock(CodeBlockKind::Fenced(lang))) => {
+                if lang.trim().eq_ignore_ascii_case("view") {
+                    in_view_block = true;
+                    view_buf.clear();
+                }
+            }
+            Event::End(TagEnd::CodeBlock) => {
+                if in_view_block {
+                    if let Ok(YamlValue::Mapping(map)) =
+                        serde_yaml_ng::from_str::<YamlValue>(&view_buf)
+                    {
+                        if let Some(title) = map
+                            .get(YamlValue::String("title".to_string()))
+                            .and_then(YamlValue::as_str)
+                        {
+                            plain.push_str(title.trim());
+                            push_newline(&mut plain);
+                        }
+                    }
+                    in_view_block = false;
+                    view_buf.clear();
+                } else {
+                    push_newline(&mut plain);
+                }
+            }
+            Event::Start(Tag::Link { dest_url, .. }) => {
+                let dest = dest_url.as_ref();
+                if let Some(hash) = extract_asset_hash(dest) {
+                    asset_set.insert(hash);
+                } else if is_internal_md_link(dest) {
+                    raw_links.push((dest.to_string(), String::new()));
+                }
+            }
+            Event::Start(Tag::Image { dest_url, .. }) => {
+                if let Some(hash) = extract_asset_hash(dest_url.as_ref()) {
+                    asset_set.insert(hash);
+                }
+            }
+            Event::Text(text) => {
+                if in_view_block {
+                    view_buf.push_str(&text);
+                } else {
+                    if in_h1 {
+                        h1_buf.push_str(&text);
+                    }
+                    plain.push_str(&text);
+                }
+            }
+            Event::Code(code) => {
+                if in_h1 {
+                    h1_buf.push_str(&code);
+                }
+                plain.push_str(&code);
+            }
+            Event::SoftBreak | Event::HardBreak if !in_view_block => {
+                push_newline(&mut plain);
+            }
+            _ => {}
+        }
+    }
+
+    // Also scan raw markdown lines for `[[wiki links]]` with line context.
+    for line in markdown.lines() {
+        let mut cursor = line;
+        while let Some(open) = cursor.find("[[") {
+            let after_open = &cursor[open + 2..];
+            let Some(close) = after_open.find("]]") else {
+                break;
+            };
+            let target_raw = after_open[..close].trim();
+            let target = target_raw.split('|').next().unwrap_or(target_raw).trim();
+            if !target.is_empty() {
+                let context = truncate_chars(line.trim(), 120);
+                raw_links.push((target.to_string(), context));
+            }
+            cursor = &after_open[close + 2..];
+        }
+    }
+
+    let body_plain = normalize_plain_lines(&plain);
+    let char_count = body_plain.chars().filter(|c| !c.is_whitespace()).count();
+    let (excerpt, is_truncated) = build_excerpt(&body_plain);
+
+    ExtractedMarkdown {
+        body_plain,
+        first_heading,
+        excerpt,
+        is_truncated,
+        char_count,
+        raw_links,
+        asset_hashes: asset_set.into_iter().collect(),
+    }
+}
+
+fn push_newline(buf: &mut String) {
+    if !buf.ends_with('\n') && !buf.is_empty() {
+        buf.push('\n');
+    }
+}
+
+fn normalize_plain_lines(input: &str) -> String {
+    let mut lines = Vec::new();
+    let mut prev_empty = true;
+    for raw_line in input.lines() {
+        let trimmed = raw_line.trim();
+        if trimmed.is_empty() {
+            if !prev_empty {
+                lines.push(String::new());
+                prev_empty = true;
+            }
+        } else {
+            lines.push(trimmed.to_string());
+            prev_empty = false;
+        }
+    }
+    while lines.last().is_some_and(String::is_empty) {
+        lines.pop();
+    }
+    lines.join("\n")
+}
+
+/// Computes a pre-rendered plain-text excerpt adhering to DESIGN.md §3.3 (300 chars)
+/// and §7.1 (entries <= 8 lines display in full; longer entries show fade + expand).
+fn build_excerpt(body_plain: &str) -> (String, bool) {
+    let all_lines: Vec<&str> = body_plain.lines().collect();
+    let mut out = String::new();
+    let mut char_total = 0usize;
+    let mut truncated = false;
+
+    for (idx, line) in all_lines.iter().enumerate() {
+        if idx >= EXCERPT_MAX_LINES {
+            truncated = true;
+            break;
+        }
+        if idx > 0 {
+            if char_total + 1 > EXCERPT_MAX_CHARS {
+                truncated = true;
+                break;
+            }
+            out.push('\n');
+            char_total += 1;
+        }
+
+        let line_chars = line.chars().count();
+        if char_total + line_chars > EXCERPT_MAX_CHARS {
+            let remaining = EXCERPT_MAX_CHARS.saturating_sub(char_total);
+            out.push_str(&truncate_chars(line, remaining));
+            truncated = true;
+            break;
+        }
+        out.push_str(line);
+        char_total += line_chars;
+    }
+
+    (out.trim_end().to_string(), truncated)
+}
+
+fn truncate_chars(s: &str, max_chars: usize) -> String {
+    s.chars().take(max_chars).collect()
+}
+
+fn is_internal_md_link(dest: &str) -> bool {
+    let lower = dest.to_ascii_lowercase();
+    if lower.starts_with("http://")
+        || lower.starts_with("https://")
+        || lower.starts_with("mailto:")
+        || lower.starts_with('#')
+    {
+        return false;
+    }
+    lower.ends_with(".md") || lower.contains(".md#")
+}
+
+fn extract_asset_hash(dest: &str) -> Option<String> {
+    let cleaned = dest.split(['?', '#']).next().unwrap_or(dest);
+    let after_prefix = if let Some(rest) = cleaned.strip_prefix("asset://localhost/") {
+        rest
+    } else {
+        let idx = cleaned.find("assets/")?;
+        &cleaned[idx + "assets/".len()..]
+    };
+
+    let filename = after_prefix.rsplit('/').next()?;
+    let stem = filename.split('.').next()?;
+    if stem.len() == 64 && stem.chars().all(|c| c.is_ascii_hexdigit()) {
+        Some(stem.to_ascii_lowercase())
+    } else {
+        None
+    }
+}
+
+/// Serializes frontmatter and body into clean human-readable Markdown.
+pub fn render_document(fm: &Frontmatter, body: &str) -> Result<String> {
+    let mut map = YamlMapping::new();
+
+    if let Some(id) = &fm.id {
+        map.insert(
+            YamlValue::String("id".to_string()),
+            YamlValue::String(id.clone()),
+        );
+    }
+    if let Some(title) = &fm.title {
+        map.insert(
+            YamlValue::String("title".to_string()),
+            YamlValue::String(title.clone()),
+        );
+    }
+    if let Some(created_at) = &fm.created_at {
+        map.insert(
+            YamlValue::String("created_at".to_string()),
+            YamlValue::String(created_at.clone()),
+        );
+    }
+    if let Some(updated_at) = &fm.updated_at {
+        map.insert(
+            YamlValue::String("updated_at".to_string()),
+            YamlValue::String(updated_at.clone()),
+        );
+    }
+    if !fm.tags.is_empty() {
+        let seq = fm
+            .tags
+            .iter()
+            .map(|t| YamlValue::String(t.clone()))
+            .collect();
+        map.insert(
+            YamlValue::String("tags".to_string()),
+            YamlValue::Sequence(seq),
+        );
+    }
+    if fm.agent_processed {
+        map.insert(
+            YamlValue::String("agent_processed".to_string()),
+            YamlValue::Bool(true),
+        );
+    }
+
+    let mut extra_keys: Vec<&String> = fm.extra.keys().collect();
+    extra_keys.sort();
+    for key in extra_keys {
+        if let Some(val) = fm.extra.get(key) {
+            let yaml_val: YamlValue = serde_yaml_ng::to_value(val)?;
+            map.insert(YamlValue::String(key.clone()), yaml_val);
+        }
+    }
+
+    let yaml = serde_yaml_ng::to_string(&YamlValue::Mapping(map))?;
+    let yaml_clean = yaml.trim_start_matches("---\n").trim_end();
+
+    let mut out = String::with_capacity(yaml_clean.len() + body.len() + 16);
+    out.push_str("---\n");
+    out.push_str(yaml_clean);
+    out.push_str("\n---\n\n");
+    out.push_str(body.trim_start_matches('\n'));
+    if !out.ends_with('\n') {
+        out.push('\n');
+    }
+    Ok(out)
+}
+
+/// Updates `agent_processed: true` in a Markdown document while preserving the body verbatim.
+pub fn set_agent_processed(raw: &str, fallback_id: &str, now_rfc3339: &str) -> Result<String> {
+    let (yaml_opt, body) = split_frontmatter(raw);
+    let mut fm = match yaml_opt {
+        Some(y) => parse_frontmatter_yaml(y).0,
+        None => Frontmatter::default(),
+    };
+    if fm.id.is_none() {
+        fm.id = Some(fallback_id.to_string());
+    }
+    fm.updated_at = Some(now_rfc3339.to_string());
+    fm.agent_processed = true;
+    render_document(&fm, body)
+}
+
+/// Atomically replaces or appends a fenced ```` ```view ```` block matching `view_id`,
+/// leaving all surrounding human-written Markdown untouched (DESIGN.md §5.2).
+pub fn upsert_view_block(raw: &str, view_id: &str, payload: &str) -> Result<String> {
+    let trimmed_id = view_id.trim();
+    if trimmed_id.is_empty() {
+        return Err(QuietError::InvalidInput(
+            "view_id cannot be empty".to_string(),
+        ));
+    }
+
+    let parsed: YamlValue = serde_yaml_ng::from_str(payload).map_err(|e| {
+        QuietError::InvalidInput(format!("view payload must be valid YAML or JSON: {e}"))
+    })?;
+    let mut map = match parsed {
+        YamlValue::Mapping(m) => m,
+        _ => {
+            return Err(QuietError::InvalidInput(
+                "view payload must be a YAML/JSON object".to_string(),
+            ))
+        }
+    };
+
+    let id_key = YamlValue::String("id".to_string());
+    if let Some(existing_id) = map.get(&id_key).and_then(YamlValue::as_str) {
+        if existing_id.trim() != trimmed_id {
+            return Err(QuietError::InvalidInput(format!(
+                "payload id '{existing_id}' does not match --view-id '{trimmed_id}'"
+            )));
+        }
+    } else {
+        map.insert(id_key, YamlValue::String(trimmed_id.to_string()));
+    }
+
+    let serialized = serde_yaml_ng::to_string(&YamlValue::Mapping(map))?;
+    let yaml_body = serialized.trim_start_matches("---\n").trim_end();
+    let replacement = format!("```view\n{yaml_body}\n```");
+
+    if let Some((start, end)) = find_view_block_span(raw, trimmed_id) {
+        let mut updated = String::with_capacity(raw.len() + replacement.len());
+        updated.push_str(&raw[..start]);
+        updated.push_str(&replacement);
+        updated.push_str(&raw[end..]);
+        return Ok(updated);
+    }
+
+    let mut updated = raw.to_string();
+    if !updated.ends_with('\n') && !updated.is_empty() {
+        updated.push('\n');
+    }
+    if !updated.is_empty() && !updated.ends_with("\n\n") {
+        updated.push('\n');
+    }
+    updated.push_str(&replacement);
+    updated.push('\n');
+    Ok(updated)
+}
+
+fn find_view_block_span(raw: &str, target_view_id: &str) -> Option<(usize, usize)> {
+    let mut offset = 0usize;
+    let mut block_start: Option<usize> = None;
+    let mut content_start = 0usize;
+
+    for line in raw.split_inclusive('\n') {
+        let trimmed = line.trim();
+        match block_start {
+            None => {
+                if trimmed == "```view" || trimmed.starts_with("```view ") {
+                    block_start = Some(offset);
+                    content_start = offset + line.len();
+                }
+            }
+            Some(start) => {
+                if trimmed == "```" {
+                    let block_body = &raw[content_start..offset];
+                    if let Ok(YamlValue::Mapping(map)) =
+                        serde_yaml_ng::from_str::<YamlValue>(block_body)
+                    {
+                        if map
+                            .get(YamlValue::String("id".to_string()))
+                            .and_then(YamlValue::as_str)
+                            .is_some_and(|id| id.trim() == target_view_id)
+                        {
+                            let end = offset + line.trim_end_matches(['\r', '\n']).len();
+                            return Some((start, end));
+                        }
+                    }
+                    block_start = None;
+                }
+            }
+        }
+        offset += line.len();
+    }
+
+    None
+}

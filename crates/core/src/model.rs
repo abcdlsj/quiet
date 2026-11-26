@@ -1,0 +1,168 @@
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+
+/// Document classification according to DESIGN.md §1.1 & §3.1.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum DocumentKind {
+    Stream,
+    Page,
+}
+
+impl DocumentKind {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Stream => "stream",
+            Self::Page => "page",
+        }
+    }
+
+    pub fn from_db(value: &str) -> Self {
+        match value {
+            "page" => Self::Page,
+            _ => Self::Stream,
+        }
+    }
+}
+
+/// Lightweight document metadata stored in SQLite for zero-disk-I/O list scrolling.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct DocumentRecord {
+    pub id: String,
+    pub rel_path: String,
+    pub kind: DocumentKind,
+    pub parent_id: Option<String>,
+    pub sort_order: i64,
+    pub title: String,
+    pub excerpt: String,
+    pub is_truncated: bool,
+    pub char_count: usize,
+    pub tags: Vec<String>,
+    pub agent_processed: bool,
+    pub meta_json: String,
+    pub content_hash: String,
+    pub created_ms: i64,
+    pub updated_ms: i64,
+}
+
+/// Full document payload loaded on demand when expanding a stream entry or opening a page.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct DocumentDetail {
+    pub record: DocumentRecord,
+    pub body_markdown: String,
+    pub raw_markdown: String,
+    pub children: Vec<PageTreeNode>,
+    pub backlinks: Vec<BacklinkItem>,
+}
+
+/// Incoming link summary from `page_links`.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct BacklinkItem {
+    pub source_id: String,
+    pub source_title: String,
+    pub source_rel_path: String,
+    pub context_line: String,
+}
+
+/// Query parameters for paginated stream timeline retrieval.
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct StreamListOptions {
+    pub limit: Option<usize>,
+    pub offset: Option<usize>,
+    pub month: Option<String>,
+    pub tag: Option<String>,
+}
+
+/// Paginated stream response.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct StreamListResult {
+    pub items: Vec<DocumentRecord>,
+    pub total: usize,
+    pub has_more: bool,
+}
+
+/// Year-month bucket for the timeline scrubber ruler (`2026 · 11`).
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct MonthBucket {
+    /// Format: `YYYY-MM`
+    pub month: String,
+    pub count: usize,
+    /// Offset of the first item of this month in the `created_ms DESC` stream.
+    pub first_offset: usize,
+}
+
+/// Review filter modes for the stream canvas.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ReviewMode {
+    RandomWalk,
+    OnThisDay,
+}
+
+/// Hierarchical node for the sidebar page tree and `quiet tree --json`.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct PageTreeNode {
+    pub id: String,
+    pub rel_path: String,
+    pub title: String,
+    pub excerpt: String,
+    pub sort_order: i64,
+    pub char_count: usize,
+    pub total_char_count: usize,
+    pub children: Vec<PageTreeNode>,
+}
+
+/// Full-text & Pinyin search result returned by FTS5.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct SearchResult {
+    pub id: String,
+    pub rel_path: String,
+    pub kind: DocumentKind,
+    pub title: String,
+    pub snippet: String,
+    pub tags: Vec<String>,
+    pub created_ms: i64,
+    pub updated_ms: i64,
+    pub score: f64,
+}
+
+/// Stream entry returned by `quiet list-unprocessed` for external AI agents.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct UnprocessedItem {
+    pub id: String,
+    pub rel_path: String,
+    pub created_at: String,
+    pub updated_at: String,
+    pub tags: Vec<String>,
+    pub char_count: usize,
+    pub body: String,
+}
+
+/// Workspace summary counters.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct WorkspaceStats {
+    pub workspace_path: String,
+    pub stream_count: usize,
+    pub page_count: usize,
+    pub total_chars: usize,
+    pub index_bytes: u64,
+}
+
+/// Parsed YAML frontmatter preserving unknown user/agent fields.
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct Frontmatter {
+    pub id: Option<String>,
+    pub title: Option<String>,
+    pub created_at: Option<String>,
+    pub updated_at: Option<String>,
+    pub tags: Vec<String>,
+    pub agent_processed: bool,
+    pub extra: serde_json::Map<String, Value>,
+}
+
+/// Notification emitted when external filesystem changes are indexed.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct WorkspaceChangeEvent {
+    pub changed_paths: Vec<String>,
+    pub removed_paths: Vec<String>,
+}

@@ -1,0 +1,23 @@
+//! `quiet-core`: local-first storage, frontmatter parsing, SQLite WAL + FTS5
+//! Chinese/Pinyin indexing, and self-write-suppressed filesystem watching.
+//!
+//! This crate is UI-agnostic and shared across the `quiet` CLI, the Tauri desktop
+//! host, and future FFI bindings.
+
+pub mod error;
+pub mod frontmatter;
+pub mod fs_atomic;
+pub mod fts_simple;
+pub mod index;
+pub mod model;
+pub mod watcher;
+pub mod workspace;
+
+pub use error::{QuietError, Result};
+pub use model::{
+    DocumentDetail, DocumentKind, DocumentRecord, MonthBucket, PageTreeNode, ReviewMode,
+    SearchResult, StreamListOptions, StreamListResult, UnprocessedItem, WorkspaceChangeEvent,
+    WorkspaceStats,
+};
+pub use watcher::WorkspaceWatcher;
+pub use workspace::{resolve_workspace_dir, Workspace};
