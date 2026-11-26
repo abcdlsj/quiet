@@ -10,7 +10,7 @@ use quiet_core::{
 };
 use serde::Serialize;
 use tauri::http::{header, Response, StatusCode};
-use tauri::{AppHandle, Emitter, Manager, State};
+use tauri::{AppHandle, Emitter, Manager, RunEvent, State, WindowEvent};
 
 struct AppState {
     workspace: RwLock<Arc<Workspace>>,
@@ -57,7 +57,40 @@ async fn get_workspace_info(state: State<'_, AppState>) -> Result<WorkspaceInfoR
 #[tauri::command]
 fn report_bench_metrics(app: AppHandle, report: serde_json::Value) -> Result<(), String> {
     if let Some(path) = std::env::var_os("QUIET_BENCH_REPORT") {
-        let payload = serde_json::to_string_pretty(&report).map_err(|e| e.to_string())?;
+        let mut final_report = report;
+        // Measure real resident-window warm re-show latency on macOS (hide -> show + focus).
+        if let Some(win) = app.get_webview_window("main") {
+            let mut samples = Vec::with_capacity(5);
+            for _ in 0..5 {
+                let _ = win.hide();
+                std::thread::sleep(std::time::Duration::from_millis(40));
+                let t0 = Instant::now();
+                let _ = win.show();
+                let _ = win.set_focus();
+                samples.push(t0.elapsed().as_secs_f64() * 1000.0);
+            }
+            samples.sort_by(|a, b| a.total_cmp(b));
+            let avg = samples.iter().sum::<f64>() / samples.len() as f64;
+            if let Some(obj) = final_report.as_object_mut() {
+                obj.insert(
+                    "warm_reshow_p50_ms".to_string(),
+                    serde_json::json!((samples[2] * 1000.0).round() / 1000.0),
+                );
+                obj.insert(
+                    "warm_reshow_avg_ms".to_string(),
+                    serde_json::json!((avg * 1000.0).round() / 1000.0),
+                );
+                obj.insert(
+                    "warm_reshow_min_ms".to_string(),
+                    serde_json::json!((samples[0] * 1000.0).round() / 1000.0),
+                );
+                obj.insert(
+                    "warm_reshow_max_ms".to_string(),
+                    serde_json::json!((samples[4] * 1000.0).round() / 1000.0),
+                );
+            }
+        }
+        let payload = serde_json::to_string_pretty(&final_report).map_err(|e| e.to_string())?;
         fs::write(path, payload).map_err(|e| e.to_string())?;
         app.exit(0);
     }
@@ -308,6 +341,17 @@ pub fn run() {
             }
             Ok(())
         })
+        .on_window_event(|window, event| {
+            // Resident-window behavior on macOS (DESIGN.md §1.2): closing the window hides it
+            // for instant warm wake; Cmd+Q still quits cleanly via macOS termination.
+            #[cfg(target_os = "macos")]
+            if let WindowEvent::CloseRequested { api, .. } = event {
+                api.prevent_close();
+                let _ = window.hide();
+            }
+            #[cfg(not(target_os = "macos"))]
+            let _ = (window, event);
+        })
         .invoke_handler(tauri::generate_handler![
             get_workspace_info,
             report_bench_metrics,
@@ -321,6 +365,24 @@ pub fn run() {
             reindex_workspace,
             switch_workspace,
         ])
-        .run(tauri::generate_context!())
-        .expect("error while running quiet desktop");
+        .build(tauri::generate_context!())
+        .expect("error while building quiet desktop")
+        .run(|app_handle, event| {
+            #[cfg(target_os = "macos")]
+            if let RunEvent::Reopen {
+                has_visible_windows,
+                ..
+            } = event
+            {
+                if !has_visible_windows {
+                    if let Some(win) = app_handle.get_webview_window("main") {
+                        let _ = win.show();
+                        let _ = win.unminimize();
+                        let _ = win.set_focus();
+                    }
+                }
+            }
+            #[cfg(not(target_os = "macos"))]
+            let _ = (app_handle, event);
+        });
 }
