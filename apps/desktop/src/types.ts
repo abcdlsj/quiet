@@ -1,0 +1,107 @@
+export type DocumentKind = "stream" | "page";
+
+export interface DocumentRecord {
+  id: string;
+  rel_path: string;
+  kind: DocumentKind;
+  parent_id: string | null;
+  sort_order: number;
+  title: string;
+  excerpt: string;
+  is_truncated: boolean;
+  char_count: number;
+  tags: string[];
+  agent_processed: boolean;
+  meta_json: string;
+  content_hash: string;
+  created_ms: number;
+  updated_ms: number;
+}
+
+export interface BacklinkItem {
+  source_id: string;
+  source_title: string;
+  source_rel_path: string;
+  context_line: string;
+}
+
+export interface PageTreeNode {
+  id: string;
+  rel_path: string;
+  title: string;
+  excerpt: string;
+  sort_order: number;
+  char_count: number;
+  total_char_count: number;
+  children: PageTreeNode[];
+}
+
+export interface DocumentDetail {
+  record: DocumentRecord;
+  body_markdown: string;
+  raw_markdown: string;
+  children: PageTreeNode[];
+  backlinks: BacklinkItem[];
+}
+
+export interface StreamListOptions {
+  limit?: number;
+  offset?: number;
+  month?: string;
+  tag?: string;
+}
+
+export interface StreamListResult {
+  items: DocumentRecord[];
+  total: number;
+  has_more: boolean;
+}
+
+export interface MonthBucket {
+  month: string;
+  count: number;
+  first_offset: number;
+}
+
+export type ReviewMode = "random_walk" | "on_this_day";
+
+export interface SearchResult {
+  id: string;
+  rel_path: string;
+  kind: DocumentKind;
+  title: string;
+  snippet: string;
+  tags: string[];
+  created_ms: number;
+  updated_ms: number;
+  score: number;
+}
+
+export interface SearchResponse {
+  results: SearchResult[];
+  elapsed_ms: number;
+}
+
+export interface WorkspaceStats {
+  workspace_path: string;
+  stream_count: number;
+  page_count: number;
+  total_chars: number;
+  index_bytes: number;
+}
+
+export interface WorkspaceInfoResponse {
+  stats: WorkspaceStats;
+  startup_ms: number;
+}
+
+export interface WorkspaceChangeEvent {
+  changed_paths: string[];
+  removed_paths: string[];
+}
+
+export type ThemeMode = "system" | "light" | "dark";
+
+export type ActiveRoute =
+  | { view: "stream"; focusId?: string }
+  | { view: "page"; id: string };

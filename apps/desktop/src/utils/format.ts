@@ -1,0 +1,76 @@
+const BADGE_COLORS = ["gray", "blue", "green", "amber", "purple", "rose"] as const;
+export type BadgeColor = (typeof BADGE_COLORS)[number];
+
+const dateTimeFormatter = new Intl.DateTimeFormat("en-US", {
+  year: "numeric",
+  month: "short",
+  day: "2-digit",
+  hour: "2-digit",
+  minute: "2-digit",
+  hour12: false,
+});
+
+const dateOnlyFormatter = new Intl.DateTimeFormat("en-US", {
+  year: "numeric",
+  month: "short",
+  day: "2-digit",
+});
+
+const numberFormatter = new Intl.NumberFormat("en-US");
+
+export function formatTimestamp(ms: number): string {
+  return dateTimeFormatter.format(new Date(ms));
+}
+
+export function formatDate(ms: number): string {
+  return dateOnlyFormatter.format(new Date(ms));
+}
+
+export function formatCount(n: number): string {
+  return numberFormatter.format(n);
+}
+
+export function formatMonthLabel(ym: string): string {
+  return ym.replace("-", " · ");
+}
+
+export function badgeColorForTag(tag: string): BadgeColor {
+  let hash = 0;
+  for (let i = 0; i < tag.length; i += 1) {
+    hash = (hash * 31 + tag.charCodeAt(i)) >>> 0;
+  }
+  return BADGE_COLORS[hash % BADGE_COLORS.length];
+}
+
+export interface SnippetPart {
+  text: string;
+  highlighted: boolean;
+}
+
+/**
+ * Safely splits an FTS5 `<mark>...</mark>` snippet into plain text segments
+ * so React renders highlights without `dangerouslySetInnerHTML`.
+ */
+export function parseHighlightedSnippet(snippet: string): SnippetPart[] {
+  const parts: SnippetPart[] = [];
+  const pattern = /<mark>(.*?)<\/mark>/g;
+  let lastIndex = 0;
+  let match: RegExpExecArray | null;
+
+  while ((match = pattern.exec(snippet)) !== null) {
+    if (match.index > lastIndex) {
+      parts.push({
+        text: snippet.slice(lastIndex, match.index),
+        highlighted: false,
+      });
+    }
+    parts.push({ text: match[1], highlighted: true });
+    lastIndex = pattern.lastIndex;
+  }
+
+  if (lastIndex < snippet.length) {
+    parts.push({ text: snippet.slice(lastIndex), highlighted: false });
+  }
+
+  return parts;
+}
