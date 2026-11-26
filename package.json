@@ -8,5 +8,10 @@
     "desktop:build": "pnpm --filter @quiet/desktop build",
     "desktop:tauri": "pnpm --filter @quiet/desktop tauri",
     "typecheck": "pnpm -r typecheck"
+  },
+  "pnpm": {
+    "onlyBuiltDependencies": [
+      "esbuild"
+    ]
   }
 }
