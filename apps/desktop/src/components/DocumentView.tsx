@@ -12,8 +12,11 @@ import {
   X,
 } from "lucide-react";
 import { api } from "../api";
-import type { DocumentDetail } from "../types";
-import { badgeColorForTag, formatCount, formatDate } from "../utils/format";
+import type { DocumentDetail, PageTreeNode } from "../types";
+import { ICON, ICON_SM, ICON_STROKE } from "../ui/icons";
+import { formatCount } from "../utils/format";
+import { findAncestorTrail } from "../utils/properties";
+import { PageProperties } from "./PageProperties";
 
 interface DocumentViewProps {
   detail: DocumentDetail | null;
@@ -24,6 +27,10 @@ interface DocumentViewProps {
   onSaveDocument?: (id: string, bodyMarkdown: string, title?: string) => Promise<void>;
   onCreateSubpage?: (parentId: string) => Promise<void>;
   onCloseSplit?: () => void;
+  /** Page tree used to render the ancestor breadcrumb trail. */
+  pageTree?: PageTreeNode[];
+  /** Navigates to the Stream & Notes timeline (breadcrumb root for stream notes). */
+  onOpenStream?: () => void;
 }
 
 export function resolveDesktopAssetUrl(canonicalSrc: string): string {
@@ -54,6 +61,8 @@ export function DocumentView({
   onSaveDocument,
   onCreateSubpage,
   onCloseSplit,
+  pageTree,
+  onOpenStream,
 }: DocumentViewProps) {
   const [wide, setWide] = useState(false);
   const [backlinksOpen, setBacklinksOpen] = useState(false);
@@ -126,6 +135,7 @@ export function DocumentView({
   }
 
   const { record, children, backlinks } = detail;
+  const trail = record.kind === "page" && pageTree ? findAncestorTrail(pageTree, record.id) : [];
   const totalSubChars = children.reduce((sum, c) => sum + c.total_char_count, 0);
 
   const commitTitleIfChanged = () => {
@@ -143,15 +153,39 @@ export function DocumentView({
     >
       <div className={`doc-measure ${wide && !isSplitPane ? "doc-measure--wide" : ""}`}>
         <div className="doc-topbar">
-          <span className="doc-breadcrumb">
+          <nav className="doc-breadcrumb" aria-label="Breadcrumb">
             {isSplitPane && (
               <span className="split-pill">
-                <Columns2 size={11} />
+                <Columns2 size={ICON_SM - 2} strokeWidth={ICON_STROKE} />
                 Reference
               </span>
             )}
-            {record.rel_path}
-          </span>
+            {record.kind === "stream" ? (
+              <button
+                type="button"
+                className="doc-crumb"
+                onClick={onOpenStream}
+                disabled={!onOpenStream}
+              >
+                Stream &amp; Notes
+              </button>
+            ) : (
+              trail.map((node) => (
+                <button
+                  key={node.id}
+                  type="button"
+                  className="doc-crumb"
+                  onClick={(e) => onSelectPage(node.id, e.altKey)}
+                  title={node.title}
+                >
+                  {node.title}
+                </button>
+              ))
+            )}
+            <span className="doc-crumb doc-crumb--current" aria-current="page">
+              {record.title || "Untitled"}
+            </span>
+          </nav>
 
           <div className="doc-topbar-actions">
             {!isSplitPane && (
@@ -163,7 +197,11 @@ export function DocumentView({
                   wide ? "Switch to standard width (680px)" : "Switch to wide width (960px)"
                 }
               >
-                {wide ? <Minimize2 size={13} /> : <Maximize2 size={13} />}
+                {wide ? (
+                  <Minimize2 size={ICON_SM} strokeWidth={ICON_STROKE} />
+                ) : (
+                  <Maximize2 size={ICON_SM} strokeWidth={ICON_STROKE} />
+                )}
                 <span>{wide ? "Standard" : "Wide"}</span>
               </button>
             )}
@@ -174,7 +212,7 @@ export function DocumentView({
                 onClick={onCloseSplit}
                 title="Close split reference pane (⌘⇧\)"
               >
-                <X size={13} />
+                <X size={ICON_SM} strokeWidth={ICON_STROKE} />
                 <span>Close</span>
               </button>
             )}
@@ -183,12 +221,13 @@ export function DocumentView({
 
         <header className="doc-header">
           {readOnly ? (
-            <h1 className="doc-title">{record.title}</h1>
+            <h1 className="doc-title">{record.title || "Untitled"}</h1>
           ) : (
             <input
               type="text"
               className="doc-title-input"
               value={titleDraft}
+              placeholder="Untitled"
               onChange={(e) => setTitleDraft(e.target.value)}
               onBlur={commitTitleIfChanged}
               onKeyDown={(e) => {
@@ -200,24 +239,7 @@ export function DocumentView({
             />
           )}
 
-          <div className="doc-meta tabular-nums">
-            <span>Updated {formatDate(record.updated_ms)}</span>
-            <span>·</span>
-            <span>{formatCount(record.char_count)} chars</span>
-            {record.tags.length > 0 && (
-              <span className="doc-meta-tags">
-                {record.tags.map((tag) => (
-                  <span
-                    key={tag}
-                    className="quiet-badge"
-                    data-color={badgeColorForTag(tag)}
-                  >
-                    {tag}
-                  </span>
-                ))}
-              </span>
-            )}
-          </div>
+          <PageProperties record={record} />
         </header>
 
         <EditorCanvas
@@ -251,12 +273,12 @@ export function DocumentView({
                 {!readOnly && onCreateSubpage && (
                   <button
                     type="button"
-                    className="icon-btn"
+                    className="icon-btn icon-btn--sm"
                     onClick={() => void onCreateSubpage(record.id)}
                     title="Add subpage"
                     aria-label="Add subpage"
                   >
-                    <Plus size={13} />
+                    <Plus size={ICON_SM} strokeWidth={ICON_STROKE} />
                   </button>
                 )}
               </div>
@@ -271,7 +293,7 @@ export function DocumentView({
                     onClick={(e) => onSelectPage(child.id, e.altKey)}
                   >
                     <span className="doc-child-left">
-                      <FileText size={14} strokeWidth={1.65} />
+                      <FileText size={ICON} strokeWidth={ICON_STROKE} />
                       <span className="doc-child-title">{child.title}</span>
                     </span>
                     <span className="doc-child-chars tabular-nums">
@@ -292,8 +314,12 @@ export function DocumentView({
               className="doc-backlinks-toggle"
               onClick={() => setBacklinksOpen((o) => !o)}
             >
-              {backlinksOpen ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
-              <Link2 size={13} />
+              {backlinksOpen ? (
+                <ChevronDown size={ICON_SM} strokeWidth={ICON_STROKE} />
+              ) : (
+                <ChevronRight size={ICON_SM} strokeWidth={ICON_STROKE} />
+              )}
+              <Link2 size={ICON_SM} strokeWidth={ICON_STROKE} />
               <span>Linked References</span>
               <span className="tabular-nums">({backlinks.length})</span>
             </button>

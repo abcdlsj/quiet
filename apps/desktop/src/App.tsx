@@ -680,6 +680,7 @@ export function App() {
                   setSelectedStreamEntry(rec);
                   setPromoteModalOpen(true);
                 }}
+                onOpenEntry={(rec, inPeek) => openPage(rec.id, inPeek)}
               />
             ) : (
               <DocumentView
@@ -688,6 +689,8 @@ export function App() {
                 onSelectPage={openPage}
                 onSaveDocument={handleSaveDocument}
                 onCreateSubpage={(pid) => handleCreatePage(pid)}
+                pageTree={pageTree}
+                onOpenStream={() => navigate({ view: "stream" })}
               />
             )}
           </section>
@@ -704,6 +707,7 @@ export function App() {
                 isSplitPane
                 onSelectPage={openPage}
                 onCloseSplit={() => setSplitDocId(null)}
+                pageTree={pageTree}
               />
             </aside>
           )}

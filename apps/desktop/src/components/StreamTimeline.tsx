@@ -1,7 +1,15 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { EditorCanvas } from "@quiet/editor-canvas";
 import { useVirtualizer } from "@tanstack/react-virtual";
-import { ArrowUpRight, Calendar, ChevronDown, ChevronUp, Shuffle, X } from "lucide-react";
+import {
+  ArrowUpRight,
+  Calendar,
+  ChevronDown,
+  ChevronUp,
+  Maximize2,
+  Shuffle,
+  X,
+} from "lucide-react";
 import { api } from "../api";
 import type { DocumentRecord, MonthBucket, ReviewMode } from "../types";
 import {
@@ -26,6 +34,8 @@ interface StreamTimelineProps {
   onSaveEntry?: (id: string, bodyMarkdown: string) => Promise<void>;
   onSelectEntry?: (record: DocumentRecord) => void;
   onPromoteEntry?: (record: DocumentRecord) => void;
+  /** Opens the note as its own full detail page (`openInPeek` with ⌥). */
+  onOpenEntry?: (record: DocumentRecord, openInPeek: boolean) => void;
 }
 
 export function StreamTimeline({
@@ -41,6 +51,7 @@ export function StreamTimeline({
   onSaveEntry,
   onSelectEntry,
   onPromoteEntry,
+  onOpenEntry,
 }: StreamTimelineProps) {
   const scrollRef = useRef<HTMLDivElement>(null);
   const inlineInputRef = useRef<HTMLTextAreaElement>(null);
@@ -377,20 +388,36 @@ export function StreamTimeline({
                       <span className="stream-entry-chars tabular-nums">
                         {formatCount(record.char_count)} chars
                       </span>
-                      {onPromoteEntry && (
-                        <button
-                          type="button"
-                          className="stream-promote-btn"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            onPromoteEntry(record);
-                          }}
-                          title="Promote to page tree (⌘⇧P)"
-                          aria-label="Promote to page tree"
-                        >
-                          <ArrowUpRight size={ICON_SM} strokeWidth={ICON_STROKE} />
-                        </button>
-                      )}
+                      <span className="stream-entry-actions">
+                        {onOpenEntry && (
+                          <button
+                            type="button"
+                            className="stream-entry-action"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              onOpenEntry(record, e.altKey);
+                            }}
+                            title="Open as page (⌥Click: side peek)"
+                            aria-label="Open as page"
+                          >
+                            <Maximize2 size={ICON_SM} strokeWidth={ICON_STROKE} />
+                          </button>
+                        )}
+                        {onPromoteEntry && (
+                          <button
+                            type="button"
+                            className="stream-entry-action"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              onPromoteEntry(record);
+                            }}
+                            title="Promote to page tree (⌘⇧P)"
+                            aria-label="Promote to page tree"
+                          >
+                            <ArrowUpRight size={ICON_SM} strokeWidth={ICON_STROKE} />
+                          </button>
+                        )}
+                      </span>
                     </div>
 
                     {record.title && (
