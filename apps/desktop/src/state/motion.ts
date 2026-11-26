@@ -11,3 +11,6 @@ export function prefersReducedMotion(): boolean {
 export function exitDuration(ms: number): number {
   return prefersReducedMotion() ? 0 : ms;
 }
+
+/** Must match the `quiet-modal-out` animation duration in app.css. */
+export const MODAL_EXIT_MS = 140;

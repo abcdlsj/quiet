@@ -4,6 +4,8 @@ import { api } from "../api";
 import type { SearchResult } from "../types";
 import { formatDate, parseHighlightedSnippet } from "../utils/format";
 import { ICON, ICON_STROKE } from "../ui/icons";
+import { MODAL_EXIT_MS } from "../state/motion";
+import { usePresence } from "../state/usePresence";
 
 interface SearchModalProps {
   open: boolean;
@@ -16,6 +18,7 @@ export function SearchModal({
   onClose,
   onSelectResult,
 }: SearchModalProps) {
+  const presence = usePresence(open, MODAL_EXIT_MS);
   const [query, setQuery] = useState("");
   const [results, setResults] = useState<SearchResult[]>([]);
   const [elapsedMs, setElapsedMs] = useState<number | null>(null);
@@ -61,7 +64,7 @@ export function SearchModal({
       });
   }, [open, query]);
 
-  if (!open) return null;
+  if (presence === "unmounted") return null;
 
   const handleKeyDown = (evt: React.KeyboardEvent) => {
     if (evt.key === "Escape") {
@@ -87,6 +90,7 @@ export function SearchModal({
   return (
     <div
       className="modal-backdrop"
+      data-state={presence === "exiting" ? "closing" : "open"}
       onMouseDown={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}

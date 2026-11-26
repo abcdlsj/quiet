@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { EditorCanvas } from "@quiet/editor-canvas";
 import {
   ChevronDown,
@@ -15,6 +15,7 @@ import type { DocumentDetail, PageTreeNode } from "../types";
 import { ICON, ICON_SM, ICON_STROKE } from "../ui/icons";
 import { formatCount, formatTimestamp } from "../utils/format";
 import { findAncestorTrail } from "../utils/properties";
+import { prefersReducedMotion } from "../state/motion";
 import { PageProperties } from "./PageProperties";
 
 interface DocumentViewProps {
@@ -72,6 +73,24 @@ export function DocumentView({
   const [calmTyping, setCalmTyping] = useState(false);
   const [titleDraft, setTitleDraft] = useState("");
   const calmTimerRef = useRef<number | null>(null);
+  const measureRef = useRef<HTMLDivElement>(null);
+  const shownDocId = detail?.record.id ?? null;
+
+  // Page open: fade the column up with a composited (transform/opacity) Web
+  // Animation whenever a different document is shown. The editor instance is
+  // reused across documents (EditorCanvas swaps content by `documentId`), so no
+  // remount is needed to restart the animation.
+  useLayoutEffect(() => {
+    const el = measureRef.current;
+    if (!el || !shownDocId || typeof el.animate !== "function" || prefersReducedMotion()) return;
+    el.animate(
+      [
+        { opacity: 0, transform: "translate3d(0, 6px, 0)" },
+        { opacity: 1, transform: "none" },
+      ],
+      { duration: 200, easing: "cubic-bezier(0.2, 0.8, 0.2, 1)" }
+    );
+  }, [shownDocId]);
 
   useEffect(() => {
     if (detail) {
@@ -121,7 +140,7 @@ export function DocumentView({
     return (
       <div className="canvas-scroll">
         <div className="doc-measure">
-          <div className="doc-loading">Loading page...</div>
+          <div className="doc-loading" aria-busy="true" />
         </div>
       </div>
     );
@@ -154,7 +173,10 @@ export function DocumentView({
       className={`canvas-scroll ${calmTyping ? "canvas-scroll--calm" : ""}`}
       onMouseMove={handlePointerWake}
     >
-      <div className={`doc-measure ${wide && !isPeek ? "doc-measure--wide" : ""}`}>
+      <div
+        ref={measureRef}
+        className={`doc-measure ${wide && !isPeek ? "doc-measure--wide" : ""}`}
+      >
         <div className="doc-topbar">
           <nav className="doc-breadcrumb" aria-label="Breadcrumb">
             {record.kind === "stream" ? (

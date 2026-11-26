@@ -12,6 +12,8 @@ import {
   type TypographySettings,
 } from "../settings/typography";
 import { ICON, ICON_SM, ICON_STROKE } from "../ui/icons";
+import { MODAL_EXIT_MS } from "../state/motion";
+import { usePresence } from "../state/usePresence";
 
 interface SettingsModalProps {
   open: boolean;
@@ -40,13 +42,14 @@ export function SettingsModal({
   onChangeTypography,
   onClose,
 }: SettingsModalProps) {
+  const presence = usePresence(open, MODAL_EXIT_MS);
   const dialogRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     if (open) dialogRef.current?.focus();
   }, [open]);
 
-  if (!open) return null;
+  if (presence === "unmounted") return null;
 
   const update = (patch: Partial<TypographySettings>) =>
     onChangeTypography({ ...typography, ...patch });
@@ -57,6 +60,7 @@ export function SettingsModal({
   return (
     <div
       className="modal-backdrop"
+      data-state={presence === "exiting" ? "closing" : "open"}
       onMouseDown={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}

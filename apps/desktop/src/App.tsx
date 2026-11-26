@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useReducer, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { PanelLeftOpen } from "lucide-react";
 import { api } from "./api";
 import { DocumentView } from "./components/DocumentView";
@@ -9,6 +10,7 @@ import { SettingsModal } from "./components/SettingsModal";
 import { SidePeek } from "./components/SidePeek";
 import { INITIAL_PEEK, computePeekLayout, peekReducer } from "./state/peek";
 import { useElementWidth } from "./state/useElementWidth";
+import { prefersReducedMotion } from "./state/motion";
 import { Sidebar } from "./components/Sidebar";
 import { StreamTimeline } from "./components/StreamTimeline";
 import { runM2LiveVerification } from "./verifyM2";
@@ -611,11 +613,45 @@ export function App() {
     [sidebarWidth]
   );
 
-  const handleCycleTheme = useCallback(() => {
-    setTheme((prev) =>
-      prev === "system" ? "light" : prev === "light" ? "dark" : "system"
-    );
+  // Theme switch: "dip" through an opaque overlay in the target canvas colour.
+  // The overlay only animates opacity (composited); the theme flips while it
+  // fully covers the window, so the one repaint is never seen half-way. The View
+  // Transitions API was rejected because it blocks rendering for a frame while
+  // capturing snapshots (measured as a 33ms frame).
+  const themeFadeRef = useRef<HTMLDivElement>(null);
+  const changeTheme = useCallback((next: ThemeMode) => {
+    const overlay = themeFadeRef.current;
+    if (!overlay || typeof overlay.animate !== "function" || prefersReducedMotion()) {
+      setTheme(next);
+      return;
+    }
+    const dark =
+      next === "dark" ||
+      (next === "system" && window.matchMedia?.("(prefers-color-scheme: dark)").matches);
+    overlay.style.backgroundColor = dark ? "#191919" : "#ffffff";
+    const fadeIn = overlay.animate([{ opacity: 0 }, { opacity: 1 }], {
+      duration: 110,
+      easing: "ease-in",
+      fill: "forwards",
+    });
+    fadeIn.onfinish = () => {
+      flushSync(() => setTheme(next));
+      document.documentElement.setAttribute("data-theme", next);
+      const fadeOut = overlay.animate([{ opacity: 1 }, { opacity: 0 }], {
+        duration: 170,
+        easing: "ease-out",
+        fill: "forwards",
+      });
+      fadeOut.onfinish = () => {
+        fadeIn.cancel();
+        fadeOut.cancel();
+      };
+    };
   }, []);
+
+  const handleCycleTheme = useCallback(() => {
+    changeTheme(theme === "system" ? "light" : theme === "light" ? "dark" : "system");
+  }, [changeTheme, theme]);
 
   const handleReindex = useCallback(async () => {
     await api.reindexWorkspace();
@@ -637,6 +673,7 @@ export function App() {
 
   return (
     <div className="app-shell">
+      <div ref={themeFadeRef} className="theme-fade" aria-hidden="true" />
       {/* Left edge hover trigger for Notion Peek Sidebar when collapsed */}
       {sidebarCollapsed && !sidebarPeeking && (
         <div
@@ -775,7 +812,7 @@ export function App() {
         open={settingsOpen}
         theme={theme}
         typography={typography}
-        onChangeTheme={setTheme}
+        onChangeTheme={changeTheme}
         onChangeTypography={setTypography}
         onClose={() => setSettingsOpen(false)}
       />

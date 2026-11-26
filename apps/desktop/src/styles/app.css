@@ -80,7 +80,6 @@ kbd {
   height: 100%;
   background: var(--bg-sidebar);
   user-select: none;
-  transition: transform 160ms ease, opacity 160ms ease;
 }
 
 .sidebar--hidden {
@@ -88,6 +87,7 @@ kbd {
 }
 
 .sidebar--peek {
+  animation: quiet-sidebar-peek-in 180ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
   position: fixed;
   top: 48px;
   left: 10px;
@@ -830,7 +830,6 @@ kbd {
   margin-bottom: 28px;
   border-radius: var(--radius-item);
   background: var(--bg-sidebar);
-  transition: box-shadow 140ms ease;
 }
 
 .inline-capture--expanded {
@@ -1061,17 +1060,20 @@ kbd {
   opacity: 1;
 }
 
+/* Tick grows with transform (scaleX from the right edge), never with width. */
 .month-ruler-tick {
-  width: 8px;
+  width: 14px;
   height: 2px;
   border-radius: 1px;
   background: var(--ink-muted);
-  transition: width 120ms ease, background-color 120ms ease;
+  transform: scaleX(0.5715);
+  transform-origin: right center;
+  transition: transform 120ms ease, background-color 120ms ease;
 }
 
 .month-ruler-item:hover .month-ruler-tick,
 .month-ruler-item--active .month-ruler-tick {
-  width: 14px;
+  transform: scaleX(1);
   background: var(--ink-primary);
 }
 
@@ -1088,7 +1090,6 @@ kbd {
   width: 100%;
   max-width: var(--measure-standard);
   margin: 0 auto;
-  transition: max-width 180ms ease;
 }
 
 .doc-measure--wide {
@@ -1944,4 +1945,146 @@ button.doc-crumb:hover:not(:disabled) {
 
 .page-props-chevron--open {
   transform: rotate(180deg);
+}
+
+/* ============================================================================
+ * Motion (transform / opacity only; disabled under prefers-reduced-motion)
+ * ========================================================================== */
+
+.modal-backdrop {
+  animation: quiet-fade-in 140ms ease-out both;
+}
+
+.modal-backdrop > * {
+  animation: quiet-modal-in 160ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+
+.modal-backdrop[data-state="closing"] {
+  animation: quiet-fade-out 140ms ease-in both;
+  pointer-events: none;
+}
+
+.modal-backdrop[data-state="closing"] > * {
+  animation: quiet-modal-out 140ms ease-in both;
+}
+
+/* Page open: the incoming document fades up 6px; the outgoing one is replaced. */
+.view-enter {
+  animation: quiet-view-in 200ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+
+/* Page tree children fade/slide in; on collapse they fade out before unmounting. */
+.tree-group {
+  animation: quiet-tree-in 160ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  transform-origin: top left;
+}
+
+.tree-group--closing {
+  animation: quiet-tree-out 120ms ease-in both;
+  pointer-events: none;
+}
+
+@keyframes quiet-fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes quiet-fade-out {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+  }
+}
+
+@keyframes quiet-modal-in {
+  from {
+    opacity: 0;
+    transform: translate3d(0, -6px, 0) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes quiet-modal-out {
+  from {
+    opacity: 1;
+    transform: none;
+  }
+  to {
+    opacity: 0;
+    transform: translate3d(0, -4px, 0) scale(0.985);
+  }
+}
+
+@keyframes quiet-view-in {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 6px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes quiet-tree-in {
+  from {
+    opacity: 0;
+    transform: translate3d(0, -4px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes quiet-tree-out {
+  from {
+    opacity: 1;
+    transform: none;
+  }
+  to {
+    opacity: 0;
+    transform: translate3d(0, -4px, 0);
+  }
+}
+
+@keyframes quiet-sidebar-peek-in {
+  from {
+    opacity: 0;
+    transform: translate3d(-12px, 0, 0);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/* Theme switch overlay (opacity-only; see App.changeTheme). */
+.theme-fade {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  opacity: 0;
+  pointer-events: none;
+  will-change: opacity;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-delay: 0ms !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
 }

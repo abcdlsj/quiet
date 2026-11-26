@@ -206,7 +206,7 @@ export function StreamTimeline({
   return (
     <div className="stream-shell">
       <div ref={scrollRef} className="canvas-scroll">
-        <div className="stream-measure">
+        <div className="stream-measure view-enter">
           {/* Stream header with restrained review buttons */}
           <header className="stream-header">
             <div className="stream-header-row">

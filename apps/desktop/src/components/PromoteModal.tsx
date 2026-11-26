@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { DocumentRecord, PageTreeNode } from "../types";
+import { MODAL_EXIT_MS } from "../state/motion";
+import { usePresence } from "../state/usePresence";
 
 interface PromoteModalProps {
   open: boolean;
@@ -36,6 +38,7 @@ export function PromoteModal({
   onClose,
   onPromote,
 }: PromoteModalProps) {
+  const presence = usePresence(open, MODAL_EXIT_MS);
   const [title, setTitle] = useState("");
   const [parentId, setParentId] = useState<string>("");
   const [submitting, setSubmitting] = useState(false);
@@ -57,7 +60,7 @@ export function PromoteModal({
     });
   }, [entry, open]);
 
-  if (!open || !entry) return null;
+  if (presence === "unmounted" || !entry) return null;
 
   const handleSubmit = async (evt: React.FormEvent) => {
     evt.preventDefault();
@@ -74,6 +77,7 @@ export function PromoteModal({
   return (
     <div
       className="modal-backdrop"
+      data-state={presence === "exiting" ? "closing" : "open"}
       onMouseDown={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}

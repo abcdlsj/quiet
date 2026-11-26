@@ -1,4 +1,4 @@
-import { useState, type DragEvent, type MouseEvent } from "react";
+import { useCallback, useState, type DragEvent, type MouseEvent } from "react";
 import {
   ChevronRight,
   Clock,
@@ -13,6 +13,7 @@ import {
   Settings,
   Sun,
 } from "lucide-react";
+import { usePresence } from "../state/usePresence";
 import type { ActiveRoute, PageTreeNode, ThemeMode } from "../types";
 import { formatCount } from "../utils/format";
 import { ICON, ICON_SM, ICON_STROKE } from "../ui/icons";
@@ -23,6 +24,8 @@ type DropPosition = "before" | "inside" | "after";
 const TREE_ROW_INSET = 6;
 /** One icon slot (20px) + gap (6px): a child's icon sits under its parent's title. */
 const TREE_INDENT = 26;
+/** Must match the `quiet-tree-out` animation duration in app.css. */
+const TREE_GROUP_EXIT_MS = 120;
 
 interface DropHint {
   targetId: string;
@@ -96,6 +99,14 @@ export function Sidebar({
       setSwitching(false);
     }
   };
+
+  // dragover fires continuously (~every 50ms) even without movement; only re-render
+  // the tree when the drop target or position actually changes.
+  const updateDropHint = useCallback((hint: DropHint | null) => {
+    setDropHint((prev) =>
+      prev?.targetId === hint?.targetId && prev?.position === hint?.position ? prev : hint
+    );
+  }, []);
 
   const clearDrag = () => {
     setDraggingId(null);
@@ -227,7 +238,7 @@ export function Sidebar({
                 onCreatePage(pid);
               }}
               onDragStartNode={(id) => setDraggingId(id)}
-              onDragOverNode={(hint) => setDropHint(hint)}
+              onDragOverNode={updateDropHint}
               onDropOnNode={handleDropOnNode}
               onDragEndNode={clearDrag}
             />
@@ -242,7 +253,7 @@ export function Sidebar({
             }`}
             onDragOver={(e) => {
               e.preventDefault();
-              setDropHint(null);
+              updateDropHint(null);
               setRootDropActive(true);
             }}
             onDragLeave={() => setRootDropActive(false)}
@@ -385,6 +396,7 @@ function TreeItem({
   const isPeeked = peekDocId === node.id;
   const isDragging = draggingId === node.id;
   const activeDropPos = dropHint?.targetId === node.id ? dropHint.position : null;
+  const groupPresence = usePresence(hasChildren && isExpanded, TREE_GROUP_EXIT_MS);
 
   const computeDropPosition = (evt: DragEvent<HTMLDivElement>): DropPosition => {
     const rect = evt.currentTarget.getBoundingClientRect();
@@ -464,8 +476,11 @@ function TreeItem({
         </button>
       </div>
 
-      {hasChildren && isExpanded && (
-        <div role="group">
+      {hasChildren && groupPresence !== "unmounted" && (
+        <div
+          role="group"
+          className={`tree-group ${groupPresence === "exiting" ? "tree-group--closing" : ""}`}
+        >
           {node.children.map((child, idx) => (
             <TreeItem
               key={child.id}

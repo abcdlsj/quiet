@@ -1,4 +1,6 @@
 import { useEffect, useRef, useState } from "react";
+import { MODAL_EXIT_MS } from "../state/motion";
+import { usePresence } from "../state/usePresence";
 
 interface QuickCaptureModalProps {
   open: boolean;
@@ -11,6 +13,7 @@ export function QuickCaptureModal({
   onClose,
   onSubmit,
 }: QuickCaptureModalProps) {
+  const presence = usePresence(open, MODAL_EXIT_MS);
   const [content, setContent] = useState("");
   const [tagsText, setTagsText] = useState("");
   const [saving, setSaving] = useState(false);
@@ -23,7 +26,7 @@ export function QuickCaptureModal({
     requestAnimationFrame(() => textareaRef.current?.focus());
   }, [open]);
 
-  if (!open) return null;
+  if (presence === "unmounted") return null;
 
   const submit = async () => {
     const trimmed = content.trim();
@@ -44,6 +47,7 @@ export function QuickCaptureModal({
   return (
     <div
       className="modal-backdrop"
+      data-state={presence === "exiting" ? "closing" : "open"}
       onMouseDown={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
