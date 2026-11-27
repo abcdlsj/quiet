@@ -30,8 +30,9 @@ const THEME_OPTIONS: { id: ThemeMode; label: string; Icon: typeof Sun }[] = [
   { id: "dark", label: "Dark", Icon: Moon },
 ];
 
+// Opening lines of Lu Xun's 《呐喊·自序》 (1923) and Pride and Prejudice (1813), both public domain.
 const PREVIEW_TEXT =
-  "林测把望远镜对准北天极，记录下 23:47 的那次闪烁。The eclipse is not an event but a negotiation between two orbits.";
+  "我在年青时候也曾经做过许多梦，后来大半忘却了，但自己也并不以为可惜。It is a truth universally acknowledged, that a single man in possession of a good fortune, must be in want of a wife.";
 
 /** Settings screen: appearance (theme) and independent UI / content typography. */
 export function SettingsModal({
@@ -159,7 +160,7 @@ export function SettingsModal({
             />
 
             <div className="settings-preview" aria-label="Content preview">
-              <div className="settings-preview-title">日食之影 · Preview</div>
+              <div className="settings-preview-title">呐喊 · Preview</div>
               <p className="settings-preview-body">{PREVIEW_TEXT}</p>
             </div>
           </section>
