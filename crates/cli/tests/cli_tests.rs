@@ -277,3 +277,37 @@ fn cli_rejects_invalid_since_and_mismatched_view_id() {
     let out = bad_view.wait_with_output().unwrap();
     assert!(!out.status.success());
 }
+
+#[test]
+fn cli_open_validates_paths_without_launching_the_app() {
+    let tmp = TempDir::new().unwrap();
+    fs::write(tmp.path().join("notes.txt"), "x").unwrap();
+
+    // Explicit `open` with a non-Markdown file fails before `open -a` runs.
+    let out = Command::new(quiet_bin())
+        .current_dir(tmp.path())
+        .args(["open", "notes.txt"])
+        .output()
+        .unwrap();
+    assert!(!out.status.success());
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert!(stderr.contains("not a Markdown file"), "{stderr}");
+
+    // Shorthand on an existing non-Markdown file routes to `open` too.
+    let out = Command::new(quiet_bin())
+        .current_dir(tmp.path())
+        .arg("notes.txt")
+        .output()
+        .unwrap();
+    assert!(!out.status.success());
+    assert!(String::from_utf8_lossy(&out.stderr).contains("not a Markdown file"));
+
+    // A missing path is not rewritten, so clap reports an unknown subcommand.
+    let out = Command::new(quiet_bin())
+        .current_dir(tmp.path())
+        .arg("missing.md")
+        .output()
+        .unwrap();
+    assert!(!out.status.success());
+    assert!(String::from_utf8_lossy(&out.stderr).contains("unrecognized subcommand"));
+}
