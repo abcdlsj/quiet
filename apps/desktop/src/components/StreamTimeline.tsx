@@ -641,7 +641,7 @@ export function StreamTimeline({
                               e.stopPropagation();
                               onOpenEntry(record, e.altKey);
                             }}
-                            title="Open as page (⌥Click: side peek)"
+                            title="Open as page"
                             aria-label="Open as page"
                           >
                             <Maximize2 size={ICON_SM} strokeWidth={ICON_STROKE} />

@@ -133,7 +133,6 @@ export function CardGrid({ items, scrollRef, onOpen, onEndReached, ariaLabel, em
                   onOpen(item.id, e.metaKey || e.ctrlKey);
                 }
               }}
-              title="Click to peek · ⌘Click to open as page"
             >
               {item.images && item.images.length > 0 && (
                 <div className="note-card-media">

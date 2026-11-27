@@ -710,7 +710,7 @@ function TreeItem({
         onDragEnd={onDragEndNode}
         onClick={(e) => onSelectPage(node.id, e.altKey)}
         onContextMenu={(e) => onContextMenuNode(node, e)}
-        title={`${node.title} (⌥Click to open in side peek)`}
+        title={node.title}
       >
         {hasChildren ? (
           <button
