@@ -1,6 +1,7 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { SettingsModal } from "./SettingsModal";
+import { APP_VERSION } from "../appMeta";
 import { DEFAULT_METADATA_VISIBILITY } from "../settings/metadataVisibility";
 import { DEFAULT_TYPOGRAPHY } from "../settings/typography";
 
@@ -236,7 +237,7 @@ describe("Settings workspace startup page & tabs", () => {
 describe("Settings about section", () => {
   it("displays app version and opens the GitHub repository externally", () => {
     renderSettings("Thread");
-    expect(screen.getByText(/^v0\.1\.0$/)).toBeTruthy();
+    expect(screen.getByText(`v${APP_VERSION}`)).toBeTruthy();
     const ghBtn = screen.getByRole("button", { name: /GitHub · abcdlsj\/quiet/ });
     fireEvent.click(ghBtn);
     expect(mockOpenExternalUrl).toHaveBeenCalledWith("https://github.com/abcdlsj/quiet");
