@@ -10,7 +10,8 @@ use walkdir::WalkDir;
 
 use crate::error::{QuietError, Result};
 use crate::frontmatter::{
-    parse_document, render_document, set_agent_processed, upsert_view_block, ParsedDocument,
+    parse_document, render_document, set_agent_processed, set_frontmatter_fields,
+    upsert_view_block, ParsedDocument,
 };
 use crate::fs_atomic::{
     atomic_write_bytes, blake3_hex, normalize_rel_path, resolve_safe_path, SelfWriteGuard,
@@ -391,6 +392,35 @@ impl Workspace {
         }
 
         Ok(updated)
+    }
+
+    /// Sets or removes (`null`) extra frontmatter properties of a document,
+    /// keeping its body and `updated_at` untouched, and re-indexes it.
+    pub fn set_document_properties(
+        &self,
+        id_or_path: &str,
+        fields: &serde_json::Map<String, serde_json::Value>,
+    ) -> Result<DocumentRecord> {
+        let rec = {
+            let db = self.db.lock().expect("index db mutex poisoned");
+            db.get_by_id_or_path(id_or_path)?
+        }
+        .ok_or_else(|| QuietError::NotFound(id_or_path.to_string()))?;
+
+        let abs = resolve_safe_path(&self.root, &rec.rel_path)?;
+        let raw = fs::read_to_string(&abs)?;
+        let next = set_frontmatter_fields(&raw, &rec.id, fields)?;
+        if next != raw {
+            atomic_write_bytes(
+                &self.root,
+                &rec.rel_path,
+                next.as_bytes(),
+                Some(&self.self_write_guard),
+            )?;
+        }
+
+        self.index_rel_path(&rec.rel_path)?
+            .ok_or_else(|| QuietError::NotFound(rec.rel_path))
     }
 
     /// Atomically replaces or appends a ` ```view ` block inside a document and re-indexes it.

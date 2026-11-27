@@ -4,7 +4,8 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use quiet_core::frontmatter::{
-    parse_document, render_document, set_agent_processed, split_frontmatter, upsert_view_block,
+    parse_document, render_document, set_agent_processed, set_frontmatter_fields,
+    split_frontmatter, upsert_view_block,
 };
 use quiet_core::fs_atomic::{atomic_write_bytes, resolve_safe_path, SelfWriteGuard};
 use quiet_core::fts_simple::build_fts_query;
@@ -621,6 +622,66 @@ fn save_document_body_preserves_unknown_frontmatter_and_updates_fts() {
 
     assert_eq!(ws.search("orbital telemetry", 10).unwrap().len(), 1);
     assert!(ws.search("Initial draft", 10).unwrap().is_empty());
+}
+
+#[test]
+fn set_frontmatter_fields_sets_and_removes_extra_keys_keeping_body() {
+    let raw = "---\nid: P1\ntitle: Notes\nupdated_at: 2026-01-01T00:00:00Z\nchapter: 3\n---\n\n> [!NOTE]\n> Body stays.\n";
+    let mut fields = serde_json::Map::new();
+    fields.insert("page_font".into(), serde_json::json!("serif"));
+    fields.insert("chapter".into(), serde_json::Value::Null);
+    let next = set_frontmatter_fields(raw, "P1", &fields).unwrap();
+
+    let parsed = parse_document(&next);
+    assert_eq!(
+        parsed.frontmatter.extra.get("page_font"),
+        Some(&serde_json::json!("serif"))
+    );
+    assert!(!parsed.frontmatter.extra.contains_key("chapter"));
+    assert_eq!(
+        parsed.frontmatter.updated_at.as_deref(),
+        Some("2026-01-01T00:00:00Z")
+    );
+    assert_eq!(parsed.body_markdown, "> [!NOTE]\n> Body stays.\n");
+
+    for reserved in ["title", "id", "updated_at", "tags"] {
+        let mut bad = serde_json::Map::new();
+        bad.insert(reserved.into(), serde_json::json!("x"));
+        assert!(
+            set_frontmatter_fields(raw, "P1", &bad).is_err(),
+            "{reserved}"
+        );
+    }
+}
+
+#[test]
+fn set_document_properties_persists_to_disk_and_meta_json() {
+    let tmp = TempDir::new().unwrap();
+    let ws = Workspace::open(tmp.path()).unwrap();
+    fs::write(
+        tmp.path().join("pages/Draft.md"),
+        "---\nid: DOC_DRAFT\ntitle: Draft\nupdated_at: 2026-03-01T08:00:00Z\n---\n\nBody.\n",
+    )
+    .unwrap();
+    ws.reindex_all().unwrap();
+    let before = ws.read_document("DOC_DRAFT").unwrap().record.updated_ms;
+
+    let mut fields = serde_json::Map::new();
+    fields.insert("page_font".into(), serde_json::json!("mono"));
+    fields.insert("page_width".into(), serde_json::json!("full"));
+    let rec = ws.set_document_properties("DOC_DRAFT", &fields).unwrap();
+    let meta: serde_json::Value = serde_json::from_str(&rec.meta_json).unwrap();
+    assert_eq!(meta["page_font"], "mono");
+    assert_eq!(meta["page_width"], "full");
+    assert_eq!(rec.updated_ms, before);
+
+    let mut clear = serde_json::Map::new();
+    clear.insert("page_width".into(), serde_json::Value::Null);
+    ws.set_document_properties("DOC_DRAFT", &clear).unwrap();
+    let disk = fs::read_to_string(tmp.path().join("pages/Draft.md")).unwrap();
+    assert!(disk.contains("page_font: mono"));
+    assert!(!disk.contains("page_width"));
+    assert!(disk.ends_with("Body.\n"));
 }
 
 #[test]

@@ -508,6 +508,50 @@ pub fn set_agent_processed(raw: &str, fallback_id: &str, now_rfc3339: &str) -> R
     render_document(&fm, body)
 }
 
+/// Frontmatter keys modelled by [`Frontmatter`] itself; they have dedicated
+/// update paths and cannot be set through [`set_frontmatter_fields`].
+pub const RESERVED_FRONTMATTER_KEYS: [&str; 6] = [
+    "id",
+    "title",
+    "created_at",
+    "updated_at",
+    "tags",
+    "agent_processed",
+];
+
+/// Sets (or, for `null` values, removes) extra frontmatter fields while keeping
+/// the body verbatim. Used for page properties such as per-page display
+/// settings; `updated_at` is left alone because the content did not change.
+pub fn set_frontmatter_fields(
+    raw: &str,
+    fallback_id: &str,
+    fields: &JsonMap<String, JsonValue>,
+) -> Result<String> {
+    for key in fields.keys() {
+        if key.trim().is_empty() || RESERVED_FRONTMATTER_KEYS.contains(&key.as_str()) {
+            return Err(QuietError::InvalidInput(format!(
+                "frontmatter field `{key}` cannot be set as a property"
+            )));
+        }
+    }
+    let (yaml_opt, body) = split_frontmatter(raw);
+    let mut fm = match yaml_opt {
+        Some(y) => parse_frontmatter_yaml(y).0,
+        None => Frontmatter::default(),
+    };
+    if fm.id.is_none() {
+        fm.id = Some(fallback_id.to_string());
+    }
+    for (key, value) in fields {
+        if value.is_null() {
+            fm.extra.remove(key);
+        } else {
+            fm.extra.insert(key.clone(), value.clone());
+        }
+    }
+    render_document(&fm, body)
+}
+
 /// Atomically replaces or appends a fenced ```` ```view ```` block matching `view_id`,
 /// leaving all surrounding human-written Markdown untouched (DESIGN.md §5.2).
 pub fn upsert_view_block(raw: &str, view_id: &str, payload: &str) -> Result<String> {
