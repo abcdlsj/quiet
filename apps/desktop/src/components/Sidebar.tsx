@@ -9,6 +9,7 @@ import {
 import {
   ChevronRight,
   Clock,
+  FileSymlink,
   FileText,
   FolderOpen,
   Monitor,
@@ -19,9 +20,10 @@ import {
   Search,
   Settings,
   Sun,
+  X,
 } from "lucide-react";
 import { usePresence } from "../state/usePresence";
-import type { ActiveRoute, PageTreeNode, ThemeMode } from "../types";
+import type { ActiveRoute, FollowedExternalFile, PageTreeNode, ThemeMode } from "../types";
 import { formatCount } from "../utils/format";
 import { ICON, ICON_SM, ICON_STROKE } from "../ui/icons";
 import { useFeedName } from "../settings/feedName";
@@ -46,12 +48,16 @@ interface SidebarProps {
   peeking: boolean;
   streamCount: number;
   pageTree: PageTreeNode[];
+  followedFiles?: FollowedExternalFile[];
   activeRoute: ActiveRoute;
   peekDocId: string | null;
   theme: ThemeMode;
   workspacePath: string;
   onSelectStream: () => void;
   onSelectPage: (id: string, openInPeek?: boolean) => void;
+  onOpenExternalPath?: (path: string) => void;
+  onUnfollowExternal?: (path: string) => void;
+  onOpenFileDialog?: () => void;
   onCreatePage: (parentId: string | null) => void;
   onMovePage: (pageId: string, newParentId: string | null, newIndex: number) => void;
   onOpenSearch: () => void;
@@ -64,18 +70,24 @@ interface SidebarProps {
   onPeekLeave: () => void;
 }
 
+const INBOX_PAGE_REL_PATH = "pages/Inbox.md";
+
 export function Sidebar({
   width,
   collapsed,
   peeking,
   streamCount,
   pageTree,
+  followedFiles = [],
   activeRoute,
   peekDocId,
   theme,
   workspacePath,
   onSelectStream,
   onSelectPage,
+  onOpenExternalPath,
+  onUnfollowExternal,
+  onOpenFileDialog,
   onCreatePage,
   onMovePage,
   onOpenSearch,
@@ -181,6 +193,15 @@ export function Sidebar({
     theme === "dark" ? "Dark" : theme === "light" ? "Light" : "System";
 
   const workspaceName = workspacePath.split("/").filter(Boolean).pop() ?? "";
+  const inboxNode = pageTree.find((node) => node.rel_path === INBOX_PAGE_REL_PATH) ?? null;
+  const regularPages = inboxNode
+    ? pageTree.filter((node) => node.id !== inboxNode.id)
+    : pageTree;
+  const inboxChildren = inboxNode?.children ?? [];
+  const showInbox =
+    followedFiles.length > 0 ||
+    inboxChildren.length > 0 ||
+    (inboxNode !== null && activeRoute.view === "page" && activeRoute.id === inboxNode.id);
 
   return (
     <aside
@@ -231,6 +252,79 @@ export function Sidebar({
         </button>
       </div>
 
+      {/* Inbox: followed external files and copied Inbox pages */}
+      {showInbox && (
+        <>
+          <div className="sidebar-section-header">
+            <span>Inbox</span>
+            <span className="sidebar-section-count tabular-nums">
+              {inboxChildren.length + followedFiles.length}
+            </span>
+          </div>
+          <div className="sidebar-inbox" role="list" aria-label="Inbox">
+            {inboxChildren.map((node, index) => (
+              <TreeItem
+                key={node.id}
+                node={node}
+                parentId={inboxNode?.id ?? null}
+                siblingIndex={index}
+                depth={0}
+                activePageId={activeRoute.view === "page" ? activeRoute.id : null}
+                peekDocId={peekDocId}
+                expandedIds={expandedIds}
+                draggingId={draggingId}
+                dropHint={dropHint}
+                onToggleExpand={toggleExpand}
+                onSelectPage={onSelectPage}
+                onCreateSubpage={(pid) => {
+                  setExpandedIds((prev) => ({ ...prev, [pid]: true }));
+                  onCreatePage(pid);
+                }}
+                onDragStartNode={(id) => setDraggingId(id)}
+                onDragOverNode={updateDropHint}
+                onDropOnNode={handleDropOnNode}
+                onDragEndNode={clearDrag}
+              />
+            ))}
+            {followedFiles.map((file) => {
+              const isActive =
+                activeRoute.view === "external" && activeRoute.path === file.path;
+              return (
+                <div
+                  key={file.path}
+                  role="listitem"
+                  className={`tree-row inbox-external-row ${
+                    isActive ? "tree-row--active" : ""
+                  }`}
+                  style={{ paddingLeft: `${TREE_ROW_INSET}px` }}
+                  onClick={() => onOpenExternalPath?.(file.path)}
+                  title={`${file.path} (Temporary · Read-only)`}
+                >
+                  <span className="tree-chevron-placeholder">
+                    <FileSymlink size={ICON_SM} strokeWidth={ICON_STROKE} />
+                  </span>
+                  <span className="tree-row-title">{file.title}</span>
+                  {onUnfollowExternal && (
+                    <button
+                      type="button"
+                      className="tree-row-add"
+                      onClick={(evt) => {
+                        evt.stopPropagation();
+                        onUnfollowExternal(file.path);
+                      }}
+                      title="Unfollow from Inbox"
+                      aria-label={`Unfollow ${file.title}`}
+                    >
+                      <X size={ICON_SM} strokeWidth={ICON_STROKE} />
+                    </button>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        </>
+      )}
+
       {/* Unified Pages Tree with unlimited nesting & drag-and-drop */}
       <div className="sidebar-section-header">
         <span>Pages</span>
@@ -246,13 +340,13 @@ export function Sidebar({
       </div>
 
       <div className="sidebar-tree" role="tree" aria-label="Pages">
-        {pageTree.length === 0 ? (
+        {regularPages.length === 0 ? (
           <div className="sidebar-empty">
             No pages yet. Click <strong>+</strong> or add Markdown under{" "}
             <code>pages/</code>.
           </div>
         ) : (
-          pageTree.map((node, index) => (
+          regularPages.map((node, index) => (
             <TreeItem
               key={node.id}
               node={node}
@@ -351,13 +445,27 @@ export function Sidebar({
                   />
                 </form>
               ) : (
-                <button
-                  type="button"
-                  className="workspace-popover-action"
-                  onClick={() => setSwitching(true)}
-                >
-                  Switch workspace…
-                </button>
+                <div className="workspace-popover-actions">
+                  <button
+                    type="button"
+                    className="workspace-popover-action"
+                    onClick={() => setSwitching(true)}
+                  >
+                    Switch workspace…
+                  </button>
+                  {onOpenFileDialog && (
+                    <button
+                      type="button"
+                      className="workspace-popover-action"
+                      onClick={() => {
+                        closeWorkspaceMenu();
+                        onOpenFileDialog();
+                      }}
+                    >
+                      Open Markdown file… (⌘O)
+                    </button>
+                  )}
+                </div>
               )}
             </div>
           )}

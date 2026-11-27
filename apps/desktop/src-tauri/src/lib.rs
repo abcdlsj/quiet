@@ -4,14 +4,15 @@ use std::sync::{Arc, Mutex, RwLock};
 use std::time::Instant;
 
 use quiet_core::external::{
-    complete_markdown_path, read_external_document, save_external_document, validate_markdown_file,
+    complete_markdown_path, has_markdown_extension, read_external_document, save_external_document,
+    validate_markdown_file,
 };
 use quiet_core::{
     resolve_workspace_dir, ActivityHeatmap, ActivityScope, AssetUploadResult, DocumentDetail,
-    DocumentRecord, ExternalDocument, ExternalFileWatcher, MonthBucket, OpenTarget, PageTreeNode,
-    PathCompletionResponse, RecentViewEntry, RecordRecentViewInput, ReviewMode, SearchResult,
-    StreamListOptions, StreamListResult, ViewQuerySpec, Workspace, WorkspaceChangeEvent,
-    WorkspaceStats, WorkspaceWatcher,
+    DocumentRecord, ExternalDocument, ExternalFileWatcher, FollowedExternalFile, MonthBucket,
+    OpenTarget, PageTreeNode, PathCompletionResponse, RecentViewEntry, RecordRecentViewInput,
+    ReviewMode, SearchResult, StreamListOptions, StreamListResult, ViewQuerySpec, Workspace,
+    WorkspaceChangeEvent, WorkspaceStats, WorkspaceWatcher,
 };
 use serde::Serialize;
 use tauri::http::{header, Response, StatusCode};
@@ -32,6 +33,7 @@ struct AppState {
 
 const OPEN_PATHS_PENDING_EVENT: &str = "open-paths-pending";
 const EXTERNAL_FILE_CHANGED_EVENT: &str = "external-file-changed";
+const DRAG_DROP_HOVER_EVENT: &str = "drag-drop-hover";
 const PATH_COMPLETION_LIMIT: usize = 40;
 
 impl AppState {
@@ -668,6 +670,102 @@ async fn clear_recent_views(state: State<'_, AppState>) -> Result<(), String> {
         .map_err(|e| e.to_string())?
 }
 
+#[tauri::command]
+async fn list_followed_files(
+    state: State<'_, AppState>,
+) -> Result<Vec<FollowedExternalFile>, String> {
+    let ws = state.current_workspace();
+    tauri::async_runtime::spawn_blocking(move || {
+        ws.list_followed_files().map_err(|e| e.to_string())
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+async fn follow_external_file(
+    state: State<'_, AppState>,
+    path: String,
+) -> Result<Vec<FollowedExternalFile>, String> {
+    let ws = state.current_workspace();
+    tauri::async_runtime::spawn_blocking(move || {
+        let canonical = checked_external_path(&ws, &path)?;
+        ws.follow_external_file(&canonical)
+            .map_err(|e| e.to_string())
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+async fn unfollow_external_file(
+    state: State<'_, AppState>,
+    path: String,
+) -> Result<Vec<FollowedExternalFile>, String> {
+    let ws = state.current_workspace();
+    tauri::async_runtime::spawn_blocking(move || {
+        ws.unfollow_external_file(&path).map_err(|e| e.to_string())
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+/// Copies an external Markdown file into `pages/Inbox/`, leaving the source untouched.
+#[tauri::command]
+async fn import_external_to_inbox(
+    state: State<'_, AppState>,
+    path: String,
+) -> Result<DocumentRecord, String> {
+    let ws = state.current_workspace();
+    tauri::async_runtime::spawn_blocking(move || {
+        let canonical = checked_external_path(&ws, &path)?;
+        ws.import_external_to_inbox(&canonical)
+            .map_err(|e| e.to_string())
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+/// Opens a native Markdown file picker dialog (macOS). Returns `None` if cancelled.
+#[tauri::command]
+async fn pick_markdown_file() -> Result<Option<String>, String> {
+    #[cfg(target_os = "macos")]
+    {
+        tauri::async_runtime::spawn_blocking(|| {
+            use std::process::Command;
+            let script = r#"POSIX path of (choose file of type {"md", "markdown", "net.daringfireball.markdown", "public.markdown"} with prompt "Open Markdown file")"#;
+            let output = Command::new("osascript")
+                .args(["-e", script])
+                .output()
+                .map_err(|e| e.to_string())?;
+            if output.status.success() {
+                let path = String::from_utf8_lossy(&output.stdout).trim().to_string();
+                if path.is_empty() {
+                    Ok(None)
+                } else {
+                    Ok(Some(path))
+                }
+            } else {
+                let stderr = String::from_utf8_lossy(&output.stderr);
+                if stderr.contains("-128") || stderr.contains("User canceled") {
+                    Ok(None)
+                } else {
+                    Err(stderr.trim().to_string())
+                }
+            }
+        })
+        .await
+        .map_err(|e| e.to_string())?
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        Err(
+            "Open file dialog is only supported on macOS. Use Cmd+K to open a file by path."
+                .to_string(),
+        )
+    }
+}
+
 /// Queues paths for the WebView, notifies it, and brings the window forward.
 fn request_open_paths(app: &AppHandle, paths: Vec<String>) {
     if paths.is_empty() {
@@ -813,6 +911,31 @@ pub fn run() {
             Ok(())
         })
         .on_window_event(|window, event| {
+            // Finder drag-and-drop onto the window opens Markdown files in temporary view.
+            if let WindowEvent::DragDrop(drop_event) = event {
+                match drop_event {
+                    tauri::DragDropEvent::Enter { paths, .. } => {
+                        let has_md = paths.iter().any(|p| has_markdown_extension(p));
+                        if has_md {
+                            let _ = window.app_handle().emit(DRAG_DROP_HOVER_EVENT, true);
+                        }
+                    }
+                    tauri::DragDropEvent::Leave => {
+                        let _ = window.app_handle().emit(DRAG_DROP_HOVER_EVENT, false);
+                    }
+                    tauri::DragDropEvent::Drop { paths, .. } => {
+                        let _ = window.app_handle().emit(DRAG_DROP_HOVER_EVENT, false);
+                        let md_paths: Vec<String> = paths
+                            .iter()
+                            .filter(|p| has_markdown_extension(p))
+                            .map(|p| p.to_string_lossy().into_owned())
+                            .collect();
+                        request_open_paths(window.app_handle(), md_paths);
+                    }
+                    _ => {}
+                }
+                return;
+            }
             // Resident-window behavior on macOS (DESIGN.md §1.2): closing the window hides it
             // for instant warm wake; Cmd+Q still quits cleanly via macOS termination.
             #[cfg(target_os = "macos")]
@@ -853,6 +976,11 @@ pub fn run() {
             list_recent_views,
             record_recent_view,
             clear_recent_views,
+            list_followed_files,
+            follow_external_file,
+            unfollow_external_file,
+            import_external_to_inbox,
+            pick_markdown_file,
         ])
         .build(tauri::generate_context!())
         .expect("error while building quiet desktop")

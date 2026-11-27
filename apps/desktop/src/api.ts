@@ -10,6 +10,7 @@ import type {
   DocumentDetail,
   DocumentRecord,
   ExternalDocument,
+  FollowedExternalFile,
   MonthBucket,
   OpenTarget,
   PathCompletionResponse,
@@ -185,6 +186,30 @@ export const api = {
 
   clearRecentViews(): Promise<void> {
     return invoke<void>("clear_recent_views");
+  },
+
+  listFollowedFiles(): Promise<FollowedExternalFile[]> {
+    return invoke<FollowedExternalFile[]>("list_followed_files");
+  },
+
+  followExternalFile(path: string): Promise<FollowedExternalFile[]> {
+    return invoke<FollowedExternalFile[]>("follow_external_file", { path });
+  },
+
+  unfollowExternalFile(path: string): Promise<FollowedExternalFile[]> {
+    return invoke<FollowedExternalFile[]>("unfollow_external_file", { path });
+  },
+
+  importExternalToInbox(path: string): Promise<DocumentRecord> {
+    return invoke<DocumentRecord>("import_external_to_inbox", { path });
+  },
+
+  pickMarkdownFile(): Promise<string | null> {
+    return invoke<string | null>("pick_markdown_file");
+  },
+
+  onDragDropHover(handler: (hovering: boolean) => void): Promise<UnlistenFn> {
+    return listen<boolean>("drag-drop-hover", (evt) => handler(Boolean(evt.payload)));
   },
 
   /**

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type CSSProperties } from "react";
 import { EditorCanvas } from "@quiet/editor-canvas";
-import { FileSymlink } from "lucide-react";
+import { Eye } from "lucide-react";
 import { api } from "../api";
 import { openLink } from "../utils/links";
 import type { ExternalDocument } from "../types";
@@ -23,9 +23,12 @@ interface ExternalFileViewProps {
 }
 
 /**
- * Edits a Markdown file outside the workspace in place: saves go back to the
- * same file (frontmatter kept verbatim), nothing is copied or indexed. Outside
- * edits are picked up through the Rust single-file watcher.
+ * Read-only temporary view for a Markdown file outside the workspace.
+ *
+ * The source file is never modified or auto-indexed. Outside edits on disk
+ * still live-reload through the Rust single-file watcher. To keep the file in
+ * the sidebar Inbox (either by copying into the workspace or pinning a link),
+ * the user uses the top-right Follow action.
  */
 export function ExternalFileView({ path, onError, onLoaded }: ExternalFileViewProps) {
   const [doc, setDoc] = useState<ExternalDocument | null>(null);
@@ -89,20 +92,6 @@ export function ExternalFileView({ path, onError, onLoaded }: ExternalFileViewPr
     };
   }, [path]);
 
-  const handleSave = useCallback(
-    async (markdown: string) => {
-      try {
-        const saved = await api.saveExternalFile(path, markdown);
-        setDoc((prev) =>
-          prev && prev.path === saved.path ? { ...saved, body_markdown: markdown } : prev
-        );
-      } catch (err) {
-        onErrorRef.current(`Couldn't save ${path}: ${String(err)}`);
-      }
-    },
-    [path]
-  );
-
   return (
     <div className="canvas-scroll">
       <div
@@ -113,8 +102,10 @@ export function ExternalFileView({ path, onError, onLoaded }: ExternalFileViewPr
       >
         <div className="doc-topbar">
           <div className="doc-external-badge" title={path}>
-            <FileSymlink size={ICON_SM} strokeWidth={ICON_STROKE} />
-            <span className="doc-external-label">External file</span>
+            <span className="quiet-badge doc-temp-pill" data-color="amber">
+              <Eye size={ICON_SM} strokeWidth={ICON_STROKE} />
+              <span>Temporary · Read-only</span>
+            </span>
             {/* LRM marks keep the path's own LTR order inside the RTL truncation box. */}
             <span className="doc-external-path">{`\u200E${path}\u200E`}</span>
           </div>
@@ -135,8 +126,8 @@ export function ExternalFileView({ path, onError, onLoaded }: ExternalFileViewPr
             <EditorCanvas
               documentId={`external:${doc.path}`}
               markdown={doc.body_markdown}
-              placeholder="Write here..."
-              onSave={handleSave}
+              readOnly
+              placeholder=""
               onOpenLink={openLink}
             />
           </>

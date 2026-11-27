@@ -198,3 +198,10 @@ export interface RecordRecentViewInput {
   path: string;
   title: string;
 }
+
+/** An external Markdown file pinned in sidebar Inbox (mirrors `quiet_core::FollowedExternalFile`). */
+export interface FollowedExternalFile {
+  path: string;
+  title: string;
+  added_ms: number;
+}

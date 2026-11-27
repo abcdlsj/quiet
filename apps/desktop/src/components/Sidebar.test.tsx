@@ -190,3 +190,82 @@ describe("Sidebar feed label", () => {
     expect(screen.queryByText("Memos")).toBeNull();
   });
 });
+
+describe("Sidebar Inbox section", () => {
+  it("renders copied Inbox pages and followed external files without duplicating Inbox in Pages", () => {
+    const onOpenExternal = vi.fn();
+    const onUnfollow = vi.fn();
+    const treeWithInbox: PageTreeNode[] = [
+      {
+        id: "INBOX",
+        rel_path: "pages/Inbox.md",
+        title: "Inbox",
+        excerpt: "",
+        sort_order: 0,
+        char_count: 0,
+        total_char_count: 50,
+        children: [
+          {
+            id: "INBOX_1",
+            rel_path: "pages/Inbox/Clipped.md",
+            title: "Clipped Note",
+            excerpt: "",
+            sort_order: 0,
+            char_count: 50,
+            total_char_count: 50,
+            children: [],
+          },
+        ],
+      },
+      ...tree,
+    ];
+
+    render(
+      <Sidebar
+        width={230}
+        collapsed={false}
+        peeking={false}
+        streamCount={42}
+        pageTree={treeWithInbox}
+        followedFiles={[
+          {
+            path: "/Users/demo/notes/reading-list.md",
+            title: "Reading List",
+            added_ms: 1_760_000_000_000,
+          },
+        ]}
+        activeRoute={{ view: "stream" }}
+        peekDocId={null}
+        theme="light"
+        workspacePath="/tmp/quiet"
+        onSelectStream={vi.fn()}
+        onSelectPage={vi.fn()}
+        onOpenExternalPath={onOpenExternal}
+        onUnfollowExternal={onUnfollow}
+        onCreatePage={vi.fn()}
+        onMovePage={vi.fn()}
+        onOpenSearch={vi.fn()}
+        onToggleCollapse={vi.fn()}
+        onCycleTheme={vi.fn()}
+        onOpenSettings={vi.fn()}
+        onReindex={vi.fn()}
+        onSwitchWorkspace={vi.fn()}
+        onStartResize={vi.fn()}
+        onPeekLeave={vi.fn()}
+      />
+    );
+
+    expect(screen.getByText("Inbox")).toBeTruthy();
+    expect(screen.getByText("Clipped Note")).toBeTruthy();
+    expect(screen.getByText("Reading List")).toBeTruthy();
+
+    // Inbox container page is promoted to the Inbox section and not duplicated in Pages.
+    expect(screen.getAllByText("Inbox").length).toBe(1);
+
+    fireEvent.click(screen.getByText("Reading List"));
+    expect(onOpenExternal).toHaveBeenCalledWith("/Users/demo/notes/reading-list.md");
+
+    fireEvent.click(screen.getByRole("button", { name: "Unfollow Reading List" }));
+    expect(onUnfollow).toHaveBeenCalledWith("/Users/demo/notes/reading-list.md");
+  });
+});

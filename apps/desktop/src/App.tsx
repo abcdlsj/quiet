@@ -5,6 +5,7 @@ import { api } from "./api";
 import { DocumentView } from "./components/DocumentView";
 import { ContextMenu } from "./components/ContextMenu";
 import { ExternalFileView } from "./components/ExternalFileView";
+import { FollowExternalMenu } from "./components/FollowExternalMenu";
 import { PromoteModal } from "./components/PromoteModal";
 import { QuickCaptureModal } from "./components/QuickCaptureModal";
 import { RecentHistoryMenu } from "./components/RecentHistoryMenu";
@@ -22,6 +23,7 @@ import type {
   DocumentDetail,
   DocumentRecord,
   ExternalDocument,
+  FollowedExternalFile,
   MonthBucket,
   PageTreeNode,
   RecentViewEntry,
@@ -73,7 +75,9 @@ export function App() {
   const [streamHasMore, setStreamHasMore] = useState(false);
   const [streamMonths, setStreamMonths] = useState<MonthBucket[]>([]);
   const [pageTree, setPageTree] = useState<PageTreeNode[]>([]);
+  const [followedFiles, setFollowedFiles] = useState<FollowedExternalFile[]>([]);
   const [recentViews, setRecentViews] = useState<RecentViewEntry[]>([]);
+  const [dropHover, setDropHover] = useState(false);
   const [activeDoc, setActiveDoc] = useState<DocumentDetail | null>(null);
   const [docLoading, setDocLoading] = useState(false);
 
@@ -129,12 +133,13 @@ export function App() {
 
   const refreshWorkspace = useCallback(async () => {
     // Phase 1: minimal payload for instant first screen.
-    const [info, streamRes, monthsRes, treeRes, recentRes] = await Promise.all([
+    const [info, streamRes, monthsRes, treeRes, recentRes, followedRes] = await Promise.all([
       api.getWorkspaceInfo(),
       api.listStream({ limit: FIRST_PAINT_STREAM_LIMIT, offset: 0 }),
       api.getStreamMonths(),
       api.getPageTree(),
       api.listRecentViews().catch(() => [] as RecentViewEntry[]),
+      api.listFollowedFiles().catch(() => [] as FollowedExternalFile[]),
     ]);
     setWorkspacePath(info.stats.workspace_path);
     setStreamItems(streamRes.items);
@@ -143,6 +148,7 @@ export function App() {
     setStreamMonths(monthsRes);
     setPageTree(treeRes);
     setRecentViews(recentRes);
+    setFollowedFiles(followedRes);
 
     // Phase 2: hydrate remaining stream metadata asynchronously after first paint.
     const hydrateRest = async () => {
@@ -484,6 +490,75 @@ export function App() {
     };
   }, []);
 
+  // Visual feedback when dragging Markdown files from Finder onto the window.
+  useEffect(() => {
+    let active = true;
+    let unlisten: (() => void) | undefined;
+    void api
+      .onDragDropHover((hovering) => {
+        if (active) setDropHover(hovering);
+      })
+      .then((fn) => {
+        if (active) unlisten = fn;
+        else fn();
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+      unlisten?.();
+    };
+  }, []);
+
+  const handleOpenFileDialog = useCallback(async () => {
+    try {
+      const picked = await api.pickMarkdownFile();
+      if (picked) {
+        await openPath(picked);
+      }
+    } catch (err) {
+      showToast(`Couldn't open file picker: ${String(err)}`);
+    }
+  }, [openPath, showToast]);
+
+  const handleImportExternalToInbox = useCallback(
+    async (path: string) => {
+      try {
+        const imported = await api.importExternalToInbox(path);
+        await refreshWorkspace();
+        navigate({ view: "page", id: imported.id });
+        showToast(`Copied "${imported.title}" to Inbox`);
+      } catch (err) {
+        showToast(`Couldn't copy to Inbox: ${String(err)}`);
+      }
+    },
+    [navigate, refreshWorkspace, showToast]
+  );
+
+  const handleFollowExternal = useCallback(
+    async (path: string) => {
+      try {
+        const updated = await api.followExternalFile(path);
+        setFollowedFiles(updated);
+        showToast("Pinned to sidebar Inbox");
+      } catch (err) {
+        showToast(`Couldn't follow file: ${String(err)}`);
+      }
+    },
+    [showToast]
+  );
+
+  const handleUnfollowExternal = useCallback(
+    async (path: string) => {
+      try {
+        const updated = await api.unfollowExternalFile(path);
+        setFollowedFiles(updated);
+      } catch (err) {
+        showToast(`Couldn't unfollow file: ${String(err)}`);
+      }
+    },
+    [showToast]
+  );
+
   const handleExternalLoaded = useCallback(
     (doc: ExternalDocument) => {
       recordView({
@@ -571,6 +646,12 @@ export function App() {
         return;
       }
 
+      if (mod && evt.key.toLowerCase() === "o") {
+        evt.preventDefault();
+        void handleOpenFileDialog();
+        return;
+      }
+
       if (mod && evt.key.toLowerCase() === "j") {
         evt.preventDefault();
         setCaptureModalOpen(true);
@@ -622,6 +703,7 @@ export function App() {
     activeRoute.view,
     captureModalOpen,
     closePeek,
+    handleOpenFileDialog,
     peek.phase,
     settingsOpen,
     navigateBack,
@@ -853,12 +935,16 @@ export function App() {
           peeking={sidebarPeeking}
           streamCount={streamTotal}
           pageTree={pageTree}
+          followedFiles={followedFiles}
           activeRoute={activeRoute}
           peekDocId={peek.phase === "open" ? peekDocId : null}
           theme={theme}
           workspacePath={workspacePath}
           onSelectStream={() => navigate({ view: "stream" })}
           onSelectPage={openPage}
+          onOpenExternalPath={(p) => void openPath(p)}
+          onUnfollowExternal={(p) => void handleUnfollowExternal(p)}
+          onOpenFileDialog={() => void handleOpenFileDialog()}
           onCreatePage={(parentId) => void handleCreatePage(parentId)}
           onMovePage={(pageId, newParentId, newIndex) =>
             void handleMovePage(pageId, newParentId, newIndex)
@@ -895,6 +981,14 @@ export function App() {
             )}
             <div className="canvas-titlebar-spacer" data-tauri-drag-region />
             <div className="canvas-titlebar-actions">
+              {activeRoute.view === "external" && (
+                <FollowExternalMenu
+                  isFollowed={followedFiles.some((f) => f.path === activeRoute.path)}
+                  onCopyToInbox={() => handleImportExternalToInbox(activeRoute.path)}
+                  onFollowInPlace={() => handleFollowExternal(activeRoute.path)}
+                  onUnfollow={() => handleUnfollowExternal(activeRoute.path)}
+                />
+              )}
               <RecentHistoryMenu
                 entries={recentViews}
                 activeRoute={activeRoute}
@@ -1013,6 +1107,12 @@ export function App() {
         />
 
         <ContextMenu />
+
+        {dropHover && (
+          <div className="drop-overlay" aria-live="polite">
+            <div className="drop-overlay-card">Drop Markdown file to open in temporary view</div>
+          </div>
+        )}
 
         {toast && (
           <div key={toast.id} className="toast" role="alert" onClick={() => setToast(null)}>
