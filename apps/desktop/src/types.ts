@@ -177,3 +177,24 @@ export interface PathCompletionResponse {
   is_markdown_file: boolean;
   entries: PathCompletion[];
 }
+
+export type RecentViewKind = "page" | "stream" | "external";
+
+/** Persisted recently viewed item (mirrors `quiet_core::RecentViewEntry`). */
+export interface RecentViewEntry {
+  key: string;
+  kind: RecentViewKind;
+  doc_id: string | null;
+  path: string;
+  title: string;
+  viewed_ms: number;
+  workspace_path: string;
+}
+
+export interface RecordRecentViewInput {
+  key: string;
+  kind: RecentViewKind;
+  doc_id: string | null;
+  path: string;
+  title: string;
+}

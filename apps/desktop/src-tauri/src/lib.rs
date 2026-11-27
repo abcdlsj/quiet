@@ -9,8 +9,9 @@ use quiet_core::external::{
 use quiet_core::{
     resolve_workspace_dir, ActivityHeatmap, ActivityScope, AssetUploadResult, DocumentDetail,
     DocumentRecord, ExternalDocument, ExternalFileWatcher, MonthBucket, OpenTarget, PageTreeNode,
-    PathCompletionResponse, ReviewMode, SearchResult, StreamListOptions, StreamListResult,
-    ViewQuerySpec, Workspace, WorkspaceChangeEvent, WorkspaceStats, WorkspaceWatcher,
+    PathCompletionResponse, RecentViewEntry, RecordRecentViewInput, ReviewMode, SearchResult,
+    StreamListOptions, StreamListResult, ViewQuerySpec, Workspace, WorkspaceChangeEvent,
+    WorkspaceStats, WorkspaceWatcher,
 };
 use serde::Serialize;
 use tauri::http::{header, Response, StatusCode};
@@ -638,6 +639,35 @@ fn take_pending_open_paths(state: State<'_, AppState>) -> Vec<String> {
     std::mem::take(&mut *state.pending_open.lock().expect("pending lock poisoned"))
 }
 
+#[tauri::command]
+async fn list_recent_views(state: State<'_, AppState>) -> Result<Vec<RecentViewEntry>, String> {
+    let ws = state.current_workspace();
+    tauri::async_runtime::spawn_blocking(move || ws.list_recent_views().map_err(|e| e.to_string()))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+async fn record_recent_view(
+    state: State<'_, AppState>,
+    entry: RecordRecentViewInput,
+) -> Result<Vec<RecentViewEntry>, String> {
+    let ws = state.current_workspace();
+    tauri::async_runtime::spawn_blocking(move || {
+        ws.record_recent_view(entry).map_err(|e| e.to_string())
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+async fn clear_recent_views(state: State<'_, AppState>) -> Result<(), String> {
+    let ws = state.current_workspace();
+    tauri::async_runtime::spawn_blocking(move || ws.clear_recent_views().map_err(|e| e.to_string()))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
 /// Queues paths for the WebView, notifies it, and brings the window forward.
 fn request_open_paths(app: &AppHandle, paths: Vec<String>) {
     if paths.is_empty() {
@@ -820,6 +850,9 @@ pub fn run() {
             close_external_file,
             complete_path,
             take_pending_open_paths,
+            list_recent_views,
+            record_recent_view,
+            clear_recent_views,
         ])
         .build(tauri::generate_context!())
         .expect("error while building quiet desktop")

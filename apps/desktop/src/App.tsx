@@ -7,6 +7,7 @@ import { ContextMenu } from "./components/ContextMenu";
 import { ExternalFileView } from "./components/ExternalFileView";
 import { PromoteModal } from "./components/PromoteModal";
 import { QuickCaptureModal } from "./components/QuickCaptureModal";
+import { RecentHistoryMenu } from "./components/RecentHistoryMenu";
 import { SearchModal } from "./components/SearchModal";
 import { SettingsModal } from "./components/SettingsModal";
 import { SidePeek } from "./components/SidePeek";
@@ -20,12 +21,16 @@ import type {
   ActiveRoute,
   DocumentDetail,
   DocumentRecord,
+  ExternalDocument,
   MonthBucket,
   PageTreeNode,
+  RecentViewEntry,
+  RecordRecentViewInput,
   SearchResult,
   ThemeMode,
   WorkspaceChangeEvent,
 } from "./types";
+import { formatTimestamp } from "./utils/format";
 import { ICON, ICON_STROKE } from "./ui/icons";
 import {
   applyTypography,
@@ -68,6 +73,7 @@ export function App() {
   const [streamHasMore, setStreamHasMore] = useState(false);
   const [streamMonths, setStreamMonths] = useState<MonthBucket[]>([]);
   const [pageTree, setPageTree] = useState<PageTreeNode[]>([]);
+  const [recentViews, setRecentViews] = useState<RecentViewEntry[]>([]);
   const [activeDoc, setActiveDoc] = useState<DocumentDetail | null>(null);
   const [docLoading, setDocLoading] = useState(false);
 
@@ -123,11 +129,12 @@ export function App() {
 
   const refreshWorkspace = useCallback(async () => {
     // Phase 1: minimal payload for instant first screen.
-    const [info, streamRes, monthsRes, treeRes] = await Promise.all([
+    const [info, streamRes, monthsRes, treeRes, recentRes] = await Promise.all([
       api.getWorkspaceInfo(),
       api.listStream({ limit: FIRST_PAINT_STREAM_LIMIT, offset: 0 }),
       api.getStreamMonths(),
       api.getPageTree(),
+      api.listRecentViews().catch(() => [] as RecentViewEntry[]),
     ]);
     setWorkspacePath(info.stats.workspace_path);
     setStreamItems(streamRes.items);
@@ -135,6 +142,7 @@ export function App() {
     setStreamHasMore(streamRes.has_more);
     setStreamMonths(monthsRes);
     setPageTree(treeRes);
+    setRecentViews(recentRes);
 
     // Phase 2: hydrate remaining stream metadata asynchronously after first paint.
     const hydrateRest = async () => {
@@ -306,6 +314,13 @@ export function App() {
     };
   }, [closePeek, openPeek, refreshWorkspace]);
 
+  const recordView = useCallback((input: RecordRecentViewInput) => {
+    api
+      .recordRecentView(input)
+      .then((updated) => setRecentViews(updated))
+      .catch(() => {});
+  }, []);
+
   // Load selected structured page on demand.
   useEffect(() => {
     if (activeRoute.view !== "page") {
@@ -316,7 +331,20 @@ export function App() {
     api
       .readDocument(activeRoute.id)
       .then((detail) => {
-        if (!cancelled) setActiveDoc(detail);
+        if (!cancelled) {
+          setActiveDoc(detail);
+          recordView({
+            key: detail.record.id,
+            kind: detail.record.kind,
+            doc_id: detail.record.id,
+            path: detail.record.rel_path,
+            title:
+              detail.record.title ||
+              (detail.record.kind === "stream"
+                ? formatTimestamp(detail.record.created_ms)
+                : "Untitled"),
+          });
+        }
       })
       .finally(() => {
         if (!cancelled) setDocLoading(false);
@@ -324,7 +352,7 @@ export function App() {
     return () => {
       cancelled = true;
     };
-  }, [activeRoute]);
+  }, [activeRoute, recordView]);
 
   // Load the side peek document on demand (kept while the panel slides out).
   useEffect(() => {
@@ -337,7 +365,20 @@ export function App() {
     api
       .readDocument(peekDocId)
       .then((detail) => {
-        if (!cancelled) setPeekDoc(detail);
+        if (!cancelled) {
+          setPeekDoc(detail);
+          recordView({
+            key: detail.record.id,
+            kind: detail.record.kind,
+            doc_id: detail.record.id,
+            path: detail.record.rel_path,
+            title:
+              detail.record.title ||
+              (detail.record.kind === "stream"
+                ? formatTimestamp(detail.record.created_ms)
+                : "Untitled"),
+          });
+        }
       })
       .finally(() => {
         if (!cancelled) setPeekLoading(false);
@@ -345,7 +386,7 @@ export function App() {
     return () => {
       cancelled = true;
     };
-  }, [peekDocId]);
+  }, [peekDocId, recordView]);
 
   const navigate = useCallback(
     (next: ActiveRoute) => {
@@ -441,6 +482,37 @@ export function App() {
       active = false;
       unlisten?.();
     };
+  }, []);
+
+  const handleExternalLoaded = useCallback(
+    (doc: ExternalDocument) => {
+      recordView({
+        key: doc.path,
+        kind: "external",
+        doc_id: null,
+        path: doc.path,
+        title: doc.title,
+      });
+    },
+    [recordView]
+  );
+
+  const handleSelectRecentEntry = useCallback(
+    (entry: RecentViewEntry, openInPeek: boolean) => {
+      if (entry.kind === "external") {
+        void openPath(entry.path);
+      } else if (entry.doc_id) {
+        openPage(entry.doc_id, openInPeek);
+      }
+    },
+    [openPage, openPath]
+  );
+
+  const handleClearRecentViews = useCallback(() => {
+    api
+      .clearRecentViews()
+      .then(() => setRecentViews([]))
+      .catch(() => {});
   }, []);
 
   const expandPeek = useCallback(() => {
@@ -821,6 +893,16 @@ export function App() {
                 <PanelLeftOpen size={ICON} strokeWidth={ICON_STROKE} />
               </button>
             )}
+            <div className="canvas-titlebar-spacer" data-tauri-drag-region />
+            <div className="canvas-titlebar-actions">
+              <RecentHistoryMenu
+                entries={recentViews}
+                activeRoute={activeRoute}
+                workspacePath={workspacePath}
+                onSelectEntry={handleSelectRecentEntry}
+                onClear={handleClearRecentViews}
+              />
+            </div>
           </div>
 
           <div ref={panesRef} className="canvas-panes">
@@ -850,7 +932,11 @@ export function App() {
                   onOpenEntry={(rec, inPeek) => openPage(rec.id, inPeek)}
                 />
               ) : activeRoute.view === "external" ? (
-                <ExternalFileView path={activeRoute.path} onError={showToast} />
+                <ExternalFileView
+                  path={activeRoute.path}
+                  onError={showToast}
+                  onLoaded={handleExternalLoaded}
+                />
               ) : (
                 <DocumentView
                   detail={activeDoc}

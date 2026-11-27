@@ -18,6 +18,8 @@ interface ExternalFileViewProps {
   /** Absolute path of a Markdown file outside the workspace. */
   path: string;
   onError: (message: string) => void;
+  /** Called once the external document finishes loading (used for recent history). */
+  onLoaded?: (doc: ExternalDocument) => void;
 }
 
 /**
@@ -25,13 +27,15 @@ interface ExternalFileViewProps {
  * same file (frontmatter kept verbatim), nothing is copied or indexed. Outside
  * edits are picked up through the Rust single-file watcher.
  */
-export function ExternalFileView({ path, onError }: ExternalFileViewProps) {
+export function ExternalFileView({ path, onError, onLoaded }: ExternalFileViewProps) {
   const [doc, setDoc] = useState<ExternalDocument | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   // App-local (never written into the user's file); see settings/pageDisplay.ts.
   const [display, setDisplay] = useState<PageDisplay>(() => loadExternalPageDisplay(path));
   const onErrorRef = useRef(onError);
   onErrorRef.current = onError;
+  const onLoadedRef = useRef(onLoaded);
+  onLoadedRef.current = onLoaded;
 
   useEffect(() => {
     setDisplay(loadExternalPageDisplay(path));
@@ -53,11 +57,13 @@ export function ExternalFileView({ path, onError }: ExternalFileViewProps) {
     setDoc(null);
     setLoadError(null);
 
-    const load = () =>
+    const load = (recordView = false) =>
       api
         .readExternalFile(path)
         .then((fresh) => {
-          if (active) setDoc(fresh);
+          if (!active) return;
+          setDoc(fresh);
+          if (recordView) onLoadedRef.current?.(fresh);
         })
         .catch((err) => {
           if (!active) return;
@@ -65,7 +71,7 @@ export function ExternalFileView({ path, onError }: ExternalFileViewProps) {
           onErrorRef.current(`Can't open file: ${String(err)}`);
         });
 
-    void load();
+    void load(true);
     let unlisten: (() => void) | undefined;
     void api
       .onExternalFileChanged((changed) => {

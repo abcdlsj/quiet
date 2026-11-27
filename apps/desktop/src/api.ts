@@ -14,6 +14,8 @@ import type {
   OpenTarget,
   PathCompletionResponse,
   PageTreeNode,
+  RecentViewEntry,
+  RecordRecentViewInput,
   ReviewMode,
   SearchResponse,
   StreamListOptions,
@@ -171,6 +173,18 @@ export const api = {
 
   completePath(query: string, limit = 40): Promise<PathCompletionResponse> {
     return invoke<PathCompletionResponse>("complete_path", { query, limit });
+  },
+
+  listRecentViews(): Promise<RecentViewEntry[]> {
+    return invoke<RecentViewEntry[]>("list_recent_views");
+  },
+
+  recordRecentView(entry: RecordRecentViewInput): Promise<RecentViewEntry[]> {
+    return invoke<RecentViewEntry[]>("record_recent_view", { entry });
+  },
+
+  clearRecentViews(): Promise<void> {
+    return invoke<void>("clear_recent_views");
   },
 
   /**
