@@ -37,12 +37,13 @@ import {
 } from "../settings/metadataVisibility";
 import {
   DEFAULT_STARTUP_PAGE,
-  flattenPageTreeOptions,
   isDefaultStartupPage,
   pageExistsInTree,
   type StartupPageSetting,
 } from "../settings/startupPage";
 import { DEFAULT_TABS_ENABLED } from "../settings/tabs";
+import { CustomSelect } from "./CustomSelect";
+import { PageTreePicker } from "./PageTreePicker";
 import { ICON, ICON_SM, ICON_STROKE } from "../ui/icons";
 import { MODAL_EXIT_MS } from "../state/motion";
 import { usePresence } from "../state/usePresence";
@@ -114,11 +115,10 @@ export function SettingsModal({
   const update = (patch: Partial<TypographySettings>) =>
     onChangeTypography({ ...typography, ...patch });
 
-  const pageOptions = flattenPageTreeOptions(pageTree);
   const effectiveStartupValue =
     startupPage.kind === "page" && pageExistsInTree(pageTree, startupPage.id)
-      ? `page:${startupPage.id}`
-      : "stream";
+      ? startupPage.id
+      : "__stream__";
 
   const isDefault =
     JSON.stringify(typography) === JSON.stringify(DEFAULT_TYPOGRAPHY) &&
@@ -205,37 +205,32 @@ export function SettingsModal({
               {onChangeStartupPage && (
                 <div className={`settings-row ${!onChangeTabsEnabled ? "settings-row--last" : ""}`}>
                   <div className="settings-row-text">
-                    <label className="settings-row-label" htmlFor="settings-startup-page">
+                    <span className="settings-row-label" id="settings-startup-page-label">
                       Startup page
-                    </label>
+                    </span>
                     <span className="settings-row-hint">
                       Choose which view opens by default when launching Quiet.
                     </span>
                   </div>
-                  <select
+                  <PageTreePicker
                     id="settings-startup-page"
-                    className="settings-select settings-select--wide"
+                    ariaLabelledBy="settings-startup-page-label"
+                    rootOption={{
+                      value: "__stream__",
+                      label: feedName,
+                      hint: "Timeline",
+                      icon: "stream",
+                    }}
+                    pageTree={pageTree}
                     value={effectiveStartupValue}
-                    onChange={(e) => {
-                      const val = e.target.value;
-                      if (val.startsWith("page:")) {
-                        onChangeStartupPage({ kind: "page", id: val.slice("page:".length) });
-                      } else {
+                    onChange={(val) => {
+                      if (val === "__stream__") {
                         onChangeStartupPage({ kind: "stream" });
+                      } else {
+                        onChangeStartupPage({ kind: "page", id: val });
                       }
                     }}
-                  >
-                    <option value="stream">{feedName} (Timeline)</option>
-                    {pageOptions.length > 0 && (
-                      <optgroup label="Pages">
-                        {pageOptions.map((opt) => (
-                          <option key={opt.id} value={`page:${opt.id}`}>
-                            {opt.label}
-                          </option>
-                        ))}
-                      </optgroup>
-                    )}
-                  </select>
+                  />
                 </div>
               )}
               {onChangeTabsEnabled && (
@@ -601,27 +596,28 @@ function FontRow({
   onChange: (id: string) => void;
 }) {
   const active = presets.find((p) => p.id === value) ?? presets[0];
+  const labelId = `${id}-label`;
   return (
     <div className="settings-row">
       <div className="settings-row-text">
-        <label className="settings-row-label" htmlFor={id}>
+        <span className="settings-row-label" id={labelId}>
           {label}
-        </label>
+        </span>
         <span className="settings-row-hint">{active.hint}</span>
       </div>
-      <select
+      <CustomSelect
         id={id}
-        className="settings-select"
+        ariaLabelledBy={labelId}
+        className="quiet-picker-trigger--font"
         value={active.id}
-        style={{ fontFamily: fontStack(presets, active.id) }}
-        onChange={(e) => onChange(e.target.value)}
-      >
-        {presets.map((p) => (
-          <option key={p.id} value={p.id}>
-            {p.label}
-          </option>
-        ))}
-      </select>
+        options={presets.map((p) => ({
+          value: p.id,
+          label: p.label,
+          hint: p.hint,
+          fontFamily: fontStack(presets, p.id),
+        }))}
+        onChange={onChange}
+      />
     </div>
   );
 }

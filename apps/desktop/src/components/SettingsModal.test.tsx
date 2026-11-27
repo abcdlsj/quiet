@@ -173,7 +173,7 @@ describe("Settings metadata visibility", () => {
 });
 
 describe("Settings workspace startup page & tabs", () => {
-  it("changes startup page and toggles multi-tab mode, and resets both to defaults", () => {
+  it("changes startup page via the hierarchical page tree picker and toggles multi-tab mode", () => {
     const onChangeStartupPage = vi.fn();
     const onChangeTabsEnabled = vi.fn();
 
@@ -194,7 +194,18 @@ describe("Settings workspace startup page & tabs", () => {
             sort_order: 0,
             char_count: 100,
             total_char_count: 100,
-            children: [],
+            children: [
+              {
+                id: "PAGE_SUB",
+                rel_path: "pages/Dashboard/Weekly.md",
+                title: "Weekly",
+                excerpt: "",
+                sort_order: 0,
+                char_count: 50,
+                total_char_count: 50,
+                children: [],
+              },
+            ],
           },
         ]}
         onChangeTheme={vi.fn()}
@@ -206,10 +217,14 @@ describe("Settings workspace startup page & tabs", () => {
       />
     );
 
-    const select = screen.getByLabelText("Startup page") as HTMLSelectElement;
-    expect(select.value).toBe("stream");
-    fireEvent.change(select, { target: { value: "page:PAGE_HOME" } });
-    expect(onChangeStartupPage).toHaveBeenCalledWith({ kind: "page", id: "PAGE_HOME" });
+    const trigger = screen.getByRole("combobox", { name: "Startup page" });
+    expect(trigger.textContent).toContain("Memos");
+    fireEvent.click(trigger);
+
+    // Nested child page is rendered in the custom hierarchical tree popover
+    const subOption = screen.getByRole("option", { name: /Weekly/ });
+    fireEvent.click(subOption);
+    expect(onChangeStartupPage).toHaveBeenCalledWith({ kind: "page", id: "PAGE_SUB" });
 
     const tabsSwitch = screen.getByRole("switch", { name: "Open files in tabs" });
     expect(tabsSwitch.getAttribute("aria-checked")).toBe("false");

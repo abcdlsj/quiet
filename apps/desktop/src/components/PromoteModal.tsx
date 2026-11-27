@@ -1,9 +1,10 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { DocumentRecord, PageTreeNode } from "../types";
 import { MODAL_EXIT_MS } from "../state/motion";
 import { usePresence } from "../state/usePresence";
 import { useFocusOnOpen } from "../state/useFocusOnOpen";
 import { useFeedName } from "../settings/feedName";
+import { PageTreePicker } from "./PageTreePicker";
 
 interface PromoteModalProps {
   open: boolean;
@@ -11,23 +12,6 @@ interface PromoteModalProps {
   pageTree: PageTreeNode[];
   onClose: () => void;
   onPromote: (streamId: string, title: string, parentId: string | null) => Promise<void>;
-}
-
-interface FlatPageOption {
-  id: string;
-  label: string;
-}
-
-function flattenPages(nodes: PageTreeNode[], depth = 0): FlatPageOption[] {
-  const out: FlatPageOption[] = [];
-  for (const node of nodes) {
-    const prefix = depth > 0 ? `${"— ".repeat(depth)}` : "";
-    out.push({ id: node.id, label: `${prefix}${node.title}` });
-    if (node.children.length > 0) {
-      out.push(...flattenPages(node.children, depth + 1));
-    }
-  }
-  return out;
 }
 
 /**
@@ -46,8 +30,6 @@ export function PromoteModal({
   const [parentId, setParentId] = useState<string>("");
   const [submitting, setSubmitting] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
-
-  const pageOptions = useMemo(() => flattenPages(pageTree), [pageTree]);
 
   useEffect(() => {
     if (!open || !entry) return;
@@ -105,21 +87,25 @@ export function PromoteModal({
           />
         </label>
 
-        <label className="promote-field">
-          <span className="promote-label">Destination parent</span>
-          <select
-            className="promote-select"
+        <div className="promote-field">
+          <span className="promote-label" id="promote-parent-label">
+            Destination parent
+          </span>
+          <PageTreePicker
+            id="promote-parent-picker"
+            ariaLabelledBy="promote-parent-label"
+            rootOption={{
+              value: "",
+              label: "Root",
+              hint: "pages/",
+              icon: "root",
+            }}
+            pageTree={pageTree}
             value={parentId}
-            onChange={(e) => setParentId(e.target.value)}
-          >
-            <option value="">Root (pages/)</option>
-            {pageOptions.map((opt) => (
-              <option key={opt.id} value={opt.id}>
-                {opt.label}
-              </option>
-            ))}
-          </select>
-        </label>
+            onChange={setParentId}
+            fullWidth
+          />
+        </div>
 
         <div className="capture-actions promote-actions">
           <button type="button" className="btn-ghost" onClick={onClose}>
