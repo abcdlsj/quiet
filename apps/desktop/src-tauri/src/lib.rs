@@ -3,11 +3,14 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, RwLock};
 use std::time::Instant;
 
+use quiet_core::external::{
+    complete_markdown_path, read_external_document, save_external_document, validate_markdown_file,
+};
 use quiet_core::{
     resolve_workspace_dir, ActivityHeatmap, ActivityScope, AssetUploadResult, DocumentDetail,
-    DocumentRecord, MonthBucket, PageTreeNode, ReviewMode, SearchResult, StreamListOptions,
-    StreamListResult, ViewQuerySpec, Workspace, WorkspaceChangeEvent, WorkspaceStats,
-    WorkspaceWatcher,
+    DocumentRecord, ExternalDocument, ExternalFileWatcher, MonthBucket, OpenTarget, PageTreeNode,
+    PathCompletionResponse, ReviewMode, SearchResult, StreamListOptions, StreamListResult,
+    ViewQuerySpec, Workspace, WorkspaceChangeEvent, WorkspaceStats, WorkspaceWatcher,
 };
 use serde::Serialize;
 use tauri::http::{header, Response, StatusCode};
@@ -17,8 +20,18 @@ use tauri::{AppHandle, Emitter, Manager, RunEvent, State, WindowEvent};
 struct AppState {
     workspace: RwLock<Arc<Workspace>>,
     watcher: Mutex<Option<WorkspaceWatcher>>,
+    /// Watches the external (out-of-workspace) file currently shown, if any.
+    external_watcher: Mutex<Option<ExternalFileWatcher>>,
+    /// Paths handed to the app (argv, macOS "open file" events) that the WebView
+    /// has not picked up yet. Drained by `take_pending_open_paths`, so a path is
+    /// opened exactly once whether it arrives before or after the UI listens.
+    pending_open: Mutex<Vec<String>>,
     started_at: Instant,
 }
+
+const OPEN_PATHS_PENDING_EVENT: &str = "open-paths-pending";
+const EXTERNAL_FILE_CHANGED_EVENT: &str = "external-file-changed";
+const PATH_COMPLETION_LIMIT: usize = 40;
 
 impl AppState {
     fn current_workspace(&self) -> Arc<Workspace> {
@@ -495,6 +508,149 @@ async fn switch_workspace(
         .map_err(|e| e.to_string())?
 }
 
+/// Validates a user-supplied Markdown path and decides where it opens.
+/// Relative paths resolve against the workspace root.
+#[tauri::command]
+async fn resolve_open_path(state: State<'_, AppState>, path: String) -> Result<OpenTarget, String> {
+    let ws = state.current_workspace();
+    tauri::async_runtime::spawn_blocking(move || {
+        let canonical = validate_markdown_file(&path, ws.root()).map_err(|e| e.to_string())?;
+        ws.resolve_open_target(&canonical)
+            .map_err(|e| e.to_string())
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+/// Re-validates an external path at every command: only regular Markdown files
+/// outside the workspace's indexed folders are read or written this way.
+fn checked_external_path(ws: &Workspace, path: &str) -> Result<PathBuf, String> {
+    let canonical = validate_markdown_file(path, ws.root()).map_err(|e| e.to_string())?;
+    match ws.resolve_open_target(&canonical) {
+        Ok(OpenTarget::External { .. }) => Ok(canonical),
+        Ok(OpenTarget::Workspace { .. }) => Err(format!(
+            "{} belongs to the workspace; open it as a page",
+            canonical.display()
+        )),
+        Err(e) => Err(e.to_string()),
+    }
+}
+
+/// Reads an external Markdown file and starts watching it for outside edits.
+#[tauri::command]
+async fn read_external_file(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    path: String,
+) -> Result<ExternalDocument, String> {
+    let ws = state.current_workspace();
+    let (canonical, doc) = tauri::async_runtime::spawn_blocking(move || {
+        let canonical = checked_external_path(&ws, &path)?;
+        let doc = read_external_document(&canonical).map_err(|e| e.to_string())?;
+        Ok::<_, String>((canonical, doc))
+    })
+    .await
+    .map_err(|e| e.to_string())??;
+
+    let mut guard = state
+        .external_watcher
+        .lock()
+        .expect("external watcher lock poisoned");
+    match guard.as_ref() {
+        Some(w) if w.path() == canonical => w.note_content_hash(&doc.content_hash),
+        _ => {
+            let emitter = app.clone();
+            // A watcher is a convenience: if it can't start, the file still opens.
+            *guard = ExternalFileWatcher::start(canonical, doc.content_hash.clone(), move |p| {
+                let _ = emitter.emit(
+                    EXTERNAL_FILE_CHANGED_EVENT,
+                    serde_json::json!({ "path": p.to_string_lossy() }),
+                );
+            })
+            .ok();
+        }
+    }
+    Ok(doc)
+}
+
+/// Writes a new body to an external Markdown file in place (frontmatter kept).
+#[tauri::command]
+async fn save_external_file(
+    state: State<'_, AppState>,
+    path: String,
+    body_markdown: String,
+) -> Result<ExternalDocument, String> {
+    let ws = state.current_workspace();
+    let canonical = tauri::async_runtime::spawn_blocking(move || checked_external_path(&ws, &path))
+        .await
+        .map_err(|e| e.to_string())??;
+    // Saves are small and serialized with watcher hash bookkeeping under the lock.
+    let guard = state
+        .external_watcher
+        .lock()
+        .expect("external watcher lock poisoned");
+    save_external_document(&canonical, &body_markdown, guard.as_ref()).map_err(|e| e.to_string())
+}
+
+/// Stops watching the external file (the external view was closed).
+#[tauri::command]
+fn close_external_file(state: State<'_, AppState>) {
+    state
+        .external_watcher
+        .lock()
+        .expect("external watcher lock poisoned")
+        .take();
+}
+
+/// Cmd+K path completion: directories and Markdown files for the typed prefix.
+#[tauri::command]
+async fn complete_path(
+    state: State<'_, AppState>,
+    query: String,
+    limit: Option<usize>,
+) -> Result<PathCompletionResponse, String> {
+    let ws = state.current_workspace();
+    let limit = limit.unwrap_or(PATH_COMPLETION_LIMIT).min(200);
+    tauri::async_runtime::spawn_blocking(move || complete_markdown_path(&query, ws.root(), limit))
+        .await
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn take_pending_open_paths(state: State<'_, AppState>) -> Vec<String> {
+    std::mem::take(&mut *state.pending_open.lock().expect("pending lock poisoned"))
+}
+
+/// Queues paths for the WebView, notifies it, and brings the window forward.
+fn request_open_paths(app: &AppHandle, paths: Vec<String>) {
+    if paths.is_empty() {
+        return;
+    }
+    let state = app.state::<AppState>();
+    state
+        .pending_open
+        .lock()
+        .expect("pending lock poisoned")
+        .extend(paths);
+    let _ = app.emit(OPEN_PATHS_PENDING_EVENT, ());
+    if let Some(win) = app.get_webview_window("main") {
+        let _ = win.show();
+        let _ = win.unminimize();
+        let _ = win.set_focus();
+    }
+}
+
+/// File paths passed on the command line (`Quiet /path/a.md`), made absolute
+/// against the launch cwd. Validation happens later in `resolve_open_path`.
+fn launch_arg_paths() -> Vec<String> {
+    let cwd = std::env::current_dir().unwrap_or_default();
+    std::env::args_os()
+        .skip(1)
+        .filter(|a| !a.to_string_lossy().starts_with('-'))
+        .map(|a| cwd.join(a).to_string_lossy().into_owned())
+        .collect()
+}
+
 fn expand_tilde(path: &str) -> PathBuf {
     let trimmed = path.trim();
     if let Some(rest) = trimmed.strip_prefix("~/") {
@@ -559,6 +715,8 @@ pub fn run() {
         .manage(AppState {
             workspace: RwLock::new(Arc::clone(&workspace)),
             watcher: Mutex::new(None),
+            external_watcher: Mutex::new(None),
+            pending_open: Mutex::new(launch_arg_paths()),
             started_at,
         })
         .register_uri_scheme_protocol("quiet-asset", |ctx, request| {
@@ -633,10 +791,28 @@ pub fn run() {
             search_documents,
             reindex_workspace,
             switch_workspace,
+            resolve_open_path,
+            read_external_file,
+            save_external_file,
+            close_external_file,
+            complete_path,
+            take_pending_open_paths,
         ])
         .build(tauri::generate_context!())
         .expect("error while building quiet desktop")
         .run(|app_handle, event| {
+            // Finder "Open With", `open -a Quiet file.md`, and drops on the Dock
+            // icon arrive as an Apple Event, on cold launch and while running.
+            #[cfg(any(target_os = "macos", target_os = "ios"))]
+            if let RunEvent::Opened { urls } = &event {
+                let paths = urls
+                    .iter()
+                    .filter_map(|u| u.to_file_path().ok())
+                    .map(|p| p.to_string_lossy().into_owned())
+                    .collect();
+                request_open_paths(app_handle, paths);
+                return;
+            }
             #[cfg(target_os = "macos")]
             if let RunEvent::Reopen {
                 has_visible_windows,
