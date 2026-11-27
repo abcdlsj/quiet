@@ -2,6 +2,7 @@ import { useCallback, useEffect, useReducer, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { PanelLeftOpen } from "lucide-react";
 import { api } from "./api";
+import { CanvasBackButton } from "./components/CanvasBackButton";
 import { DocumentView } from "./components/DocumentView";
 import { ContextMenu } from "./components/ContextMenu";
 import { ExternalFileView } from "./components/ExternalFileView";
@@ -22,8 +23,19 @@ import {
   savePeekWidth,
 } from "./state/peek";
 import {
+  canNavigateBack,
+  createHistory,
+  currentHistoryRoute,
+  previousHistoryRoute,
+  pruneDeletedPagesFromHistory,
+  pushHistory,
+  stepHistoryBack,
+  stepHistoryForward,
+} from "./state/history";
+import {
   closeTabInList,
   defaultTitleForRoute,
+  findPageTitleInTree,
   openRouteInTabs,
   removeDeletedDocTabs,
   syncTabTitles,
@@ -183,14 +195,15 @@ export function App() {
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [sidebarPeeking, setSidebarPeeking] = useState(false);
 
-  // Navigation history stack (Cmd+[ / Cmd+]) initialized from last saved startup page
+  // Navigation history stack (back button / Cmd+[ / Cmd+]) initialized from last saved startup page
   const initialRouteRef = useRef<ActiveRoute | null>(null);
   if (initialRouteRef.current === null) {
     initialRouteRef.current = startupPageToRoute(startupPage);
   }
-  const [history, setHistory] = useState<ActiveRoute[]>(() => [initialRouteRef.current!]);
-  const [historyIndex, setHistoryIndex] = useState(0);
-  const activeRoute = history[historyIndex] ?? { view: "stream" };
+  const [navHistory, setNavHistory] = useState(() => createHistory(initialRouteRef.current!));
+  const activeRoute = currentHistoryRoute(navHistory);
+  const canGoBack = canNavigateBack(navHistory);
+  const prevRoute = previousHistoryRoute(navHistory);
 
   // Multi-tab strip state (active when Settings → Workspace → Open files in tabs is on)
   const [tabs, setTabs] = useState<WorkspaceTab[]>(() => {
@@ -400,8 +413,7 @@ export function App() {
         const targetRoute = startupPageToRoute(validStartup);
         const targetKey = tabKeyForRoute(targetRoute);
         const targetTitle = defaultTitleForRoute(targetRoute, feedNameRef.current, treeRes);
-        setHistory([targetRoute]);
-        setHistoryIndex(0);
+        setNavHistory(createHistory(targetRoute));
         setTabs([{ key: targetKey, route: targetRoute, title: targetTitle }]);
         setActiveTabKey(targetKey);
       }
@@ -506,8 +518,7 @@ export function App() {
           setTheme,
           setSearchOpen,
           navigate: (route) => {
-            setHistory((prev) => [...prev, route]);
-            setHistoryIndex((idx) => idx + 1);
+            setNavHistory((prev) => pushHistory(prev, route));
           },
           openSplit: (id) => (id ? openPeek(id) : closePeek()),
         });
@@ -685,11 +696,7 @@ export function App() {
   const navigate = useCallback(
     (next: ActiveRoute) => {
       hasUserNavigatedRef.current = true;
-      setHistory((prev) => {
-        const sliced = prev.slice(0, historyIndex + 1);
-        return [...sliced, next];
-      });
-      setHistoryIndex((idx) => idx + 1);
+      setNavHistory((prev) => pushHistory(prev, next));
       setSidebarPeeking(false);
       const title = defaultTitleForRoute(next, feedName, pageTree, activeDoc);
       if (tabsEnabled) {
@@ -704,7 +711,7 @@ export function App() {
         setActiveTabKey(key);
       }
     },
-    [activeDoc, feedName, historyIndex, pageTree, tabsEnabled]
+    [activeDoc, feedName, pageTree, tabsEnabled]
   );
 
   const handleSelectTab = useCallback(
@@ -713,14 +720,10 @@ export function App() {
       if (!target) return;
       hasUserNavigatedRef.current = true;
       setActiveTabKey(key);
-      setHistory((prev) => {
-        const sliced = prev.slice(0, historyIndex + 1);
-        return [...sliced, target.route];
-      });
-      setHistoryIndex((idx) => idx + 1);
+      setNavHistory((prev) => pushHistory(prev, target.route));
       setSidebarPeeking(false);
     },
-    [historyIndex, tabs]
+    [tabs]
   );
 
   const handleCloseTab = useCallback(
@@ -731,33 +734,44 @@ export function App() {
       setActiveTabKey(res.activeKey);
       if (res.activeKey !== activeTabKey || tabKeyForRoute(activeRoute) !== res.activeKey) {
         hasUserNavigatedRef.current = true;
-        setHistory((prev) => {
-          const sliced = prev.slice(0, historyIndex + 1);
-          return [...sliced, res.activeRoute];
-        });
-        setHistoryIndex((idx) => idx + 1);
+        setNavHistory((prev) => pushHistory(prev, res.activeRoute));
       }
     },
-    [activeRoute, activeTabKey, buildHomeTab, historyIndex, tabs]
+    [activeRoute, activeTabKey, buildHomeTab, tabs]
+  );
+
+  const syncTabForHistoryRoute = useCallback(
+    (nextRoute: ActiveRoute) => {
+      const key = tabKeyForRoute(nextRoute);
+      if (tabsEnabled) {
+        const title = defaultTitleForRoute(nextRoute, feedName, pageTree, activeDoc);
+        setTabs((prev) => {
+          const res = openRouteInTabs(prev, nextRoute, title);
+          setActiveTabKey(res.activeKey);
+          return res.tabs;
+        });
+      } else {
+        setActiveTabKey(key);
+      }
+    },
+    [activeDoc, feedName, pageTree, tabsEnabled]
   );
 
   const navigateBack = useCallback(() => {
-    const nextIdx = Math.max(0, historyIndex - 1);
-    const nextRoute = history[nextIdx];
-    setHistoryIndex(nextIdx);
-    if (nextRoute) {
-      setActiveTabKey(tabKeyForRoute(nextRoute));
-    }
-  }, [history, historyIndex]);
+    const next = stepHistoryBack(navHistory);
+    if (next === navHistory) return;
+    setNavHistory(next);
+    setSidebarPeeking(false);
+    syncTabForHistoryRoute(currentHistoryRoute(next));
+  }, [navHistory, syncTabForHistoryRoute]);
 
   const navigateForward = useCallback(() => {
-    const nextIdx = Math.min(history.length - 1, historyIndex + 1);
-    const nextRoute = history[nextIdx];
-    setHistoryIndex(nextIdx);
-    if (nextRoute) {
-      setActiveTabKey(tabKeyForRoute(nextRoute));
-    }
-  }, [history, historyIndex]);
+    const next = stepHistoryForward(navHistory);
+    if (next === navHistory) return;
+    setNavHistory(next);
+    setSidebarPeeking(false);
+    syncTabForHistoryRoute(currentHistoryRoute(next));
+  }, [navHistory, syncTabForHistoryRoute]);
 
   const openPage = useCallback(
     (id: string, openInPeek = false) => {
@@ -1214,9 +1228,8 @@ export function App() {
         }
         if (activeRoute.view === "page" && deletedSet.has(activeRoute.id)) {
           setActiveDoc(null);
-          setHistory((prev) => [...prev.slice(0, historyIndex + 1), tabRes.activeRoute]);
-          setHistoryIndex((idx) => idx + 1);
         }
+        setNavHistory((prev) => pruneDeletedPagesFromHistory(prev, deletedSet, tabRes.activeRoute));
         await refreshWorkspace();
         showToast(
           res.deleted_count > 1
@@ -1227,7 +1240,7 @@ export function App() {
         showToast(`Couldn't delete "${title}": ${String(err)}`);
       }
     },
-    [activeRoute, activeTabKey, buildHomeTab, feedName, historyIndex, peekDocId, refreshWorkspace, showToast, tabs]
+    [activeRoute, activeTabKey, buildHomeTab, feedName, peekDocId, refreshWorkspace, showToast, tabs]
   );
 
   const handleOpenInternalLink = useCallback(
@@ -1384,8 +1397,7 @@ export function App() {
       setPeekDoc(null);
       hasUserNavigatedRef.current = false;
       startupAppliedForWorkspaceRef.current = null;
-      setHistory([{ view: "stream" }]);
-      setHistoryIndex(0);
+      setNavHistory(createHistory({ view: "stream" }));
       setTabs([{ key: "stream", route: { view: "stream" }, title: feedName }]);
       setActiveTabKey("stream");
       await refreshWorkspace();
@@ -1417,6 +1429,21 @@ export function App() {
     },
     [activeRoute]
   );
+
+  const previousRouteTitle = (() => {
+    if (!prevRoute) return null;
+    if (prevRoute.view === "stream") return feedName;
+    if (prevRoute.view === "external") {
+      return defaultTitleForRoute(prevRoute, feedName, pageTree);
+    }
+    const pageTitle = findPageTitleInTree(pageTree, prevRoute.id);
+    if (pageTitle) return pageTitle;
+    const streamItem = streamItems.find((item) => item.id === prevRoute.id);
+    if (streamItem) {
+      return streamItem.title || formatTimestamp(streamItem.created_ms, dateFormat);
+    }
+    return null;
+  })();
 
   return (
     <FeedNameContext.Provider value={feedName}>
@@ -1490,6 +1517,11 @@ export function App() {
                 <PanelLeftOpen size={ICON} strokeWidth={ICON_STROKE} />
               </button>
             )}
+            <CanvasBackButton
+              visible={canGoBack}
+              previousTitle={previousRouteTitle}
+              onBack={navigateBack}
+            />
             {tabsEnabled && (
               <TabBar
                 tabs={tabs}

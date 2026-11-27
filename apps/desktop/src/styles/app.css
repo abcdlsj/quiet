@@ -998,6 +998,14 @@ kbd {
   margin-left: 72px;
 }
 
+.canvas-back-btn {
+  animation: quiet-fade-in 120ms ease-out both;
+}
+
+.canvas-back-btn:active {
+  transform: translateX(-1px);
+}
+
 .canvas-panes {
   flex: 1;
   min-height: 0;
