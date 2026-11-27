@@ -367,6 +367,13 @@ kbd {
   gap: 4px;
 }
 
+.sidebar-workspace {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  display: flex;
+}
+
 .sidebar-workspace-btn {
   flex: 1;
   min-width: 0;
@@ -385,7 +392,8 @@ kbd {
   text-align: left;
 }
 
-.sidebar-workspace-btn:hover {
+.sidebar-workspace-btn:hover,
+.sidebar-workspace-btn--open {
   background: var(--bg-hover);
   color: var(--ink-primary);
 }
@@ -396,8 +404,87 @@ kbd {
   white-space: nowrap;
 }
 
+/* Full path on hover; appears above the footer so it never covers the button. */
+.sidebar-workspace-tooltip {
+  position: absolute;
+  left: 0;
+  bottom: calc(100% + 6px);
+  width: max-content;
+  max-width: 320px;
+  padding: 5px 8px;
+  border-radius: var(--radius-item);
+  background: var(--bg-elevated);
+  box-shadow: var(--shadow-popover);
+  color: var(--ink-secondary);
+  font-size: var(--text-meta);
+  line-height: var(--leading-meta);
+  word-break: break-all;
+  opacity: 0;
+  transform: translateY(2px);
+  pointer-events: none;
+  transition: opacity 120ms ease, transform 120ms ease;
+  z-index: 50;
+}
+
+.sidebar-workspace-btn:hover + .sidebar-workspace-tooltip {
+  opacity: 1;
+  transform: translateY(0);
+  transition-delay: 300ms;
+}
+
+.workspace-popover {
+  position: absolute;
+  left: 0;
+  bottom: calc(100% + 6px);
+  width: max(100%, 240px);
+  padding: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  border-radius: var(--radius-card);
+  background: var(--bg-elevated);
+  box-shadow: var(--shadow-popover);
+  user-select: text;
+  z-index: 50;
+  animation: quiet-workspace-pop 140ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+
+@keyframes quiet-workspace-pop {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+}
+
+.workspace-popover-label {
+  color: var(--ink-muted);
+  font-size: var(--text-meta);
+}
+
+.workspace-popover-path {
+  color: var(--ink-primary);
+  font-size: var(--text-meta);
+  line-height: var(--leading-meta);
+  word-break: break-all;
+}
+
+.workspace-popover-action {
+  align-self: flex-start;
+  height: var(--control-h);
+  padding: 0 8px;
+  border: none;
+  border-radius: var(--radius-item);
+  background: var(--bg-hover);
+  color: var(--ink-primary);
+  font-size: var(--text-meta);
+  cursor: pointer;
+}
+
+.workspace-popover-action:hover {
+  background: var(--bg-active);
+}
+
 .workspace-form {
-  flex: 1;
   min-width: 0;
 }
 

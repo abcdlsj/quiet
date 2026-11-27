@@ -108,3 +108,48 @@ describe("Sidebar page tree", () => {
     expect(onMovePage).toHaveBeenCalledWith("P2", "P1", 1);
   });
 });
+
+describe("Sidebar workspace switcher", () => {
+  it("shows the last path segment and only edits after choosing Switch", () => {
+    const onSwitchWorkspace = vi.fn();
+    render(
+      <Sidebar
+        width={230}
+        collapsed={false}
+        peeking={false}
+        streamCount={0}
+        pageTree={[]}
+        activeRoute={{ view: "stream" }}
+        peekDocId={null}
+        theme="light"
+        workspacePath="/Users/me/Documents/Quiet"
+        onSelectStream={vi.fn()}
+        onSelectPage={vi.fn()}
+        onCreatePage={vi.fn()}
+        onMovePage={vi.fn()}
+        onOpenSearch={vi.fn()}
+        onToggleCollapse={vi.fn()}
+        onCycleTheme={vi.fn()}
+        onOpenSettings={vi.fn()}
+        onReindex={vi.fn()}
+        onSwitchWorkspace={onSwitchWorkspace}
+        onStartResize={vi.fn()}
+        onPeekLeave={vi.fn()}
+      />
+    );
+
+    const trigger = screen.getByRole("button", { name: /Workspace:/ });
+    expect(trigger.textContent).toBe("Quiet");
+    expect(screen.getByRole("tooltip").textContent).toBe("/Users/me/Documents/Quiet");
+
+    fireEvent.click(trigger);
+    expect(screen.queryByLabelText("New workspace path")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Switch workspace…" }));
+
+    const input = screen.getByLabelText("New workspace path");
+    fireEvent.change(input, { target: { value: "/tmp/other" } });
+    fireEvent.submit(input);
+    expect(onSwitchWorkspace).toHaveBeenCalledWith("/tmp/other");
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+});

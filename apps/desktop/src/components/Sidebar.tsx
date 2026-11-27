@@ -1,4 +1,11 @@
-import { useCallback, useState, type DragEvent, type MouseEvent } from "react";
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type DragEvent,
+  type MouseEvent,
+} from "react";
 import {
   ChevronRight,
   Clock,
@@ -80,7 +87,9 @@ export function Sidebar({
   onPeekLeave,
 }: SidebarProps) {
   const [expandedIds, setExpandedIds] = useState<Record<string, boolean>>({});
+  const [workspaceMenuOpen, setWorkspaceMenuOpen] = useState(false);
   const [switching, setSwitching] = useState(false);
+  const workspaceRef = useRef<HTMLDivElement>(null);
   const [pathDraft, setPathDraft] = useState(workspacePath);
   const [draggingId, setDraggingId] = useState<string | null>(null);
   const [dropHint, setDropHint] = useState<DropHint | null>(null);
@@ -91,12 +100,34 @@ export function Sidebar({
     setExpandedIds((prev) => ({ ...prev, [id]: !prev[id] }));
   };
 
+  const closeWorkspaceMenu = () => {
+    setWorkspaceMenuOpen(false);
+    setSwitching(false);
+  };
+
+  // Dismiss the workspace popover on outside click or Escape.
+  useEffect(() => {
+    if (!workspaceMenuOpen) return;
+    const onPointerDown = (evt: PointerEvent) => {
+      if (!workspaceRef.current?.contains(evt.target as Node)) closeWorkspaceMenu();
+    };
+    const onKeyDown = (evt: KeyboardEvent) => {
+      if (evt.key === "Escape") closeWorkspaceMenu();
+    };
+    document.addEventListener("pointerdown", onPointerDown);
+    document.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.removeEventListener("pointerdown", onPointerDown);
+      document.removeEventListener("keydown", onKeyDown);
+    };
+  }, [workspaceMenuOpen]);
+
   const handleWorkspaceSubmit = (evt: React.FormEvent) => {
     evt.preventDefault();
     const trimmed = pathDraft.trim();
     if (trimmed) {
       onSwitchWorkspace(trimmed);
-      setSwitching(false);
+      closeWorkspaceMenu();
     }
   };
 
@@ -147,7 +178,7 @@ export function Sidebar({
   const themeLabel =
     theme === "dark" ? "Dark" : theme === "light" ? "Light" : "System";
 
-  const shortWorkspace = workspacePath.split("/").filter(Boolean).slice(-2).join("/");
+  const workspaceName = workspacePath.split("/").filter(Boolean).pop() ?? "";
 
   return (
     <aside
@@ -273,36 +304,62 @@ export function Sidebar({
 
       {/* Subtle footer for workspace switcher, reindex, and theme */}
       <div className="sidebar-footer">
-        {switching ? (
-          <form className="workspace-form" onSubmit={handleWorkspaceSubmit}>
-            <input
-              type="text"
-              className="workspace-input"
-              value={pathDraft}
-              onChange={(e) => setPathDraft(e.target.value)}
-              placeholder="~/Documents/Quiet"
-              autoFocus
-              onKeyDown={(e) => {
-                if (e.key === "Escape") setSwitching(false);
-              }}
-            />
-          </form>
-        ) : (
+        <div className="sidebar-workspace" ref={workspaceRef}>
           <button
             type="button"
-            className="sidebar-workspace-btn"
+            className={`sidebar-workspace-btn ${
+              workspaceMenuOpen ? "sidebar-workspace-btn--open" : ""
+            }`}
             onClick={() => {
-              setPathDraft(workspacePath);
-              setSwitching(true);
+              if (workspaceMenuOpen) {
+                closeWorkspaceMenu();
+              } else {
+                setPathDraft(workspacePath);
+                setWorkspaceMenuOpen(true);
+              }
             }}
-            title={`Workspace: ${workspacePath} (click to switch)`}
+            aria-haspopup="dialog"
+            aria-expanded={workspaceMenuOpen}
+            aria-label={`Workspace: ${workspacePath}`}
           >
             <FolderOpen size={ICON_SM} strokeWidth={ICON_STROKE} />
             <span className="sidebar-workspace-name">
-              {shortWorkspace || workspacePath}
+              {workspaceName || workspacePath}
             </span>
           </button>
-        )}
+          {!workspaceMenuOpen && workspacePath && (
+            <div className="sidebar-workspace-tooltip" role="tooltip">
+              {workspacePath}
+            </div>
+          )}
+          {workspaceMenuOpen && (
+            <div className="workspace-popover" role="dialog" aria-label="Workspace">
+              <div className="workspace-popover-label">Current workspace</div>
+              <div className="workspace-popover-path">{workspacePath}</div>
+              {switching ? (
+                <form className="workspace-form" onSubmit={handleWorkspaceSubmit}>
+                  <input
+                    type="text"
+                    className="workspace-input"
+                    value={pathDraft}
+                    onChange={(e) => setPathDraft(e.target.value)}
+                    placeholder="~/Documents/Quiet"
+                    aria-label="New workspace path"
+                    autoFocus
+                  />
+                </form>
+              ) : (
+                <button
+                  type="button"
+                  className="workspace-popover-action"
+                  onClick={() => setSwitching(true)}
+                >
+                  Switch workspace…
+                </button>
+              )}
+            </div>
+          )}
+        </div>
 
         <div className="sidebar-footer-actions">
           <button
