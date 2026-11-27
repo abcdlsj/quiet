@@ -408,7 +408,14 @@ ${people
         .map((d) => {
           const text = d.__body ?? pageBodies[d.id] ?? d.excerpt;
           const at = Math.max(0, text.indexOf(q));
-          const snippet = `${text.slice(Math.max(0, at - 20), at)}<mark>${q}</mark>${text.slice(at + q.length, at + q.length + 40)}`;
+          // Start the snippet after the nearest sentence break within 30 chars,
+          // else at a word boundary, so it never opens mid-word.
+          const from = Math.max(0, at - 30);
+          const window0 = text.slice(from, at);
+          const brk = Math.max(...[..."。！？；.:\n"].map((c) => window0.lastIndexOf(c)));
+          const space = from > 0 ? window0.indexOf(" ") : -1;
+          const lead = (brk >= 0 ? window0.slice(brk + 1) : window0.slice(space + 1)).trimStart();
+          const snippet = `${lead}<mark>${q}</mark>${text.slice(at + q.length, at + q.length + 40)}`;
           return {
             id: d.id,
             rel_path: d.rel_path,
