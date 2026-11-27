@@ -917,3 +917,64 @@ fn activity_heatmap_aggregates_stream_and_page_subtrees_by_local_day() {
         )
         .is_err());
 }
+
+#[test]
+fn image_alt_text_is_excluded_from_excerpt_and_preview_images_are_indexed() {
+    let tmp = TempDir::new().unwrap();
+    let ws = Workspace::open(tmp.path()).unwrap();
+
+    let asset = ws.save_binary_asset(b"fake-png-bytes", "png").unwrap();
+    let body = format!(
+        "Coffee morning\n\n![image.png]({})\n\n![IMG_001.jpg](https://example.com/a.jpg)\n",
+        asset.rel_path
+    );
+    let rec = ws.add_stream_entry(&body, &[]).unwrap();
+
+    assert_eq!(rec.excerpt, "Coffee morning");
+    assert!(!rec.excerpt.contains("image.png"));
+    assert!(!rec.excerpt.contains("IMG_001.jpg"));
+    assert_eq!(
+        rec.images,
+        vec![
+            asset.rel_path.clone(),
+            "https://example.com/a.jpg".to_string()
+        ]
+    );
+
+    let listed = ws.list_stream(&StreamListOptions::default()).unwrap();
+    assert_eq!(listed.items.len(), 1);
+    assert_eq!(listed.items[0].excerpt, "Coffee morning");
+    assert_eq!(listed.items[0].images, rec.images);
+}
+
+#[test]
+fn delete_document_removes_page_subtree_and_updates_order_and_index() {
+    let tmp = TempDir::new().unwrap();
+    let ws = Workspace::open(tmp.path()).unwrap();
+
+    let parent = ws.create_page("Parent", None).unwrap();
+    let child = ws.create_page("Child", Some(&parent.id)).unwrap();
+    let sibling = ws.create_page("Sibling", None).unwrap();
+
+    let res = ws.delete_document(&parent.id).unwrap();
+    assert_eq!(res.deleted_count, 2);
+    assert!(res.deleted_ids.contains(&parent.id));
+    assert!(res.deleted_ids.contains(&child.id));
+
+    assert!(!tmp.path().join("pages/Parent.md").exists());
+    assert!(!tmp.path().join("pages/Parent").exists());
+
+    let tree = ws.page_tree().unwrap();
+    assert_eq!(tree.len(), 1);
+    assert_eq!(tree[0].id, sibling.id);
+
+    // Deleting a stream entry also removes it from disk and index.
+    let memo = ws.add_stream_entry("Temporary thread", &[]).unwrap();
+    let del_memo = ws.delete_document(&memo.id).unwrap();
+    assert_eq!(del_memo.deleted_count, 1);
+    assert!(!tmp.path().join(&memo.rel_path).exists());
+    assert_eq!(
+        ws.list_stream(&StreamListOptions::default()).unwrap().total,
+        0
+    );
+}

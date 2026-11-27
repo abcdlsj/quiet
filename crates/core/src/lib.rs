@@ -5,6 +5,7 @@
 //! host, and future FFI bindings.
 
 pub mod activity;
+pub mod check;
 pub mod error;
 pub mod external;
 pub mod frontmatter;
@@ -18,6 +19,9 @@ pub mod watcher;
 pub mod workspace;
 
 pub use activity::{ActivityDay, ActivityHeatmap, ActivityScope};
+pub use check::{
+    BrokenAssetIssue, BrokenLinkIssue, FrontmatterIssue, OrphanDirIssue, WorkspaceCheckReport,
+};
 pub use error::{QuietError, Result};
 pub use external::{
     ExternalDocument, ExternalFileWatcher, OpenTarget, PathCompletion, PathCompletionResponse,
@@ -25,8 +29,9 @@ pub use external::{
 pub use history::{RecentViewEntry, RecentViewKind, RecordRecentViewInput, MAX_RECENT_VIEWS};
 pub use inbox::{FollowedExternalFile, INBOX_DIR_REL_PATH, INBOX_PAGE_REL_PATH};
 pub use model::{
-    AssetUploadResult, DocumentDetail, DocumentKind, DocumentRecord, MonthBucket, PageTreeNode,
-    ReviewMode, SearchResult, StreamListOptions, StreamListResult, UnprocessedItem, ViewQuerySpec,
+    AddStreamOptions, AssetUploadResult, CreatePageOptions, DeleteDocumentResult, DocumentDetail,
+    DocumentKind, DocumentRecord, MonthBucket, PageTreeNode, ReviewMode, SearchResult,
+    StreamListOptions, StreamListResult, UnprocessedItem, UpdateDocumentOptions, ViewQuerySpec,
     WorkspaceChangeEvent, WorkspaceStats,
 };
 pub use watcher::WorkspaceWatcher;

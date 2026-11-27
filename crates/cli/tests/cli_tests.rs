@@ -311,3 +311,322 @@ fn cli_open_validates_paths_without_launching_the_app() {
     assert!(!out.status.success());
     assert!(String::from_utf8_lossy(&out.stderr).contains("unrecognized subcommand"));
 }
+
+#[test]
+fn cli_agent_import_lifecycle_and_workspace_check() {
+    let tmp = TempDir::new().unwrap();
+    let ws = tmp.path().join("ws");
+    let ws_str = ws.to_str().unwrap();
+
+    let out = Command::new(quiet_bin())
+        .args(["--workspace", ws_str, "init"])
+        .output()
+        .unwrap();
+    assert!(out.status.success());
+
+    // 1. Historical memo import via `add --created-at --processed --prop`
+    let out = Command::new(quiet_bin())
+        .args([
+            "--workspace",
+            ws_str,
+            "add",
+            "Migrated Notion daily reflection.",
+            "--created-at",
+            "2024-05-01T09:30:00+08:00",
+            "--tag",
+            "journal",
+            "--prop",
+            "source=notion",
+            "--prop",
+            "rating=5",
+            "--processed",
+        ])
+        .output()
+        .unwrap();
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let memo: Value = serde_json::from_slice(&out.stdout).unwrap();
+    let memo_id = memo["id"].as_str().unwrap().to_string();
+    assert!(
+        memo["rel_path"]
+            .as_str()
+            .unwrap()
+            .starts_with("stream/2024-05/"),
+        "expected stream/2024-05 bucket, got {}",
+        memo["rel_path"]
+    );
+    assert_eq!(memo["created_at"], "2024-05-01T01:30:00.000Z");
+    assert_eq!(memo["agent_processed"], true);
+    assert_eq!(memo["tags"], serde_json::json!(["journal"]));
+
+    // Processed imported memo should not show up in list-unprocessed.
+    let out = Command::new(quiet_bin())
+        .args(["--workspace", ws_str, "list-unprocessed", "--json"])
+        .output()
+        .unwrap();
+    assert!(out.status.success());
+    let unproc: Value = serde_json::from_slice(&out.stdout).unwrap();
+    assert!(unproc.as_array().unwrap().is_empty());
+
+    // 2. Asset ingestion & deduplication (`asset add`)
+    let img_path = tmp.path().join("cover.png");
+    fs::write(&img_path, b"\x89PNG\r\n\x1a\nfake-image-payload").unwrap();
+
+    let out = Command::new(quiet_bin())
+        .args([
+            "--workspace",
+            ws_str,
+            "asset",
+            "add",
+            img_path.to_str().unwrap(),
+            "--json",
+        ])
+        .output()
+        .unwrap();
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let asset1: Value = serde_json::from_slice(&out.stdout).unwrap();
+    let asset_rel = asset1["rel_path"].as_str().unwrap().to_string();
+    assert!(asset_rel.starts_with("assets/"));
+    assert!(asset_rel.ends_with(".png"));
+    assert_eq!(asset1["deduplicated"], false);
+    assert_eq!(asset1["markdown"], format!("![cover.png]({asset_rel})"));
+
+    // Second add of identical bytes deduplicates cleanly.
+    let out = Command::new(quiet_bin())
+        .args([
+            "--workspace",
+            ws_str,
+            "asset",
+            "add",
+            img_path.to_str().unwrap(),
+            "--json",
+        ])
+        .output()
+        .unwrap();
+    assert!(out.status.success());
+    let asset2: Value = serde_json::from_slice(&out.stdout).unwrap();
+    assert_eq!(asset2["rel_path"], asset_rel);
+    assert_eq!(asset2["deduplicated"], true);
+
+    // 3. Page creation (parent + nested child via `--parent` path and `--body-file`)
+    let out = Command::new(quiet_bin())
+        .args([
+            "--workspace",
+            ws_str,
+            "page",
+            "create",
+            "Reading Notes",
+            "--slug",
+            "Reading-Notes",
+            "--body",
+            "# Reading Notes\n\nOverview.\n",
+        ])
+        .output()
+        .unwrap();
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let parent_page: Value = serde_json::from_slice(&out.stdout).unwrap();
+    assert_eq!(parent_page["rel_path"], "pages/Reading-Notes.md");
+
+    let body_file = tmp.path().join("sapiens.md");
+    fs::write(
+        &body_file,
+        format!("# Sapiens\n\n![cover]({asset_rel})\n\nSee [[Reading Notes]].\n"),
+    )
+    .unwrap();
+    let out = Command::new(quiet_bin())
+        .args([
+            "--workspace",
+            ws_str,
+            "page",
+            "create",
+            "Sapiens",
+            "--parent",
+            "pages/Reading-Notes.md",
+            "--body-file",
+            body_file.to_str().unwrap(),
+            "--created-at",
+            "2024-03-15",
+            "--tag",
+            "book",
+            "--prop",
+            "author=Harari",
+        ])
+        .output()
+        .unwrap();
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let child_page: Value = serde_json::from_slice(&out.stdout).unwrap();
+    assert_eq!(child_page["rel_path"], "pages/Reading-Notes/Sapiens.md");
+    assert_eq!(child_page["parent_id"], parent_page["id"]);
+    assert_eq!(child_page["created_at"], "2024-03-15T00:00:00.000Z");
+
+    // 4. `read` and `write` (metadata update + property removal)
+    let out = Command::new(quiet_bin())
+        .args([
+            "--workspace",
+            ws_str,
+            "write",
+            "pages/Reading-Notes/Sapiens.md",
+            "--prop",
+            "status=finished",
+            "--prop",
+            "author=null",
+            "--tag",
+            "history",
+        ])
+        .output()
+        .unwrap();
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+
+    let out = Command::new(quiet_bin())
+        .args([
+            "--workspace",
+            ws_str,
+            "read",
+            "pages/Reading-Notes/Sapiens.md",
+            "--json",
+        ])
+        .output()
+        .unwrap();
+    assert!(out.status.success());
+    let read_detail: Value = serde_json::from_slice(&out.stdout).unwrap();
+    assert_eq!(
+        read_detail["record"]["tags"],
+        serde_json::json!(["history"])
+    );
+    let meta: Value =
+        serde_json::from_str(read_detail["record"]["meta_json"].as_str().unwrap()).unwrap();
+    assert_eq!(meta["status"], "finished");
+    assert!(meta.get("author").is_none());
+
+    // 5. `page promote` preserves stream ULID and attaches under parent
+    let out = Command::new(quiet_bin())
+        .args([
+            "--workspace",
+            ws_str,
+            "page",
+            "promote",
+            &memo_id,
+            "--title",
+            "Promoted Reflection",
+            "--parent",
+            "pages/Reading-Notes.md",
+        ])
+        .output()
+        .unwrap();
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let promoted: Value = serde_json::from_slice(&out.stdout).unwrap();
+    assert_eq!(promoted["id"], memo_id);
+    assert_eq!(promoted["parent_id"], parent_page["id"]);
+
+    // 6. `page move` to root
+    let out = Command::new(quiet_bin())
+        .args([
+            "--workspace",
+            ws_str,
+            "page",
+            "move",
+            promoted["rel_path"].as_str().unwrap(),
+            "--root",
+            "--index",
+            "0",
+        ])
+        .output()
+        .unwrap();
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+
+    // 7. Healthy workspace passes `check --json --strict`
+    let out = Command::new(quiet_bin())
+        .args(["--workspace", ws_str, "check", "--json", "--strict"])
+        .output()
+        .unwrap();
+    assert!(
+        out.status.success(),
+        "expected healthy workspace, got: {}",
+        String::from_utf8_lossy(&out.stdout)
+    );
+    let ok_report: Value = serde_json::from_slice(&out.stdout).unwrap();
+    assert_eq!(ok_report["ok"], true);
+
+    // 8. Introduce typical Notion import mistakes and verify `check` catches every one
+    fs::create_dir_all(ws.join("pages/OrphanDB")).unwrap();
+    fs::write(
+        ws.join("pages/OrphanDB/Row.md"),
+        "---\ntitle: [broken\n---\n\n![bad](My%20Page%20abc123/img.png)\n\n![missing](assets/00/0000000000000000000000000000000000000000000000000000000000000000.png)\n\n[Bad Link](Missing%20Page%20abc123.md)\n",
+    )
+    .unwrap();
+
+    let out = Command::new(quiet_bin())
+        .args(["--workspace", ws_str, "check", "--json", "--strict"])
+        .output()
+        .unwrap();
+    assert!(!out.status.success(), "strict check must fail on issues");
+    let bad_report: Value = serde_json::from_slice(&out.stdout).unwrap();
+    assert_eq!(bad_report["ok"], false);
+    assert_eq!(bad_report["index_out_of_sync"], true);
+    assert_eq!(bad_report["orphan_dirs"].as_array().unwrap().len(), 1);
+    assert_eq!(
+        bad_report["orphan_dirs"][0]["missing_parent_page"],
+        "pages/OrphanDB.md"
+    );
+    assert_eq!(bad_report["broken_assets"].as_array().unwrap().len(), 2);
+    assert_eq!(bad_report["broken_links"].as_array().unwrap().len(), 1);
+    assert_eq!(
+        bad_report["invalid_frontmatter"].as_array().unwrap().len(),
+        1
+    );
+}
+
+#[test]
+fn cli_help_documents_contracts_and_examples_for_agents() {
+    let out = Command::new(quiet_bin()).arg("--help").output().unwrap();
+    assert!(out.status.success());
+    let help = String::from_utf8_lossy(&out.stdout);
+    assert!(help.contains("WORKSPACE LAYOUT & FORMAT CONTRACT"));
+    assert!(help.contains("IMPORTING FROM NOTION EXPORT"));
+    assert!(help.contains("quiet asset add"));
+    assert!(help.contains("quiet check --json"));
+
+    for sub in [
+        &["add", "--help"][..],
+        &["page", "create", "--help"][..],
+        &["asset", "add", "--help"][..],
+        &["upsert-view", "--help"][..],
+        &["check", "--help"][..],
+    ] {
+        let out = Command::new(quiet_bin()).args(sub).output().unwrap();
+        assert!(out.status.success(), "failed help for {sub:?}");
+        let text = String::from_utf8_lossy(&out.stdout);
+        assert!(
+            text.contains("EXAMPLES:"),
+            "missing EXAMPLES in `quiet {}`",
+            sub.join(" ")
+        );
+    }
+}

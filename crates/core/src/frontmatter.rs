@@ -23,6 +23,7 @@ pub struct ParsedDocument {
     pub char_count: usize,
     pub raw_links: Vec<(String, String)>,
     pub asset_hashes: Vec<String>,
+    pub preview_images: Vec<String>,
 }
 
 /// Splits optional leading YAML frontmatter (`---`) from the Markdown body.
@@ -58,6 +59,38 @@ pub fn split_frontmatter(raw: &str) -> (Option<&str>, &str) {
     (None, content)
 }
 
+/// Checks whether a document's leading YAML frontmatter block (if present) parses
+/// cleanly as a YAML mapping. Returns `Some(error_message)` on syntax/type error.
+pub fn validate_frontmatter_yaml(raw: &str) -> Option<String> {
+    let (yaml_opt, _) = split_frontmatter(raw);
+    let yaml_str = yaml_opt?;
+    match serde_yaml_ng::from_str::<YamlValue>(yaml_str) {
+        Ok(YamlValue::Mapping(_)) | Ok(YamlValue::Null) => None,
+        Ok(_) => Some("frontmatter must be a YAML mapping (key: value)".to_string()),
+        Err(err) => Some(err.to_string()),
+    }
+}
+
+/// Extracts all Markdown image destination URLs (ignoring fenced/indented code blocks).
+pub fn extract_image_urls(markdown: &str) -> Vec<String> {
+    let mut options = Options::empty();
+    options.insert(Options::ENABLE_TABLES);
+    options.insert(Options::ENABLE_STRIKETHROUGH);
+    options.insert(Options::ENABLE_TASKLISTS);
+
+    let parser = Parser::new_ext(markdown, options);
+    let mut urls = Vec::new();
+    for event in parser {
+        if let Event::Start(Tag::Image { dest_url, .. }) = event {
+            let trimmed = dest_url.trim();
+            if !trimmed.is_empty() {
+                urls.push(trimmed.to_string());
+            }
+        }
+    }
+    urls
+}
+
 /// Parses frontmatter, plain text, excerpt, links, and asset references from Markdown.
 pub fn parse_document(raw: &str) -> ParsedDocument {
     let (yaml_opt, body_markdown) = split_frontmatter(raw);
@@ -79,6 +112,7 @@ pub fn parse_document(raw: &str) -> ParsedDocument {
         char_count: extracted.char_count,
         raw_links: extracted.raw_links,
         asset_hashes: extracted.asset_hashes,
+        preview_images: extracted.preview_images,
     }
 }
 
@@ -184,6 +218,22 @@ struct ExtractedMarkdown {
     char_count: usize,
     raw_links: Vec<(String, String)>,
     asset_hashes: Vec<String>,
+    preview_images: Vec<String>,
+}
+
+const MAX_PREVIEW_IMAGES: usize = 6;
+
+fn is_previewable_image_url(dest: &str) -> bool {
+    let trimmed = dest.trim();
+    if trimmed.is_empty() {
+        return false;
+    }
+    let lower = trimmed.to_ascii_lowercase();
+    lower.starts_with("assets/")
+        || lower.starts_with("quiet-asset://")
+        || lower.starts_with("asset://")
+        || lower.starts_with("http://")
+        || lower.starts_with("https://")
 }
 
 fn extract_markdown_features(markdown: &str) -> ExtractedMarkdown {
@@ -200,8 +250,10 @@ fn extract_markdown_features(markdown: &str) -> ExtractedMarkdown {
     let mut h1_buf = String::new();
     let mut in_view_block = false;
     let mut view_buf = String::new();
+    let mut in_image = false;
     let mut raw_links: Vec<(String, String)> = Vec::new();
     let mut asset_set: BTreeSet<String> = BTreeSet::new();
+    let mut preview_images: Vec<String> = Vec::new();
 
     for event in parser {
         match event {
@@ -267,14 +319,25 @@ fn extract_markdown_features(markdown: &str) -> ExtractedMarkdown {
                 }
             }
             Event::Start(Tag::Image { dest_url, .. }) => {
-                if let Some(hash) = extract_asset_hash(dest_url.as_ref()) {
+                in_image = true;
+                let dest = dest_url.trim();
+                if let Some(hash) = extract_asset_hash(dest) {
                     asset_set.insert(hash);
                 }
+                if is_previewable_image_url(dest)
+                    && preview_images.len() < MAX_PREVIEW_IMAGES
+                    && !preview_images.iter().any(|u| u == dest)
+                {
+                    preview_images.push(dest.to_string());
+                }
+            }
+            Event::End(TagEnd::Image) => {
+                in_image = false;
             }
             Event::Text(text) => {
                 if in_view_block {
                     view_buf.push_str(&text);
-                } else {
+                } else if !in_image {
                     if in_h1 {
                         h1_buf.push_str(&text);
                     }
@@ -282,20 +345,42 @@ fn extract_markdown_features(markdown: &str) -> ExtractedMarkdown {
                 }
             }
             Event::Code(code) => {
-                if in_h1 {
-                    h1_buf.push_str(&code);
+                if !in_image {
+                    if in_h1 {
+                        h1_buf.push_str(&code);
+                    }
+                    plain.push_str(&code);
                 }
-                plain.push_str(&code);
             }
-            Event::SoftBreak | Event::HardBreak if !in_view_block => {
+            Event::SoftBreak | Event::HardBreak if !in_view_block && !in_image => {
                 push_newline(&mut plain);
             }
             _ => {}
         }
     }
 
-    // Also scan raw markdown lines for `[[wiki links]]` with line context.
+    // Also scan non-code markdown lines for `[[wiki links]]` with line context,
+    // skipping fenced code blocks (e.g. Bash `[[ ... ]]` or TOML `[[section]]`).
+    let mut active_fence: Option<(char, usize)> = None;
     for line in markdown.lines() {
+        let trimmed = line.trim_start();
+        if let Some((fence_ch, fence_len)) = active_fence {
+            let count = trimmed.chars().take_while(|&c| c == fence_ch).count();
+            if count >= fence_len && trimmed[count..].trim().is_empty() {
+                active_fence = None;
+            }
+            continue;
+        }
+        if let Some(first) = trimmed.chars().next() {
+            if first == '`' || first == '~' {
+                let count = trimmed.chars().take_while(|&c| c == first).count();
+                if count >= 3 {
+                    active_fence = Some((first, count));
+                    continue;
+                }
+            }
+        }
+
         let mut cursor = line;
         while let Some(open) = cursor.find("[[") {
             let after_open = &cursor[open + 2..];
@@ -324,6 +409,7 @@ fn extract_markdown_features(markdown: &str) -> ExtractedMarkdown {
         char_count,
         raw_links,
         asset_hashes: asset_set.into_iter().collect(),
+        preview_images,
     }
 }
 

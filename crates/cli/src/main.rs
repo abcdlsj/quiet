@@ -1,4 +1,7 @@
+mod help;
+
 use std::ffi::OsString;
+use std::fs;
 use std::io::{self, IsTerminal, Read};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
@@ -6,15 +9,21 @@ use std::process::ExitCode;
 use chrono::{Duration, Utc};
 use clap::{CommandFactory, Parser, Subcommand};
 use quiet_core::external::validate_markdown_file;
+use quiet_core::frontmatter::RESERVED_FRONTMATTER_KEYS;
 use quiet_core::workspace::{ms_to_rfc3339, parse_timestamp_ms};
-use quiet_core::{resolve_workspace_dir, PageTreeNode, Workspace};
+use quiet_core::{
+    resolve_workspace_dir, AddStreamOptions, CreatePageOptions, DocumentRecord, PageTreeNode,
+    UpdateDocumentOptions, Workspace, WorkspaceCheckReport,
+};
 use serde::Serialize;
 
 #[derive(Debug, Parser)]
 #[command(
     name = "quiet",
     version,
-    about = "Local-first personal writing and knowledge system CLI"
+    about = "Local-first personal writing and knowledge system CLI",
+    long_about = help::ROOT_LONG_ABOUT,
+    after_long_help = help::ROOT_AFTER_LONG_HELP,
 )]
 struct Cli {
     /// Override workspace root directory (defaults to QUIET_WORKSPACE or ~/Documents/Quiet)
@@ -28,22 +37,126 @@ struct Cli {
 #[derive(Debug, Subcommand)]
 enum Commands {
     /// Initialize workspace directory layout and SQLite derived index
+    #[command(after_long_help = help::INIT_AFTER_HELP)]
     Init,
 
-    /// Rebuild .internal/index.db from local Markdown files
+    /// Rebuild .internal/index.db from local Markdown files on disk
+    #[command(after_long_help = help::REINDEX_AFTER_HELP)]
     Reindex,
 
-    /// Append a new ULID stream entry (accepts argument or piped stdin)
+    /// Add a new ULID stream entry (Memos) from argument or stdin
+    #[command(after_long_help = help::ADD_AFTER_HELP)]
     Add {
-        /// Note content; omit to read from stdin
+        /// Note Markdown content; omit to read from stdin
         content: Option<String>,
 
         /// Optional tag(s), repeatable
         #[arg(long = "tag", short = 't')]
         tags: Vec<String>,
+
+        /// Optional display title
+        #[arg(long)]
+        title: Option<String>,
+
+        /// Creation timestamp (RFC 3339, YYYY-MM-DD [HH:MM:SS], or Unix sec/ms); anchors ULID & YYYY-MM folder
+        #[arg(long = "created-at")]
+        created_at: Option<String>,
+
+        /// Last-updated timestamp (defaults to --created-at or now)
+        #[arg(long = "updated-at")]
+        updated_at: Option<String>,
+
+        /// Mark entry `agent_processed: true` on creation (recommended for historical imports)
+        #[arg(long)]
+        processed: bool,
+
+        /// Extra YAML frontmatter property (`KEY=VALUE`, repeatable; JSON value or string)
+        #[arg(long = "prop", value_name = "KEY=VALUE")]
+        props: Vec<String>,
+    },
+
+    /// Read a document's metadata, body, children, and backlinks by ID or path
+    #[command(after_long_help = help::READ_AFTER_HELP)]
+    Read {
+        /// Document ULID or workspace-relative path (e.g. pages/Novel.md)
+        target: String,
+
+        /// Emit structured DocumentDetail JSON
+        #[arg(long, conflicts_with = "raw")]
+        json: bool,
+
+        /// Print the exact raw Markdown file from disk (including frontmatter)
+        #[arg(long, conflicts_with = "json")]
+        raw: bool,
+    },
+
+    /// Atomically update an existing document's body, title, tags, or frontmatter properties
+    #[command(after_long_help = help::WRITE_AFTER_HELP)]
+    Write {
+        /// Document ULID or workspace-relative path (e.g. pages/Novel.md)
+        target: String,
+
+        /// Replacement Markdown body text (omit to read piped stdin or keep existing body)
+        #[arg(long, conflicts_with = "body_file")]
+        body: Option<String>,
+
+        /// Read replacement Markdown body from a local file
+        #[arg(long = "body-file", conflicts_with = "body")]
+        body_file: Option<PathBuf>,
+
+        /// Update display title in frontmatter
+        #[arg(long)]
+        title: Option<String>,
+
+        /// Replace tags list (repeatable)
+        #[arg(long = "tag", short = 't', conflicts_with = "clear_tags")]
+        tags: Vec<String>,
+
+        /// Remove all tags from frontmatter
+        #[arg(long = "clear-tags", conflicts_with = "tags")]
+        clear_tags: bool,
+
+        /// Override `created_at` timestamp (RFC 3339, YYYY-MM-DD [HH:MM:SS], or Unix sec/ms)
+        #[arg(long = "created-at")]
+        created_at: Option<String>,
+
+        /// Override `updated_at` timestamp
+        #[arg(long = "updated-at")]
+        updated_at: Option<String>,
+
+        /// Merge extra YAML frontmatter property (`KEY=VALUE`, repeatable; `KEY=null` removes key)
+        #[arg(long = "prop", value_name = "KEY=VALUE")]
+        props: Vec<String>,
+    },
+
+    /// Manage structured pages in the `pages/` hierarchy (create, move, promote)
+    #[command(after_long_help = help::PAGE_AFTER_HELP)]
+    Page {
+        #[command(subcommand)]
+        action: PageCommand,
+    },
+
+    /// Ingest local images/attachments into content-addressed `assets/`
+    #[command(after_long_help = help::ASSET_AFTER_HELP)]
+    Asset {
+        #[command(subcommand)]
+        action: AssetCommand,
+    },
+
+    /// Audit workspace integrity (orphan dirs, image assets, links, frontmatter, index sync)
+    #[command(after_long_help = help::CHECK_AFTER_HELP)]
+    Check {
+        /// Emit structured JSON audit report
+        #[arg(long)]
+        json: bool,
+
+        /// Exit with status code 1 if any issue is detected
+        #[arg(long)]
+        strict: bool,
     },
 
     /// List stream entries where agent_processed != true
+    #[command(after_long_help = help::LIST_UNPROCESSED_AFTER_HELP)]
     ListUnprocessed {
         /// Filter entries newer than duration (e.g. 7d, 24h, 30m) or RFC 3339 timestamp
         #[arg(long)]
@@ -59,6 +172,7 @@ enum Commands {
     },
 
     /// Search documents with FTS5 Chinese and Pinyin support
+    #[command(after_long_help = help::SEARCH_AFTER_HELP)]
     Search {
         /// Search query (Chinese characters, substrings, Pinyin, initials, or English)
         query: String,
@@ -73,6 +187,7 @@ enum Commands {
     },
 
     /// Display the hierarchical pages/ tree with character counts
+    #[command(after_long_help = help::TREE_AFTER_HELP)]
     Tree {
         /// Emit structured JSON output
         #[arg(long)]
@@ -80,6 +195,7 @@ enum Commands {
     },
 
     /// Atomically replace or append a declarative ```view block from stdin
+    #[command(after_long_help = help::UPSERT_VIEW_AFTER_HELP)]
     UpsertView {
         /// Target document ID or workspace-relative path
         target: String,
@@ -90,6 +206,7 @@ enum Commands {
     },
 
     /// Mark one or more stream entries with agent_processed: true
+    #[command(after_long_help = help::MARK_PROCESSED_AFTER_HELP)]
     MarkProcessed {
         /// Document IDs or relative paths
         #[arg(required = true)]
@@ -97,6 +214,7 @@ enum Commands {
     },
 
     /// Show workspace document and index statistics
+    #[command(after_long_help = help::STATS_AFTER_HELP)]
     Stats {
         /// Emit structured JSON output
         #[arg(long)]
@@ -107,9 +225,101 @@ enum Commands {
     Sync,
 
     /// Open a Markdown file in the Quiet desktop app (shorthand: `quiet <file>`)
+    #[command(after_long_help = help::OPEN_AFTER_HELP)]
     Open {
         /// Path to a .md or .markdown file (relative paths resolve against the cwd)
         path: String,
+    },
+}
+
+#[derive(Debug, Subcommand)]
+enum PageCommand {
+    /// Create a structured page under `pages/` or nested under a parent page
+    #[command(after_long_help = help::PAGE_CREATE_AFTER_HELP)]
+    Create {
+        /// Page display title
+        title: String,
+
+        /// Parent page ULID or workspace-relative path (e.g. pages/Novel.md)
+        #[arg(long)]
+        parent: Option<String>,
+
+        /// Inline Markdown body (omit to read piped stdin, or default to `# <TITLE>`)
+        #[arg(long, conflicts_with = "body_file")]
+        body: Option<String>,
+
+        /// Read Markdown body from a local file
+        #[arg(long = "body-file", conflicts_with = "body")]
+        body_file: Option<PathBuf>,
+
+        /// Optional tag(s), repeatable
+        #[arg(long = "tag", short = 't')]
+        tags: Vec<String>,
+
+        /// Creation timestamp (RFC 3339, YYYY-MM-DD [HH:MM:SS], or Unix sec/ms)
+        #[arg(long = "created-at")]
+        created_at: Option<String>,
+
+        /// Last-updated timestamp (defaults to --created-at or now)
+        #[arg(long = "updated-at")]
+        updated_at: Option<String>,
+
+        /// Extra YAML frontmatter property (`KEY=VALUE`, repeatable; JSON value or string)
+        #[arg(long = "prop", value_name = "KEY=VALUE")]
+        props: Vec<String>,
+
+        /// Optional filename stem override (without `.md`)
+        #[arg(long)]
+        slug: Option<String>,
+    },
+
+    /// Move and/or reorder a page (with its companion folder) in `pages/`
+    #[command(after_long_help = help::PAGE_MOVE_AFTER_HELP)]
+    Move {
+        /// Page ULID or workspace-relative path
+        target: String,
+
+        /// Destination parent page ULID or path
+        #[arg(long, conflicts_with = "root")]
+        parent: Option<String>,
+
+        /// Move page to the top-level `pages/` root
+        #[arg(long, conflicts_with = "parent")]
+        root: bool,
+
+        /// 0-based position among destination siblings (defaults to end)
+        #[arg(long, default_value_t = usize::MAX)]
+        index: usize,
+    },
+
+    /// Promote a stream entry into `pages/` while preserving its immutable ULID
+    #[command(after_long_help = help::PAGE_PROMOTE_AFTER_HELP)]
+    Promote {
+        /// Stream entry ULID or relative path (e.g. stream/2026-11/01J....md)
+        target: String,
+
+        /// Explicit title for the promoted page
+        #[arg(long)]
+        title: Option<String>,
+
+        /// Optional parent page ULID or relative path
+        #[arg(long)]
+        parent: Option<String>,
+    },
+}
+
+#[derive(Debug, Subcommand)]
+enum AssetCommand {
+    /// Copy local image/attachment file(s) into `assets/<blake3[..2]>/<blake3>.<ext>`
+    #[command(after_long_help = help::ASSET_ADD_AFTER_HELP)]
+    Add {
+        /// Local file path(s) to ingest
+        #[arg(required = true)]
+        files: Vec<PathBuf>,
+
+        /// Emit structured JSON output
+        #[arg(long)]
+        json: bool,
     },
 }
 
@@ -228,13 +438,46 @@ fn launch_app(_path: &Path) -> Result<(), Box<dyn std::error::Error>> {
 }
 
 #[derive(Serialize)]
-struct AddOutput {
+struct DocOutput {
     id: String,
     rel_path: String,
+    kind: quiet_core::DocumentKind,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    parent_id: Option<String>,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    title: String,
     created_at: String,
     updated_at: String,
     tags: Vec<String>,
+    agent_processed: bool,
     char_count: usize,
+}
+
+impl From<DocumentRecord> for DocOutput {
+    fn from(rec: DocumentRecord) -> Self {
+        Self {
+            id: rec.id,
+            rel_path: rec.rel_path,
+            kind: rec.kind,
+            parent_id: rec.parent_id,
+            title: rec.title,
+            created_at: ms_to_rfc3339(rec.created_ms),
+            updated_at: ms_to_rfc3339(rec.updated_ms),
+            tags: rec.tags,
+            agent_processed: rec.agent_processed,
+            char_count: rec.char_count,
+        }
+    }
+}
+
+#[derive(Serialize)]
+struct AssetAddOutput {
+    source: String,
+    hash: String,
+    rel_path: String,
+    markdown: String,
+    byte_size: u64,
+    deduplicated: bool,
 }
 
 #[derive(Serialize)]
@@ -256,7 +499,7 @@ fn main() -> ExitCode {
     });
     let cli = Cli::parse_from(args);
     match run(cli) {
-        Ok(()) => ExitCode::SUCCESS,
+        Ok(code) => code,
         Err(err) => {
             eprintln!("error: {err}");
             ExitCode::FAILURE
@@ -264,12 +507,12 @@ fn main() -> ExitCode {
     }
 }
 
-fn run(cli: Cli) -> Result<(), Box<dyn std::error::Error>> {
+fn run(cli: Cli) -> Result<ExitCode, Box<dyn std::error::Error>> {
     // Opening never touches the workspace: the app decides where the file belongs.
     if let Commands::Open { path } = &cli.command {
         let opened = open_in_app(path)?;
         println!("Opened {} in Quiet", opened.display());
-        return Ok(());
+        return Ok(ExitCode::SUCCESS);
     }
 
     let ws_root = resolve_workspace_dir(cli.workspace.as_deref());
@@ -291,7 +534,15 @@ fn run(cli: Cli) -> Result<(), Box<dyn std::error::Error>> {
                 }))?
             );
         }
-        Commands::Add { content, tags } => {
+        Commands::Add {
+            content,
+            tags,
+            title,
+            created_at,
+            updated_at,
+            processed,
+            props,
+        } => {
             let body = match content {
                 Some(text) => text,
                 None => {
@@ -304,17 +555,210 @@ fn run(cli: Cli) -> Result<(), Box<dyn std::error::Error>> {
                 }
             };
 
+            let created_ms = parse_optional_timestamp("--created-at", created_at.as_deref())?;
+            let updated_ms = parse_optional_timestamp("--updated-at", updated_at.as_deref())?;
+            let extra = parse_props(&props)?;
+
             let ws = Workspace::open(&ws_root)?;
-            let rec = ws.add_stream_entry(&body, &tags)?;
-            let out = AddOutput {
-                id: rec.id,
-                rel_path: rec.rel_path,
-                created_at: ms_to_rfc3339(rec.created_ms),
-                updated_at: ms_to_rfc3339(rec.updated_ms),
-                tags: rec.tags,
-                char_count: rec.char_count,
+            let rec = ws.add_stream_entry_with_options(
+                &body,
+                &AddStreamOptions {
+                    title,
+                    tags,
+                    created_ms,
+                    updated_ms,
+                    agent_processed: processed,
+                    extra,
+                },
+            )?;
+            println!("{}", serde_json::to_string_pretty(&DocOutput::from(rec))?);
+        }
+        Commands::Read { target, json, raw } => {
+            let ws = Workspace::open(&ws_root)?;
+            let detail = ws.read_document(&target)?;
+            if raw {
+                print!("{}", detail.raw_markdown);
+            } else if json {
+                println!("{}", serde_json::to_string_pretty(&detail)?);
+            } else {
+                let r = &detail.record;
+                println!("ID:         {}", r.id);
+                println!("Path:       {}", r.rel_path);
+                println!("Kind:       {}", r.kind.as_str());
+                if !r.title.is_empty() {
+                    println!("Title:      {}", r.title);
+                }
+                println!("Created:    {}", ms_to_rfc3339(r.created_ms));
+                println!("Updated:    {}", ms_to_rfc3339(r.updated_ms));
+                if !r.tags.is_empty() {
+                    println!("Tags:       {}", r.tags.join(", "));
+                }
+                println!("Chars:      {}", r.char_count);
+                if !detail.children.is_empty() {
+                    println!("Children:   {}", detail.children.len());
+                }
+                if !detail.backlinks.is_empty() {
+                    println!("Backlinks:  {}", detail.backlinks.len());
+                }
+                println!("\n{}", detail.body_markdown.trim_end());
+            }
+        }
+        Commands::Write {
+            target,
+            body,
+            body_file,
+            title,
+            tags,
+            clear_tags,
+            created_at,
+            updated_at,
+            props,
+        } => {
+            let resolved_body = resolve_optional_body(body, body_file)?;
+            let created_ms = parse_optional_timestamp("--created-at", created_at.as_deref())?;
+            let updated_ms = parse_optional_timestamp("--updated-at", updated_at.as_deref())?;
+            let extra = parse_props(&props)?;
+            let next_tags = if clear_tags {
+                Some(Vec::new())
+            } else if !tags.is_empty() {
+                Some(tags)
+            } else {
+                None
             };
-            println!("{}", serde_json::to_string_pretty(&out)?);
+
+            if resolved_body.is_none()
+                && title.is_none()
+                && next_tags.is_none()
+                && created_ms.is_none()
+                && updated_ms.is_none()
+                && extra.is_empty()
+            {
+                return Err(
+                    "nothing to update; pass --body/--body-file/stdin or metadata flags (--title, --tag, --prop, --created-at, --updated-at)".into(),
+                );
+            }
+
+            let ws = Workspace::open(&ws_root)?;
+            let rec = ws.update_document(
+                &target,
+                &UpdateDocumentOptions {
+                    body: resolved_body,
+                    title,
+                    tags: next_tags,
+                    created_ms,
+                    updated_ms,
+                    extra,
+                },
+            )?;
+            println!("{}", serde_json::to_string_pretty(&DocOutput::from(rec))?);
+        }
+        Commands::Page { action } => match action {
+            PageCommand::Create {
+                title,
+                parent,
+                body,
+                body_file,
+                tags,
+                created_at,
+                updated_at,
+                props,
+                slug,
+            } => {
+                let resolved_body = resolve_optional_body(body, body_file)?;
+                let created_ms = parse_optional_timestamp("--created-at", created_at.as_deref())?;
+                let updated_ms = parse_optional_timestamp("--updated-at", updated_at.as_deref())?;
+                let extra = parse_props(&props)?;
+
+                let ws = Workspace::open(&ws_root)?;
+                let rec = ws.create_page_with_options(&CreatePageOptions {
+                    title,
+                    parent,
+                    body: resolved_body,
+                    tags,
+                    created_ms,
+                    updated_ms,
+                    extra,
+                    slug,
+                })?;
+                println!("{}", serde_json::to_string_pretty(&DocOutput::from(rec))?);
+            }
+            PageCommand::Move {
+                target,
+                parent,
+                root,
+                index,
+            } => {
+                let ws = Workspace::open(&ws_root)?;
+                let new_parent = if root { None } else { parent.as_deref() };
+                let tree = ws.move_page(&target, new_parent, index)?;
+                println!("{}", serde_json::to_string_pretty(&tree)?);
+            }
+            PageCommand::Promote {
+                target,
+                title,
+                parent,
+            } => {
+                let ws = Workspace::open(&ws_root)?;
+                let rec =
+                    ws.promote_stream_to_page(&target, title.as_deref(), parent.as_deref())?;
+                println!("{}", serde_json::to_string_pretty(&DocOutput::from(rec))?);
+            }
+        },
+        Commands::Asset { action } => match action {
+            AssetCommand::Add { files, json } => {
+                let ws = Workspace::open(&ws_root)?;
+                let mut results = Vec::with_capacity(files.len());
+                for file in &files {
+                    if !file.is_file() {
+                        return Err(format!("asset file not found: {}", file.display()).into());
+                    }
+                    let bytes = fs::read(file)?;
+                    let ext = file.extension().and_then(|s| s.to_str()).unwrap_or("bin");
+                    let uploaded = ws.save_binary_asset(&bytes, ext)?;
+                    let alt = file.file_name().and_then(|s| s.to_str()).unwrap_or("image");
+                    let markdown = format!("![{alt}]({})", uploaded.rel_path);
+                    results.push(AssetAddOutput {
+                        source: file.to_string_lossy().into_owned(),
+                        hash: uploaded.hash,
+                        rel_path: uploaded.rel_path,
+                        markdown,
+                        byte_size: uploaded.byte_size,
+                        deduplicated: uploaded.deduplicated,
+                    });
+                }
+
+                if json {
+                    if results.len() == 1 {
+                        println!("{}", serde_json::to_string_pretty(&results[0])?);
+                    } else {
+                        println!("{}", serde_json::to_string_pretty(&results)?);
+                    }
+                } else {
+                    for item in &results {
+                        let status = if item.deduplicated {
+                            "reused"
+                        } else {
+                            "stored"
+                        };
+                        println!(
+                            "{} -> {} ({} bytes, {status})",
+                            item.source, item.rel_path, item.byte_size
+                        );
+                    }
+                }
+            }
+        },
+        Commands::Check { json, strict } => {
+            let ws = Workspace::open(&ws_root)?;
+            let report = ws.check()?;
+            if json {
+                println!("{}", serde_json::to_string_pretty(&report)?);
+            } else {
+                print_check_report(&report);
+            }
+            if strict && !report.ok {
+                return Ok(ExitCode::FAILURE);
+            }
         }
         Commands::ListUnprocessed { since, limit, json } => {
             let ws = Workspace::open(&ws_root)?;
@@ -433,7 +877,71 @@ fn run(cli: Cli) -> Result<(), Box<dyn std::error::Error>> {
         Commands::Open { .. } => unreachable!("handled above"),
     }
 
-    Ok(())
+    Ok(ExitCode::SUCCESS)
+}
+
+fn resolve_optional_body(
+    body: Option<String>,
+    body_file: Option<PathBuf>,
+) -> Result<Option<String>, Box<dyn std::error::Error>> {
+    if let Some(text) = body {
+        return Ok(Some(text));
+    }
+    if let Some(path) = body_file {
+        return Ok(Some(fs::read_to_string(&path).map_err(|e| {
+            format!("failed to read --body-file {}: {e}", path.display())
+        })?));
+    }
+    if !io::stdin().is_terminal() {
+        let mut buf = String::new();
+        io::stdin().read_to_string(&mut buf)?;
+        if !buf.is_empty() {
+            return Ok(Some(buf));
+        }
+    }
+    Ok(None)
+}
+
+fn parse_optional_timestamp(
+    flag: &str,
+    spec: Option<&str>,
+) -> Result<Option<i64>, Box<dyn std::error::Error>> {
+    let Some(raw) = spec else {
+        return Ok(None);
+    };
+    let parsed = parse_timestamp_ms(raw).ok_or_else(|| {
+        format!(
+            "invalid {flag} value '{raw}'; expected RFC 3339 (e.g. 2024-11-27T15:42:00Z), \
+             'YYYY-MM-DD HH:MM:SS', 'YYYY-MM-DD', or Unix seconds/ms"
+        )
+    })?;
+    Ok(Some(parsed))
+}
+
+fn parse_props(
+    items: &[String],
+) -> Result<serde_json::Map<String, serde_json::Value>, Box<dyn std::error::Error>> {
+    let mut map = serde_json::Map::new();
+    for item in items {
+        let Some((raw_key, raw_val)) = item.split_once('=') else {
+            return Err(format!("invalid --prop '{item}'; expected KEY=VALUE").into());
+        };
+        let key = raw_key.trim();
+        if key.is_empty() {
+            return Err(format!("invalid --prop '{item}'; key cannot be empty").into());
+        }
+        if RESERVED_FRONTMATTER_KEYS.contains(&key) {
+            return Err(format!(
+                "frontmatter key '{key}' is reserved; use its dedicated CLI flag instead"
+            )
+            .into());
+        }
+        let val_trimmed = raw_val.trim();
+        let value = serde_json::from_str::<serde_json::Value>(val_trimmed)
+            .unwrap_or_else(|_| serde_json::Value::String(raw_val.to_string()));
+        map.insert(key.to_string(), value);
+    }
+    Ok(map)
 }
 
 fn parse_since_ms(spec: &str) -> Result<i64, String> {
@@ -472,6 +980,59 @@ fn print_tree(nodes: &[PageTreeNode], depth: usize) {
         );
         if !node.children.is_empty() {
             print_tree(&node.children, depth + 1);
+        }
+    }
+}
+
+fn print_check_report(report: &WorkspaceCheckReport) {
+    println!("Workspace: {}", report.workspace_path);
+    println!(
+        "Files:     {} scanned, {} indexed",
+        report.scanned_files, report.indexed_files
+    );
+    if report.ok {
+        println!("Status:    OK (no issues found)");
+        return;
+    }
+
+    println!("Status:    ISSUES FOUND");
+    if report.index_out_of_sync {
+        println!("\n[Index] SQLite index is out of sync with disk. Run `quiet reindex`.");
+    }
+    if !report.orphan_dirs.is_empty() {
+        println!("\n[Orphan Page Folders] ({}):", report.orphan_dirs.len());
+        for item in &report.orphan_dirs {
+            println!(
+                "  - {}/ ({} nested .md) -> missing companion parent page `{}`",
+                item.dir_rel_path, item.descendant_md_count, item.missing_parent_page
+            );
+        }
+    }
+    if !report.broken_assets.is_empty() {
+        println!("\n[Broken Asset Refs] ({}):", report.broken_assets.len());
+        for item in &report.broken_assets {
+            println!(
+                "  - {} -> `{}` ({})\n      hint: {}",
+                item.rel_path, item.target, item.reason, item.hint
+            );
+        }
+    }
+    if !report.broken_links.is_empty() {
+        println!("\n[Broken Links] ({}):", report.broken_links.len());
+        for item in &report.broken_links {
+            println!(
+                "  - {} -> `{}`\n      hint: {}",
+                item.rel_path, item.target, item.hint
+            );
+        }
+    }
+    if !report.invalid_frontmatter.is_empty() {
+        println!(
+            "\n[Invalid Frontmatter] ({}):",
+            report.invalid_frontmatter.len()
+        );
+        for item in &report.invalid_frontmatter {
+            println!("  - {}: {}", item.rel_path, item.error);
         }
     }
 }
@@ -518,6 +1079,10 @@ mod tests {
             vec!["quiet", "stats"]
         );
         assert_eq!(
+            rewrite(&["quiet", "check"], &["check"]),
+            vec!["quiet", "check"]
+        );
+        assert_eq!(
             rewrite(&["quiet", "help"], &["help"]),
             vec!["quiet", "help"]
         );
@@ -537,12 +1102,73 @@ mod tests {
     }
 
     #[test]
-    fn parses_open_and_existing_subcommands() {
+    fn parses_open_and_new_subcommands() {
         let cli = Cli::try_parse_from(["quiet", "open", "x.md"]).unwrap();
         assert!(matches!(cli.command, Commands::Open { path } if path == "x.md"));
         let cli = Cli::try_parse_from(["quiet", "search", "rszy", "--json"]).unwrap();
         assert!(matches!(cli.command, Commands::Search { json: true, .. }));
-        assert!(subcommand_names().contains(&"list-unprocessed".to_string()));
+        let cli = Cli::try_parse_from([
+            "quiet",
+            "page",
+            "create",
+            "Ch 1",
+            "--parent",
+            "pages/Novel.md",
+            "--prop",
+            "status=draft",
+        ])
+        .unwrap();
+        assert!(matches!(
+            cli.command,
+            Commands::Page {
+                action: PageCommand::Create { .. }
+            }
+        ));
+        let cli = Cli::try_parse_from(["quiet", "asset", "add", "a.png", "--json"]).unwrap();
+        assert!(matches!(
+            cli.command,
+            Commands::Asset {
+                action: AssetCommand::Add { json: true, .. }
+            }
+        ));
+        let cli = Cli::try_parse_from(["quiet", "check", "--json", "--strict"]).unwrap();
+        assert!(matches!(
+            cli.command,
+            Commands::Check {
+                json: true,
+                strict: true
+            }
+        ));
+        let names = subcommand_names();
+        for expected in [
+            "list-unprocessed",
+            "read",
+            "write",
+            "page",
+            "asset",
+            "check",
+        ] {
+            assert!(names.contains(&expected.to_string()), "missing {expected}");
+        }
+    }
+
+    #[test]
+    fn parse_props_handles_json_strings_and_rejects_reserved() {
+        let props = parse_props(&[
+            "source=notion".to_string(),
+            "rating=5".to_string(),
+            "pinned=true".to_string(),
+            "removed=null".to_string(),
+        ])
+        .unwrap();
+        assert_eq!(props["source"], serde_json::json!("notion"));
+        assert_eq!(props["rating"], serde_json::json!(5));
+        assert_eq!(props["pinned"], serde_json::json!(true));
+        assert_eq!(props["removed"], serde_json::Value::Null);
+
+        assert!(parse_props(&["no-equals".to_string()]).is_err());
+        assert!(parse_props(&["title=bad".to_string()]).is_err());
+        assert!(parse_props(&["tags=bad".to_string()]).is_err());
     }
 
     #[test]

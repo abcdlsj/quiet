@@ -11,16 +11,17 @@ use walkdir::WalkDir;
 use crate::error::{QuietError, Result};
 use crate::frontmatter::{
     parse_document, render_document, set_agent_processed, set_frontmatter_fields,
-    upsert_view_block, ParsedDocument,
+    upsert_view_block, ParsedDocument, RESERVED_FRONTMATTER_KEYS,
 };
 use crate::fs_atomic::{
     atomic_write_bytes, blake3_hex, normalize_rel_path, resolve_safe_path, SelfWriteGuard,
 };
 use crate::index::{IndexDb, IndexDocumentInput};
 use crate::model::{
-    AssetUploadResult, DocumentDetail, DocumentKind, DocumentRecord, Frontmatter, MonthBucket,
-    PageTreeNode, ReviewMode, SearchResult, StreamListOptions, StreamListResult, UnprocessedItem,
-    ViewQuerySpec, WorkspaceStats,
+    AddStreamOptions, AssetUploadResult, CreatePageOptions, DeleteDocumentResult, DocumentDetail,
+    DocumentKind, DocumentRecord, Frontmatter, MonthBucket, PageTreeNode, ReviewMode, SearchResult,
+    StreamListOptions, StreamListResult, UnprocessedItem, UpdateDocumentOptions, ViewQuerySpec,
+    WorkspaceStats,
 };
 
 const DEFAULT_SORT_ORDER: i64 = 1_000_000;
@@ -212,6 +213,7 @@ impl Workspace {
             content_hash,
             created_ms,
             updated_ms,
+            images: parsed.preview_images,
         };
 
         let assets = self.resolve_asset_metadata(&parsed.asset_hashes);
@@ -238,34 +240,71 @@ impl Workspace {
 
     /// Creates a new stream entry in `stream/YYYY-MM/<ULID>.md` and updates SQLite.
     pub fn add_stream_entry(&self, content: &str, tags: &[String]) -> Result<DocumentRecord> {
+        self.add_stream_entry_with_options(
+            content,
+            &AddStreamOptions {
+                tags: tags.to_vec(),
+                ..Default::default()
+            },
+        )
+    }
+
+    /// Creates a new stream entry with optional explicit timestamps, title,
+    /// `agent_processed` flag, and extra frontmatter properties.
+    ///
+    /// When `opts.created_ms` is set, the generated ULID and `stream/YYYY-MM/`
+    /// bucket are anchored to that timestamp so historical imports preserve
+    /// chronological order and activity heatmaps.
+    pub fn add_stream_entry_with_options(
+        &self,
+        content: &str,
+        opts: &AddStreamOptions,
+    ) -> Result<DocumentRecord> {
         let trimmed = content.trim();
         if trimmed.is_empty() {
             return Err(QuietError::InvalidInput(
                 "stream entry content cannot be empty".to_string(),
             ));
         }
+        validate_extra_fields(&opts.extra)?;
 
-        let now = Utc::now();
-        let ulid = Ulid::new();
+        let created_dt = match opts.created_ms {
+            Some(ms) => Utc.timestamp_millis_opt(ms).single().ok_or_else(|| {
+                QuietError::InvalidInput(format!("created_ms out of range: {ms}"))
+            })?,
+            None => Utc::now(),
+        };
+        let updated_dt = match opts.updated_ms {
+            Some(ms) => Utc.timestamp_millis_opt(ms).single().ok_or_else(|| {
+                QuietError::InvalidInput(format!("updated_ms out of range: {ms}"))
+            })?,
+            None => created_dt,
+        };
+
+        let ulid = match opts.created_ms {
+            Some(ms) => Ulid::from_parts(ms.max(0) as u64, Ulid::new().random()),
+            None => Ulid::new(),
+        };
         let id = ulid.to_string();
-        let ym = now.format("%Y-%m").to_string();
+        let ym = created_dt.format("%Y-%m").to_string();
         let rel_path = format!("stream/{ym}/{id}.md");
-        let ts = now.to_rfc3339_opts(SecondsFormat::Millis, true);
 
-        let clean_tags: Vec<String> = tags
-            .iter()
-            .map(|t| t.trim().to_string())
-            .filter(|t| !t.is_empty())
-            .collect();
+        let clean_tags = clean_tags_list(&opts.tags);
+        let clean_title = opts
+            .title
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(ToOwned::to_owned);
 
         let fm = Frontmatter {
             id: Some(id),
-            title: None,
-            created_at: Some(ts.clone()),
-            updated_at: Some(ts),
+            title: clean_title,
+            created_at: Some(created_dt.to_rfc3339_opts(SecondsFormat::Millis, true)),
+            updated_at: Some(updated_dt.to_rfc3339_opts(SecondsFormat::Millis, true)),
             tags: clean_tags,
-            agent_processed: false,
-            extra: serde_json::Map::new(),
+            agent_processed: opts.agent_processed,
+            extra: opts.extra.clone(),
         };
 
         let markdown = render_document(&fm, trimmed)?;
@@ -288,11 +327,7 @@ impl Workspace {
 
     /// Reads the full document detail from disk on demand (never used for list scrolling).
     pub fn read_document(&self, id_or_path: &str) -> Result<DocumentDetail> {
-        let record = {
-            let db = self.db.lock().expect("index db mutex poisoned");
-            db.get_by_id_or_path(id_or_path)?
-        }
-        .ok_or_else(|| QuietError::NotFound(id_or_path.to_string()))?;
+        let record = self.resolve_document_record(id_or_path)?;
 
         let abs_path = resolve_safe_path(&self.root, &record.rel_path)?;
         let raw_markdown = fs::read_to_string(&abs_path)?;
@@ -509,6 +544,81 @@ impl Workspace {
             .ok_or_else(|| QuietError::NotFound(rec.rel_path))
     }
 
+    /// Atomically updates an existing document's body and/or frontmatter fields
+    /// while preserving all untouched YAML frontmatter keys.
+    pub fn update_document(
+        &self,
+        id_or_path: &str,
+        opts: &UpdateDocumentOptions,
+    ) -> Result<DocumentRecord> {
+        validate_extra_fields(&opts.extra)?;
+
+        let rec = self.resolve_document_record(id_or_path)?;
+        let abs = resolve_safe_path(&self.root, &rec.rel_path)?;
+        let raw = fs::read_to_string(&abs)?;
+        let parsed = parse_document(&raw);
+
+        let mut fm = parsed.frontmatter;
+        if fm.id.is_none() {
+            fm.id = Some(rec.id.clone());
+        }
+        if let Some(created_ms) = opts.created_ms {
+            let dt = Utc
+                .timestamp_millis_opt(created_ms)
+                .single()
+                .ok_or_else(|| {
+                    QuietError::InvalidInput(format!("created_ms out of range: {created_ms}"))
+                })?;
+            fm.created_at = Some(dt.to_rfc3339_opts(SecondsFormat::Millis, true));
+        } else if fm.created_at.is_none() {
+            fm.created_at = Some(ms_to_rfc3339(rec.created_ms));
+        }
+
+        if let Some(updated_ms) = opts.updated_ms {
+            let dt = Utc
+                .timestamp_millis_opt(updated_ms)
+                .single()
+                .ok_or_else(|| {
+                    QuietError::InvalidInput(format!("updated_ms out of range: {updated_ms}"))
+                })?;
+            fm.updated_at = Some(dt.to_rfc3339_opts(SecondsFormat::Millis, true));
+        } else if opts.body.is_some() || opts.title.is_some() || opts.tags.is_some() {
+            fm.updated_at = Some(Utc::now().to_rfc3339_opts(SecondsFormat::Millis, true));
+        }
+
+        if let Some(t) = opts.title.as_deref() {
+            let trimmed = t.trim();
+            if !trimmed.is_empty() {
+                fm.title = Some(trimmed.to_string());
+            }
+        }
+        if let Some(tags) = &opts.tags {
+            fm.tags = clean_tags_list(tags);
+        }
+        for (key, value) in &opts.extra {
+            if value.is_null() {
+                fm.extra.remove(key);
+            } else {
+                fm.extra.insert(key.clone(), value.clone());
+            }
+        }
+
+        let next_body = opts
+            .body
+            .as_deref()
+            .unwrap_or(parsed.body_markdown.as_str());
+        let rendered = render_document(&fm, next_body)?;
+        atomic_write_bytes(
+            &self.root,
+            &rec.rel_path,
+            rendered.as_bytes(),
+            Some(&self.self_write_guard),
+        )?;
+
+        self.index_rel_path(&rec.rel_path)?
+            .ok_or_else(|| QuietError::NotFound(rec.rel_path))
+    }
+
     /// Stores raw binary image/attachment bytes under `assets/<blake3[..2]>/<blake3>.<ext>`
     /// with content-addressed deduplication and zero base64 overhead (`DESIGN.md` §3.1 & §8.1).
     pub fn save_binary_asset(&self, bytes: &[u8], ext: &str) -> Result<AssetUploadResult> {
@@ -541,32 +651,66 @@ impl Workspace {
 
     /// Creates a new structured page under `pages/` or nested under `parent_id`'s companion folder.
     pub fn create_page(&self, title: &str, parent_id: Option<&str>) -> Result<DocumentRecord> {
-        let clean_title = title.trim();
+        self.create_page_with_options(&CreatePageOptions {
+            title: title.to_string(),
+            parent: parent_id.map(ToOwned::to_owned),
+            ..Default::default()
+        })
+    }
+
+    /// Creates a new structured page with optional body, parent (ID or relative path),
+    /// tags, historical timestamps, extra frontmatter properties, and filename slug.
+    pub fn create_page_with_options(&self, opts: &CreatePageOptions) -> Result<DocumentRecord> {
+        validate_extra_fields(&opts.extra)?;
+
+        let clean_title = opts.title.trim();
         let display_title = if clean_title.is_empty() {
             "Untitled"
         } else {
             clean_title
         };
 
-        let target_dir_rel = self.resolve_parent_dir_rel(parent_id)?;
-        let stem_base = sanitize_filename_stem(display_title);
+        let target_dir_rel = self.resolve_parent_dir_rel(opts.parent.as_deref())?;
+        let stem_source = opts
+            .slug
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .unwrap_or(display_title);
+        let stem_base = sanitize_filename_stem(stem_source);
         let file_name = pick_unique_md_filename(&self.root.join(&target_dir_rel), &stem_base);
         let rel_path = format!("{target_dir_rel}/{file_name}");
 
-        let now = Utc::now().to_rfc3339_opts(SecondsFormat::Millis, true);
-        let id = Ulid::new().to_string();
+        let created_dt = match opts.created_ms {
+            Some(ms) => Utc.timestamp_millis_opt(ms).single().ok_or_else(|| {
+                QuietError::InvalidInput(format!("created_ms out of range: {ms}"))
+            })?,
+            None => Utc::now(),
+        };
+        let updated_dt = match opts.updated_ms {
+            Some(ms) => Utc.timestamp_millis_opt(ms).single().ok_or_else(|| {
+                QuietError::InvalidInput(format!("updated_ms out of range: {ms}"))
+            })?,
+            None => created_dt,
+        };
+
+        let id = match opts.created_ms {
+            Some(ms) => Ulid::from_parts(ms.max(0) as u64, Ulid::new().random()).to_string(),
+            None => Ulid::new().to_string(),
+        };
         let fm = Frontmatter {
             id: Some(id),
             title: Some(display_title.to_string()),
-            created_at: Some(now.clone()),
-            updated_at: Some(now),
-            tags: Vec::new(),
+            created_at: Some(created_dt.to_rfc3339_opts(SecondsFormat::Millis, true)),
+            updated_at: Some(updated_dt.to_rfc3339_opts(SecondsFormat::Millis, true)),
+            tags: clean_tags_list(&opts.tags),
             agent_processed: false,
-            extra: serde_json::Map::new(),
+            extra: opts.extra.clone(),
         };
 
-        let body = format!("# {display_title}\n\n");
-        let rendered = render_document(&fm, &body)?;
+        let default_body = format!("# {display_title}\n\n");
+        let body = opts.body.as_deref().unwrap_or(default_body.as_str());
+        let rendered = render_document(&fm, body)?;
         atomic_write_bytes(
             &self.root,
             &rel_path,
@@ -593,11 +737,7 @@ impl Workspace {
         new_parent_id: Option<&str>,
         new_index: usize,
     ) -> Result<Vec<PageTreeNode>> {
-        let page = {
-            let db = self.db.lock().expect("index db mutex poisoned");
-            db.get_by_id(page_id)?
-        }
-        .ok_or_else(|| QuietError::NotFound(page_id.to_string()))?;
+        let page = self.resolve_document_record(page_id)?;
 
         if page.kind != DocumentKind::Page {
             return Err(QuietError::InvalidInput(
@@ -605,14 +745,24 @@ impl Workspace {
             ));
         }
 
+        let resolved_parent = match new_parent_id {
+            Some(pid) => Some(self.resolve_document_record(pid)?),
+            None => None,
+        };
+
         // Prevent cycles: a page cannot be moved into itself or any of its descendants.
-        if let Some(target_pid) = new_parent_id {
-            if target_pid == page.id {
+        if let Some(target_parent) = &resolved_parent {
+            if target_parent.kind != DocumentKind::Page {
+                return Err(QuietError::InvalidInput(
+                    "parent must be a structured page".to_string(),
+                ));
+            }
+            if target_parent.id == page.id {
                 return Err(QuietError::InvalidInput(
                     "cannot move a page into itself".to_string(),
                 ));
             }
-            if self.is_descendant(&page.id, target_pid)? {
+            if self.is_descendant(&page.id, &target_parent.id)? {
                 return Err(QuietError::InvalidInput(
                     "cannot move a page into one of its descendants".to_string(),
                 ));
@@ -691,6 +841,87 @@ impl Workspace {
 
         self.reindex_all()?;
         self.page_tree()
+    }
+
+    /// Deletes a document from disk and the derived index. When deleting a
+    /// structured page that owns a companion subfolder (`pages/Foo/`), its
+    /// nested child pages are also deleted so no orphan folders remain.
+    pub fn delete_document(&self, id_or_path: &str) -> Result<DeleteDocumentResult> {
+        let rec = self.resolve_document_record(id_or_path)?;
+        let abs = resolve_safe_path(&self.root, &rec.rel_path)?;
+        let mut deleted_ids = vec![rec.id.clone()];
+
+        if rec.kind == DocumentKind::Page {
+            // Collect descendant IDs before removing files so callers can close open views.
+            let tree = self.page_tree()?;
+            fn collect_descendants(nodes: &[PageTreeNode], target_id: &str, out: &mut Vec<String>) {
+                for node in nodes {
+                    if node.id == target_id {
+                        fn push_all(children: &[PageTreeNode], out: &mut Vec<String>) {
+                            for child in children {
+                                out.push(child.id.clone());
+                                push_all(&child.children, out);
+                            }
+                        }
+                        push_all(&node.children, out);
+                        return;
+                    }
+                    collect_descendants(&node.children, target_id, out);
+                }
+            }
+            collect_descendants(&tree, &rec.id, &mut deleted_ids);
+
+            let rel_path = Path::new(&rec.rel_path);
+            let parent_dir_rel = rel_path
+                .parent()
+                .map(|p| p.to_string_lossy().into_owned())
+                .unwrap_or_else(|| "pages".to_string());
+            let file_name = rel_path
+                .file_name()
+                .and_then(|s| s.to_str())
+                .unwrap_or_default()
+                .to_string();
+            let stem = rel_path
+                .file_stem()
+                .and_then(|s| s.to_str())
+                .unwrap_or_default()
+                .to_string();
+
+            if abs.is_file() {
+                fs::remove_file(&abs)?;
+            }
+            let companion_dir_rel = format!("{parent_dir_rel}/{stem}");
+            if let Ok(companion_abs) = resolve_safe_path(&self.root, &companion_dir_rel) {
+                if companion_abs.is_dir() {
+                    fs::remove_dir_all(&companion_abs)?;
+                }
+            }
+
+            let mut order = self.current_sibling_order(&parent_dir_rel);
+            order.retain(|item| item != &file_name && item != &stem);
+            if !order.is_empty()
+                || self
+                    .root
+                    .join(&parent_dir_rel)
+                    .join("_order.json")
+                    .is_file()
+            {
+                let _ = self.write_order_json(&parent_dir_rel, &order);
+            }
+
+            self.reindex_all()?;
+        } else {
+            if abs.is_file() {
+                fs::remove_file(&abs)?;
+            }
+            self.remove_rel_path(&rec.rel_path)?;
+        }
+
+        let deleted_count = deleted_ids.len();
+        Ok(DeleteDocumentResult {
+            deleted_ids,
+            deleted_count,
+        })
     }
 
     /// Promotes a stream entry into the structured `pages/` tree (`DESIGN.md` §7.3 `Cmd+Shift+P`),
@@ -776,15 +1007,30 @@ impl Workspace {
         db.query_view_rows(spec)
     }
 
-    fn resolve_parent_dir_rel(&self, parent_id: Option<&str>) -> Result<String> {
-        let Some(pid) = parent_id else {
+    fn resolve_document_record(&self, id_or_path: &str) -> Result<DocumentRecord> {
+        let trimmed = id_or_path.trim().trim_start_matches("./");
+        let db = self.db.lock().expect("index db mutex poisoned");
+        if let Some(rec) = db.get_by_id_or_path(trimmed)? {
+            return Ok(rec);
+        }
+        if !trimmed.starts_with("pages/") && !trimmed.starts_with("stream/") {
+            if let Some(rec) = db.get_by_rel_path(&format!("pages/{trimmed}"))? {
+                return Ok(rec);
+            }
+            if !trimmed.ends_with(".md") {
+                if let Some(rec) = db.get_by_rel_path(&format!("pages/{trimmed}.md"))? {
+                    return Ok(rec);
+                }
+            }
+        }
+        Err(QuietError::NotFound(id_or_path.to_string()))
+    }
+
+    fn resolve_parent_dir_rel(&self, parent_id_or_path: Option<&str>) -> Result<String> {
+        let Some(pid) = parent_id_or_path else {
             return Ok("pages".to_string());
         };
-        let parent = {
-            let db = self.db.lock().expect("index db mutex poisoned");
-            db.get_by_id(pid)?
-        }
-        .ok_or_else(|| QuietError::NotFound(pid.to_string()))?;
+        let parent = self.resolve_document_record(pid)?;
 
         if parent.kind != DocumentKind::Page {
             return Err(QuietError::InvalidInput(
@@ -936,7 +1182,12 @@ impl Workspace {
         Ok(db.document_count()? == 0)
     }
 
-    fn scan_all_markdown_files(&self) -> Result<Vec<DiscoveredFile>> {
+    pub(crate) fn all_indexed_path_hashes(&self) -> Result<HashMap<String, String>> {
+        let db = self.db.lock().expect("index db mutex poisoned");
+        db.all_path_hashes()
+    }
+
+    pub(crate) fn scan_all_markdown_files(&self) -> Result<Vec<DiscoveredFile>> {
         let mut files = Vec::new();
         for dir_name in ["stream", "pages"] {
             let base = self.root.join(dir_name);
@@ -1069,6 +1320,7 @@ impl Workspace {
                 content_hash,
                 created_ms,
                 updated_ms,
+                images: parsed.preview_images,
             };
 
             out.push(IndexDocumentInput {
@@ -1176,12 +1428,12 @@ impl Workspace {
     }
 }
 
-struct DiscoveredFile {
-    rel_path: String,
-    kind: DocumentKind,
-    bytes: Vec<u8>,
-    content_hash: String,
-    mtime_ms: i64,
+pub(crate) struct DiscoveredFile {
+    pub(crate) rel_path: String,
+    pub(crate) kind: DocumentKind,
+    pub(crate) bytes: Vec<u8>,
+    pub(crate) content_hash: String,
+    pub(crate) mtime_ms: i64,
 }
 
 fn ensure_workspace_dirs(root: &Path) -> Result<()> {
@@ -1205,7 +1457,7 @@ pub fn classify_rel_path(rel_path: &str) -> Option<DocumentKind> {
     }
 }
 
-fn is_hidden_or_temp(path: &Path) -> bool {
+pub(crate) fn is_hidden_or_temp(path: &Path) -> bool {
     path.file_name()
         .and_then(|n| n.to_str())
         .is_some_and(|name| name.starts_with('.') || name.ends_with(".tmp"))
@@ -1220,7 +1472,7 @@ fn file_mtime_ms(path: &Path) -> i64 {
         .unwrap_or_else(|| Utc::now().timestamp_millis())
 }
 
-fn resolve_doc_id(fm: &Frontmatter, rel_path: &str, kind: DocumentKind) -> String {
+pub(crate) fn resolve_doc_id(fm: &Frontmatter, rel_path: &str, kind: DocumentKind) -> String {
     if let Some(id) = &fm.id {
         return id.clone();
     }
@@ -1236,7 +1488,7 @@ fn resolve_doc_id(fm: &Frontmatter, rel_path: &str, kind: DocumentKind) -> Strin
     format!("doc_{}", &hash[..22])
 }
 
-fn resolve_title(parsed: &ParsedDocument, rel_path: &str, kind: DocumentKind) -> String {
+pub(crate) fn resolve_title(parsed: &ParsedDocument, rel_path: &str, kind: DocumentKind) -> String {
     if let Some(title) = &parsed.frontmatter.title {
         return title.clone();
     }
@@ -1343,7 +1595,7 @@ fn resolve_parent_id_in_map(
     None
 }
 
-fn resolve_link_target(
+pub(crate) fn resolve_link_target(
     raw_target: &str,
     path_to_id: &HashMap<String, String>,
     title_to_id: &HashMap<String, String>,
@@ -1432,4 +1684,27 @@ pub(crate) fn pick_unique_md_filename(dir: &Path, stem: &str) -> String {
         }
     }
     format!("{stem}-{}.md", Ulid::new())
+}
+
+fn clean_tags_list(tags: &[String]) -> Vec<String> {
+    let mut seen = HashSet::new();
+    let mut out = Vec::new();
+    for raw in tags {
+        let trimmed = raw.trim();
+        if !trimmed.is_empty() && seen.insert(trimmed.to_string()) {
+            out.push(trimmed.to_string());
+        }
+    }
+    out
+}
+
+fn validate_extra_fields(fields: &serde_json::Map<String, serde_json::Value>) -> Result<()> {
+    for key in fields.keys() {
+        if key.trim().is_empty() || RESERVED_FRONTMATTER_KEYS.contains(&key.as_str()) {
+            return Err(QuietError::InvalidInput(format!(
+                "frontmatter field `{key}` is reserved; use its dedicated option instead"
+            )));
+        }
+    }
+    Ok(())
 }

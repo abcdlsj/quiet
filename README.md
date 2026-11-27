@@ -110,8 +110,17 @@ Example CLI workflow:
 # Initialize a local workspace
 ./target/release/quiet --workspace ~/Documents/Quiet init
 
-# Capture a new ULID stream note (or pipe via stdin)
+# Capture a new ULID stream note (or pipe via stdin; --created-at preserves historical dates)
 ./target/release/quiet add "Observed an anomaly in the observatory star chart." --tag novel
+./target/release/quiet add "Migrated memo" --created-at 2024-05-01T09:30:00+08:00 --tag reading --processed
+
+# Ingest local images into content-addressed assets/<shard>/<hash>.<ext>
+./target/release/quiet asset add ./cover.png --json
+
+# Create, read, update, move, or promote pages in pages/
+./target/release/quiet page create "Chapter 1" --parent pages/Novel.md --body-file ./ch1.md
+./target/release/quiet read pages/Novel.md --json
+./target/release/quiet write pages/Novel.md --prop status=editing --body-file ./novel.md
 
 # Search with Chinese characters, substrings, Pinyin, initials, or English
 ./target/release/quiet search "rszy" --json
@@ -127,7 +136,22 @@ Example CLI workflow:
 
 # Atomically replace or append a declarative ```view block from stdin (updates open editor live)
 cat view.yaml | ./target/release/quiet upsert-view pages/Characters.md --view-id character-status
+
+# Verify workspace integrity (index sync, orphan page folders, broken assets/links, frontmatter)
+./target/release/quiet check --json
 ```
+
+#### Importing from Notion Export / Obsidian / Markdown with an AI Agent
+
+Instead of shipping a brittle one-off importer script, `quiet --help` (and every `quiet <subcommand> --help`) documents Quiet's full workspace contract, input formats, Notion conversion checklist, and examples directly inside the CLI. Just point your AI agent (Claude Code, Codex, Cursor, etc.) at your unzipped export directory and ask:
+
+> "Import `/path/to/Notion-Export` into my Quiet workspace (`~/Documents/Quiet`). Run `quiet --help` first to follow Quiet's workspace contract, ask me which folders/databases should go to Memos (`stream/`) vs Pages (`pages/`), ingest images with `quiet asset add`, and verify with `quiet reindex && quiet check --json`."
+
+#### 使用 AI Agent 从 Notion Export / Obsidian / Markdown 导入
+
+Quiet 不内置脆弱的一次性迁移脚本，而是将完整的工作区格式契约、传参规范、Notion 转换注意点与命令示例直接写进了 `quiet --help`（以及每个子命令的 `--help`）。把解压后的导出目录路径发给任意 AI Agent（Claude Code、Codex、Cursor 等）即可：
+
+> 「帮我把 `/path/to/Notion-Export` 导入到 Quiet 工作区（`~/Documents/Quiet`）。先执行 `quiet --help` 了解格式和命令规范，先跟我确认哪些目录/数据库进随笔流（`stream/`）、哪些进页面树（`pages/`），图片用 `quiet asset add` 导入，最后用 `quiet reindex && quiet check --json` 检查确认。」
 
 ### 2. Run the Desktop App (Development)
 

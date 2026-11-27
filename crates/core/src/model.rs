@@ -43,6 +43,9 @@ pub struct DocumentRecord {
     pub content_hash: String,
     pub created_ms: i64,
     pub updated_ms: i64,
+    /// Preview image URLs (canonical `assets/...` or `http(s)://`) in document order.
+    #[serde(default)]
+    pub images: Vec<String>,
 }
 
 /// Full document payload loaded on demand when expanding a stream entry or opening a page.
@@ -109,6 +112,8 @@ pub struct PageTreeNode {
     pub sort_order: i64,
     pub char_count: usize,
     pub total_char_count: usize,
+    #[serde(default)]
+    pub images: Vec<String>,
     pub children: Vec<PageTreeNode>,
 }
 
@@ -176,6 +181,13 @@ pub struct AssetUploadResult {
     pub deduplicated: bool,
 }
 
+/// Result of deleting a document (and any nested child pages when deleting a container page).
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct DeleteDocumentResult {
+    pub deleted_ids: Vec<String>,
+    pub deleted_count: usize,
+}
+
 /// Safe parameterized query specification for `mode: query` declarative view blocks (`DESIGN.md` §3.2).
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct ViewQuerySpec {
@@ -185,4 +197,47 @@ pub struct ViewQuerySpec {
     pub agent_processed: Option<bool>,
     pub order_by: Option<String>,
     pub limit: Option<usize>,
+}
+
+/// Options for creating a stream entry under `stream/YYYY-MM/<ULID>.md`.
+#[derive(Debug, Clone, Default)]
+pub struct AddStreamOptions {
+    pub title: Option<String>,
+    pub tags: Vec<String>,
+    /// Optional explicit creation timestamp in Unix milliseconds.
+    /// Anchors the generated ULID and `stream/YYYY-MM/` bucket to this timestamp.
+    pub created_ms: Option<i64>,
+    /// Optional explicit last-updated timestamp in Unix milliseconds (defaults to `created_ms`).
+    pub updated_ms: Option<i64>,
+    pub agent_processed: bool,
+    pub extra: serde_json::Map<String, Value>,
+}
+
+/// Options for creating a structured page under `pages/`.
+#[derive(Debug, Clone, Default)]
+pub struct CreatePageOptions {
+    pub title: String,
+    /// Optional parent page ID or workspace-relative path (e.g. `pages/Novel.md`).
+    pub parent: Option<String>,
+    /// Optional Markdown body. Defaults to `# <title>\n\n` when omitted.
+    pub body: Option<String>,
+    pub tags: Vec<String>,
+    pub created_ms: Option<i64>,
+    pub updated_ms: Option<i64>,
+    pub extra: serde_json::Map<String, Value>,
+    /// Optional filename stem override instead of sanitizing `title`.
+    pub slug: Option<String>,
+}
+
+/// Options for atomically updating an existing document's body and/or metadata.
+#[derive(Debug, Clone, Default)]
+pub struct UpdateDocumentOptions {
+    pub body: Option<String>,
+    pub title: Option<String>,
+    /// Replaces `tags` when `Some`.
+    pub tags: Option<Vec<String>>,
+    pub created_ms: Option<i64>,
+    pub updated_ms: Option<i64>,
+    /// Extra frontmatter properties to merge (`null` removes a key).
+    pub extra: serde_json::Map<String, Value>,
 }
