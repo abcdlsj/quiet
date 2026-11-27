@@ -85,12 +85,11 @@ jobs:
 
       - name: Build Quiet.app & DMG (${{ matrix.arch }})
         env:
-          APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY || '-' }}
-          APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
-          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
-          APPLE_ID: ${{ secrets.APPLE_ID }}
-          APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
-          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          # No Developer ID certificate in CI. Exporting an *empty* APPLE_CERTIFICATE
+          # still makes Tauri try to import a p12 and the bundle step dies with
+          # "failed to import the signing certificate". Sign ad-hoc instead:
+          # `brew install` leaves no quarantine attribute, so the app still launches.
+          APPLE_SIGNING_IDENTITY: "-"
         run: |
           (cd apps/desktop/src-tauri && cargo tauri build --target ${{ matrix.target }} --bundles dmg,app)
 
