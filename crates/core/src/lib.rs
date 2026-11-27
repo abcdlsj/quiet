@@ -6,6 +6,7 @@
 
 pub mod activity;
 pub mod error;
+pub mod external;
 pub mod frontmatter;
 pub mod fs_atomic;
 pub mod fts_simple;
@@ -16,6 +17,9 @@ pub mod workspace;
 
 pub use activity::{ActivityDay, ActivityHeatmap, ActivityScope};
 pub use error::{QuietError, Result};
+pub use external::{
+    ExternalDocument, ExternalFileWatcher, OpenTarget, PathCompletion, PathCompletionResponse,
+};
 pub use model::{
     AssetUploadResult, DocumentDetail, DocumentKind, DocumentRecord, MonthBucket, PageTreeNode,
     ReviewMode, SearchResult, StreamListOptions, StreamListResult, UnprocessedItem, ViewQuerySpec,
