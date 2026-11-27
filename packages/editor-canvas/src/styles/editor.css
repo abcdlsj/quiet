@@ -320,6 +320,57 @@
   text-underline-offset: 3px;
 }
 
+/* Cmd/Ctrl held over an openable link: it reads as clickable. */
+.quiet-editor-root--link-armed .quiet-prosemirror a[href]:hover {
+  cursor: pointer;
+  text-decoration-color: currentColor;
+  text-decoration-thickness: 1.5px;
+}
+
+/* Browser-style link status pill (bottom-left of the editor column). */
+.quiet-link-status {
+  position: fixed;
+  bottom: 12px;
+  z-index: 60;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  max-width: min(560px, calc(100vw - 32px));
+  height: 24px;
+  padding: 0 8px;
+  border-radius: var(--radius-item);
+  background: var(--bg-elevated);
+  box-shadow: var(--shadow-popover);
+  font-family: var(--font-ui);
+  font-size: var(--text-meta);
+  line-height: var(--leading-meta);
+  color: var(--ink-secondary);
+  pointer-events: none;
+  animation: quiet-link-status-in 120ms ease both;
+}
+
+@keyframes quiet-link-status-in {
+  from {
+    opacity: 0;
+  }
+}
+
+.quiet-link-status[data-armed="true"] {
+  color: var(--ink-primary);
+}
+
+.quiet-link-status-url {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.quiet-link-status-hint {
+  flex-shrink: 0;
+  color: var(--ink-muted);
+}
+
 .quiet-prosemirror pre {
   margin: 0.25em 0 var(--paragraph-gap);
   padding: 14px 16px;

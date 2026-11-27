@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { EditorContent, useEditor } from "@tiptap/react";
 import StarterKit from "@tiptap/starter-kit";
 import Highlight from "@tiptap/extension-highlight";
@@ -16,6 +17,7 @@ import { HeadingIndicatorExtension } from "./extensions/HeadingIndicatorExtensio
 import { QuietImageExtension } from "./extensions/QuietImageExtension";
 import { ViewBlockExtension } from "./extensions/ViewBlockExtension";
 import { ImeSyncController } from "./imeGuard";
+import { hasLinkModifier, linkModifierKey, linkOpenHint, toOpenableUrl } from "./links";
 import {
   markdownToTiptap,
   mergeExternalViewUpdates,
@@ -24,6 +26,22 @@ import {
 import type { EditorCanvasProps } from "./types";
 
 const defaultResolveAssetUrl = (src: string) => src;
+
+interface LinkHover {
+  /** Raw `href` as written in the Markdown. */
+  href: string;
+  /** Normalized URL when the link may be opened externally, else `null`. */
+  url: string | null;
+  /** Viewport x of the editor column, where the status pill sits. */
+  left: number;
+}
+
+/** The `<a>` under `target` when it belongs to this editor. */
+function linkAt(root: HTMLElement, target: EventTarget | null): HTMLAnchorElement | null {
+  if (!(target instanceof Element)) return null;
+  const link = target.closest("a[href]");
+  return link instanceof HTMLAnchorElement && root.contains(link) ? link : null;
+}
 
 function inferImageExt(file: File): string {
   const fromName = file.name.split(".").pop()?.toLowerCase();
@@ -60,12 +78,16 @@ export function EditorCanvas({
   resolveAssetUrl = defaultResolveAssetUrl,
   onTypingActivity,
   onBlur,
+  onOpenLink,
   autoFocus = false,
 }: EditorCanvasProps) {
   const [lightbox, setLightbox] = useState<{ src: string; alt: string } | null>(
     null
   );
   const [uploadingCount, setUploadingCount] = useState(0);
+  const [linkHover, setLinkHover] = useState<LinkHover | null>(null);
+  const [linkModifierHeld, setLinkModifierHeld] = useState(false);
+  const rootRef = useRef<HTMLDivElement>(null);
 
   // Refs to keep ProseMirror handlers fresh without recreating the editor.
   const onSaveRef = useRef(onSave);
@@ -78,6 +100,8 @@ export function EditorCanvas({
   onTypingActivityRef.current = onTypingActivity;
   const onBlurRef = useRef(onBlur);
   onBlurRef.current = onBlur;
+  const onOpenLinkRef = useRef(onOpenLink);
+  onOpenLinkRef.current = onOpenLink;
 
   // Tracks last markdown synchronized with disk/parent to distinguish self-updates
   // from external CLI / Agent updates.
@@ -184,7 +208,8 @@ export function EditorCanvas({
       }),
       Highlight,
       Link.configure({
-        openOnClick: true,
+        // Opening is handled below: Cmd/Ctrl+click only, http(s)/mailto only.
+        openOnClick: false,
         autolink: true,
         HTMLAttributes: {
           rel: "noopener noreferrer",
@@ -242,7 +267,49 @@ export function EditorCanvas({
           });
           return false;
         },
-        click: (_view, evt) => {
+        mousemove: (view, evt) => {
+          setLinkModifierHeld(hasLinkModifier(evt));
+          const link = linkAt(view.dom, evt.target);
+          const href = link?.getAttribute("href") ?? null;
+          setLinkHover((prev) => {
+            if (!href) return null;
+            if (prev?.href === href) return prev;
+            const left = rootRef.current?.getBoundingClientRect().left ?? 0;
+            return { href, url: toOpenableUrl(href), left };
+          });
+          return false;
+        },
+        mouseleave: () => {
+          setLinkHover(null);
+          return false;
+        },
+        keydown: (_view, evt) => {
+          // Typing hides the status pill until the pointer moves again.
+          if (evt.key !== linkModifierKey()) setLinkHover(null);
+          return false;
+        },
+        mousedown: (view, evt) => {
+          // Keep the caret where it is on Cmd/Ctrl+click on a link.
+          if (evt.button !== 0 || !hasLinkModifier(evt)) return false;
+          const link = linkAt(view.dom, evt.target);
+          if (!link || !onOpenLinkRef.current) return false;
+          evt.preventDefault();
+          return true;
+        },
+        click: (view, evt) => {
+          const link = linkAt(view.dom, evt.target);
+          if (link) {
+            // Never let the webview navigate itself (read-only views have live anchors).
+            evt.preventDefault();
+            if (evt.button === 0 && hasLinkModifier(evt)) {
+              // `getAttribute`, not `link.href`: relative hrefs must not resolve
+              // against the app origin and become "http" URLs.
+              const url = toOpenableUrl(link.getAttribute("href"));
+              if (url) onOpenLinkRef.current?.(url);
+              return true;
+            }
+            return false;
+          }
           const target = evt.target as HTMLElement | null;
           if (target instanceof HTMLImageElement && target.classList.contains("quiet-editor-image")) {
             setLightbox({
@@ -326,6 +393,25 @@ export function EditorCanvas({
     }
   }, [documentId, editor, imeController, markdown]);
 
+  // Track the link modifier (Cmd on macOS, Ctrl elsewhere) while the pointer rests.
+  useEffect(() => {
+    const modifier = linkModifierKey();
+    const onKey = (evt: KeyboardEvent) => {
+      if (evt.key === modifier) setLinkModifierHeld(evt.type === "keydown");
+    };
+    const onBlurWindow = () => setLinkModifierHeld(false);
+    window.addEventListener("keydown", onKey);
+    window.addEventListener("keyup", onKey);
+    window.addEventListener("blur", onBlurWindow);
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      window.removeEventListener("keyup", onKey);
+      window.removeEventListener("blur", onBlurWindow);
+    };
+  }, []);
+
+  const linkArmed = Boolean(linkModifierHeld && linkHover?.url && onOpenLink);
+
   // Flush any pending save cleanly on unmount.
   useEffect(() => {
     return () => {
@@ -334,7 +420,12 @@ export function EditorCanvas({
   }, [imeController]);
 
   return (
-    <div className={`quiet-editor-root ${readOnly ? "quiet-editor-root--readonly" : ""}`}>
+    <div
+      ref={rootRef}
+      className={`quiet-editor-root ${readOnly ? "quiet-editor-root--readonly" : ""} ${
+        linkArmed ? "quiet-editor-root--link-armed" : ""
+      }`}
+    >
       {uploadingCount > 0 && (
         <div className="quiet-upload-pill tabular-nums">
           Saving {uploadingCount} {uploadingCount === 1 ? "image" : "images"} to assets/…
@@ -344,6 +435,22 @@ export function EditorCanvas({
       {!readOnly && <SelectionBubbleMenu editor={editor} />}
 
       <EditorContent editor={editor} />
+
+      {linkHover &&
+        createPortal(
+          <div
+            className="quiet-link-status"
+            role="status"
+            style={{ left: Math.max(8, linkHover.left) }}
+            data-armed={linkArmed ? "true" : undefined}
+          >
+            <span className="quiet-link-status-url">{linkHover.href}</span>
+            {linkHover.url && onOpenLink && !linkArmed && (
+              <span className="quiet-link-status-hint">{linkOpenHint()}</span>
+            )}
+          </div>,
+          document.body
+        )}
 
       <ImageLightbox
         src={lightbox?.src ?? null}

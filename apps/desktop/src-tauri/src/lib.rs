@@ -712,6 +712,9 @@ pub fn run() {
         Arc::new(Workspace::open(&workspace_dir).expect("failed to initialize quiet workspace"));
 
     tauri::Builder::default()
+        // Cmd/Ctrl+click on editor links; `capabilities/default.json` limits
+        // the scope to http(s) and mailto URLs.
+        .plugin(tauri_plugin_opener::init())
         .manage(AppState {
             workspace: RwLock::new(Arc::clone(&workspace)),
             watcher: Mutex::new(None),

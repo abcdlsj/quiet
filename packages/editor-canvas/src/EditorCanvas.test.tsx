@@ -1,6 +1,7 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { EditorCanvas } from "./EditorCanvas";
+import { isMacPlatform } from "./links";
 
 afterEach(() => {
   cleanup();
@@ -208,5 +209,36 @@ query:
     expect(caution.getAttribute("data-callout")).toBe("caution");
     // The `[!TIP]` marker is syntax, never visible text.
     expect(screen.queryByText(/\[!TIP\]/)).toBeNull();
+  });
+
+  it("opens http(s)/mailto links only on Cmd/Ctrl+click and shows the URL on hover", async () => {
+    const onOpenLink = vi.fn();
+    const md = "[Docs](https://example.com/docs) [Bad](javascript:alert(1)) [Rel](notes/a.md)\n";
+    render(<EditorCanvas documentId="doc-links" markdown={md} onOpenLink={onOpenLink} />);
+
+    await waitFor(() => expect(screen.getByText("Docs")).toBeTruthy());
+    const mod = isMacPlatform() ? { metaKey: true } : { ctrlKey: true };
+    const docs = screen.getByText("Docs");
+
+    fireEvent.click(docs);
+    expect(onOpenLink).not.toHaveBeenCalled();
+
+    fireEvent.mouseMove(docs);
+    expect(document.querySelector(".quiet-link-status")?.textContent).toContain(
+      "https://example.com/docs"
+    );
+    fireEvent.mouseMove(docs, mod);
+    expect(document.querySelector(".quiet-editor-root--link-armed")).toBeTruthy();
+
+    fireEvent.click(docs, mod);
+    expect(onOpenLink).toHaveBeenCalledWith("https://example.com/docs");
+
+    fireEvent.click(screen.getByText("Bad"), mod);
+    fireEvent.click(screen.getByText("Rel"), mod);
+    expect(onOpenLink).toHaveBeenCalledTimes(1);
+
+    // Unsafe links never arm the pointer cursor.
+    fireEvent.mouseMove(screen.getByText("Bad"), mod);
+    expect(document.querySelector(".quiet-editor-root--link-armed")).toBeNull();
   });
 });

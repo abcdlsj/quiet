@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { EditorCanvas } from "@quiet/editor-canvas";
 import { FileSymlink } from "lucide-react";
 import { api } from "../api";
+import { openLink } from "../utils/links";
 import type { ExternalDocument } from "../types";
 import { ICON_SM, ICON_STROKE } from "../ui/icons";
 import { formatCount } from "../utils/format";
@@ -98,6 +99,7 @@ export function ExternalFileView({ path, onError }: ExternalFileViewProps) {
               markdown={doc.body_markdown}
               placeholder="Write here..."
               onSave={handleSave}
+              onOpenLink={openLink}
             />
           </>
         )}

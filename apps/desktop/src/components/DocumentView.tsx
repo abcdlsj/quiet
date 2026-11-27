@@ -9,6 +9,7 @@ import {
   X,
 } from "lucide-react";
 import { api } from "../api";
+import { openLink } from "../utils/links";
 import type { DocumentDetail, PageTreeNode } from "../types";
 import { ICON, ICON_SM, ICON_STROKE } from "../ui/icons";
 import { formatCount, formatTimestamp } from "../utils/format";
@@ -288,6 +289,7 @@ export function DocumentView({
           onQueryView={handleQueryView}
           resolveAssetUrl={resolveDesktopAssetUrl}
           onTypingActivity={handleTypingActivity}
+          onOpenLink={openLink}
         />
 
         {/* Automatic borderless child chapters list for parent pages (DESIGN.md §7.2) */}

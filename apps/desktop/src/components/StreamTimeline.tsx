@@ -11,6 +11,7 @@ import {
   X,
 } from "lucide-react";
 import { api } from "../api";
+import { openLink } from "../utils/links";
 import type { DocumentRecord, MonthBucket, ReviewMode } from "../types";
 import {
   badgeColorForTag,
@@ -495,6 +496,7 @@ export function StreamTimeline({
                           onUploadImage={handleUploadImage}
                           resolveAssetUrl={resolveDesktopAssetUrl}
                           onBlur={() => setEditingId(null)}
+                          onOpenLink={openLink}
                         />
                       </div>
                     ) : (

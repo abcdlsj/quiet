@@ -1,5 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
+import { openUrl } from "@tauri-apps/plugin-opener";
+import { toOpenableUrl } from "@quiet/editor-canvas";
 import type {
   ActivityHeatmap,
   ActivityScope,
@@ -160,6 +162,16 @@ export const api = {
 
   completePath(query: string, limit = 40): Promise<PathCompletionResponse> {
     return invoke<PathCompletionResponse>("complete_path", { query, limit });
+  },
+
+  /**
+   * Opens an http(s) or mailto URL in the system default handler. Anything
+   * else is refused here as well as by the opener capability scope.
+   */
+  openExternalUrl(href: string): Promise<void> {
+    const url = toOpenableUrl(href);
+    if (!url) return Promise.reject(new Error(`refusing to open ${href}`));
+    return openUrl(url);
   },
 
   /** Paths from argv / Finder "Open With" not yet handled by the UI (drained). */

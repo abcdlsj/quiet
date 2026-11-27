@@ -1,5 +1,6 @@
 export { EditorCanvas } from "./EditorCanvas";
 export { ImeSyncController } from "./imeGuard";
+export { hasLinkModifier, isMacPlatform, isOpenableUrl, toOpenableUrl } from "./links";
 export {
   extractViewBlocks,
   markdownToTiptap,

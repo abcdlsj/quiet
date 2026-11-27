@@ -16,6 +16,7 @@ quiet-core = { path = "../../../crates/core" }
 serde.workspace = true
 serde_json.workspace = true
 tauri = { version = "2", features = [] }
+tauri-plugin-opener = "2"
 
 [features]
 # Enabled automatically by `tauri build` to embed frontendDist via tauri:// protocol.

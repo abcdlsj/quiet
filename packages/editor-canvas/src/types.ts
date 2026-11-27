@@ -68,6 +68,12 @@ export interface EditorCanvasProps {
   onTypingActivity?: () => void;
   /** Optional callback invoked when editor loses focus after flushing pending saves. */
   onBlur?: () => void;
+  /**
+   * Opens a link externally (system browser / mail client). Called on
+   * Cmd+click (macOS) or Ctrl+click with an already-filtered http(s) or mailto
+   * URL; plain clicks keep editing. Without it, links never open.
+   */
+  onOpenLink?: (url: string) => void;
   /** Optional autoFocus flag (defaults to false to honor DESIGN.md §7.1). */
   autoFocus?: boolean;
 }

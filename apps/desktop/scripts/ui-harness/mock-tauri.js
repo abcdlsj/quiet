@@ -248,7 +248,29 @@ ${people
 \`\`\`
 `,
   });
-  addPage("写作周记", null, { tags: ["writing", "weekly"], created: NOW - 260 * DAY });
+  addPage("写作周记", null, {
+    tags: ["writing", "weekly"],
+    created: NOW - 260 * DAY,
+    body: `本周把《故乡》的笔记整理完，参考了 [Project Gutenberg](https://www.gutenberg.org/ebooks/1342) 的原文。
+
+> [!NOTE]
+> 摘抄统一放进随笔流，周末再整理到对应页面。
+
+> [!TIP]
+> 用 **Cmd+K** 搜索书名，比在侧栏里翻找快得多。
+
+> [!IMPORTANT]
+> 引用原文时写明章节，例如 *Chapter III*。
+
+> [!WARNING]
+> 草稿里的人物名还没统一，发布前要再核对一遍。
+
+> [!CAUTION]
+> 不要直接改动 Agent 维护的 view 块。
+
+有问题写信到 [editor@example.com](mailto:editor@example.com)。
+`,
+  });
 
   const allDocs = () => [...stream, ...pages];
 
@@ -546,6 +568,11 @@ ${people
     create_page: ({ title }) => strip(pages[0] && { ...pages[0], title }),
     reindex_workspace: () => allDocs().length,
     report_bench_metrics: () => null,
+    // Records Cmd/Ctrl+click and "Open Link" requests for the harness to assert on.
+    "plugin:opener|open_url": ({ url }) => {
+      (window.__QUIET_MOCK_OPENED__ ??= []).push(url);
+      return null;
+    },
     "plugin:event|listen": () => 1,
     "plugin:event|unlisten": () => null,
   };
