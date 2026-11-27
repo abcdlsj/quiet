@@ -3008,6 +3008,7 @@ kbd {
   display: flex;
   flex-direction: column;
   gap: 2px;
+  scroll-margin-block: 6px;
 }
 
 .search-result-row--active {

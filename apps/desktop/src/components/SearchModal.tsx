@@ -14,6 +14,11 @@ import { MODAL_EXIT_MS } from "../state/motion";
 import { usePresence } from "../state/usePresence";
 import { useFocusOnOpen } from "../state/useFocusOnOpen";
 
+/** Debounce interval for search & path completion queries while typing. */
+const SEARCH_DEBOUNCE_MS = 100;
+/** Minimum interval between auto-repeated ArrowUp / ArrowDown steps when holding the key. */
+const ARROW_REPEAT_THROTTLE_MS = 85;
+
 interface SearchModalProps {
   open: boolean;
   onClose: () => void;
@@ -43,6 +48,7 @@ export function SearchModal({
 }: SearchModalProps) {
   const presence = usePresence(open, MODAL_EXIT_MS);
   const [query, setQuery] = useState("");
+  const [debouncedQuery, setDebouncedQuery] = useState("");
   const [results, setResults] = useState<SearchResult[]>([]);
   const [completion, setCompletion] = useState<PathCompletionResponse | null>(null);
   const [elapsedMs, setElapsedMs] = useState<number | null>(null);
@@ -51,26 +57,53 @@ export function SearchModal({
   const requestSeq = useRef(0);
   const completionSeq = useRef(0);
   const listRef = useRef<HTMLDivElement>(null);
+  const isComposingRef = useRef(false);
+
+  // Guard against cursor-under-scroll "teleporting": ignore hover events until the
+  // pointer actually moves after a keyboard navigation step.
+  const navModeRef = useRef<"keyboard" | "pointer">("keyboard");
+  const lastPointerRef = useRef<{ x: number; y: number } | null>(null);
+  const lastArrowRepeatAtRef = useRef(0);
 
   const trimmed = query.trim();
-  const pathMode = Boolean(onOpenPath) && looksLikeFilePath(trimmed);
+  const debouncedTrimmed = debouncedQuery.trim();
+  const pathMode = Boolean(onOpenPath) && looksLikeFilePath(debouncedTrimmed);
 
   useEffect(() => {
     if (!open) {
       return;
     }
     setQuery("");
+    setDebouncedQuery("");
     setResults([]);
     setCompletion(null);
     setElapsedMs(null);
     setSelectedIndex(0);
+    navModeRef.current = "keyboard";
+    lastPointerRef.current = null;
+    lastArrowRepeatAtRef.current = 0;
+    isComposingRef.current = false;
   }, [open]);
   useFocusOnOpen(inputRef, open, presence);
 
+  // Debounce typed queries (clearing to empty stays instant; IME composition waits for commit).
   useEffect(() => {
     if (!open) return;
-    const q = query.trim();
-    if (!q) {
+    if (isComposingRef.current) return;
+    if (!query.trim()) {
+      setDebouncedQuery("");
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      setDebouncedQuery(query);
+    }, SEARCH_DEBOUNCE_MS);
+    return () => window.clearTimeout(timer);
+  }, [open, query]);
+
+  useEffect(() => {
+    if (!open) return;
+    if (!debouncedTrimmed) {
+      requestSeq.current += 1;
       setResults([]);
       setElapsedMs(null);
       setSelectedIndex(0);
@@ -79,7 +112,7 @@ export function SearchModal({
 
     const seq = ++requestSeq.current;
     api
-      .searchDocuments(q, 30)
+      .searchDocuments(debouncedTrimmed, 30)
       .then((res) => {
         if (seq !== requestSeq.current) return;
         setResults(res.results);
@@ -90,17 +123,18 @@ export function SearchModal({
         if (seq !== requestSeq.current) return;
         setResults([]);
       });
-  }, [open, query]);
+  }, [open, debouncedTrimmed]);
 
   // Path completion runs alongside search for path-looking queries.
   useEffect(() => {
     if (!open || !pathMode) {
+      completionSeq.current += 1;
       setCompletion(null);
       return;
     }
     const seq = ++completionSeq.current;
     api
-      .completePath(query.trim(), 40)
+      .completePath(debouncedTrimmed, 40)
       .then((res) => {
         if (seq !== completionSeq.current) return;
         setCompletion(res);
@@ -110,18 +144,18 @@ export function SearchModal({
         if (seq !== completionSeq.current) return;
         setCompletion(null);
       });
-  }, [open, pathMode, query]);
+  }, [open, pathMode, debouncedTrimmed]);
 
   const items = useMemo<PaletteItem[]>(() => {
     const out: PaletteItem[] = [];
-    if (pathMode && completion && !trimmed.endsWith("/")) {
+    if (pathMode && completion && !debouncedTrimmed.endsWith("/")) {
       // Shown once the path is a real Markdown file, or when the user typed an
       // explicit `.md` name (Enter then reports why it can't be opened).
-      if (completion.is_markdown_file || endsWithMarkdownExt(trimmed)) {
+      if (completion.is_markdown_file || endsWithMarkdownExt(debouncedTrimmed)) {
         out.push({
           type: "open-file",
           key: "open-file",
-          query: trimmed,
+          query: debouncedTrimmed,
           resolved: completion.resolved,
           exists: completion.is_markdown_file,
         });
@@ -141,8 +175,8 @@ export function SearchModal({
       }
     }
     const pathMatched = new Set<string>();
-    if (onSelectPage) {
-      for (const { node } of matchPagePaths(pageTree, trimmed)) {
+    if (onSelectPage && debouncedTrimmed) {
+      for (const { node } of matchPagePaths(pageTree, debouncedTrimmed)) {
         pathMatched.add(node.id);
         out.push({ type: "page-path", key: `p:${node.id}`, node });
       }
@@ -152,12 +186,13 @@ export function SearchModal({
       out.push({ type: "search", key: result.id, result });
     }
     return out;
-  }, [completion, onSelectPage, pageTree, pathMode, results, trimmed]);
+  }, [completion, debouncedTrimmed, onSelectPage, pageTree, pathMode, results]);
 
   const activeIndex = items.length === 0 ? 0 : Math.min(selectedIndex, items.length - 1);
 
-  // Keep the keyboard selection in view.
+  // Keep the keyboard selection in view without fighting pointer hover.
   useEffect(() => {
+    if (navModeRef.current !== "keyboard") return;
     const el = listRef.current?.querySelector<HTMLElement>(
       `[data-index="${activeIndex}"]`
     );
@@ -166,6 +201,7 @@ export function SearchModal({
 
   const completeTo = (display: string) => {
     setQuery(display);
+    setDebouncedQuery(display);
     setSelectedIndex(0);
   };
 
@@ -197,18 +233,35 @@ export function SearchModal({
   const keyHandlerRef = useRef<(evt: KeyboardEvent) => void>(() => {});
   keyHandlerRef.current = (evt: KeyboardEvent) => {
     // Do not hijack keys while an IME (Chinese/Japanese/Korean) composition is active.
-    if (evt.isComposing || evt.keyCode === 229) return;
+    if (evt.isComposing || evt.keyCode === 229 || isComposingRef.current) return;
     const count = items.length;
     if (evt.key === "Escape") {
       evt.preventDefault();
       evt.stopPropagation();
       onClose();
-    } else if (evt.key === "ArrowDown") {
+    } else if (evt.key === "ArrowDown" || evt.key === "ArrowUp") {
       evt.preventDefault();
-      setSelectedIndex((idx) => (count === 0 ? 0 : (Math.min(idx, count - 1) + 1) % count));
-    } else if (evt.key === "ArrowUp") {
-      evt.preventDefault();
-      setSelectedIndex((idx) => (count === 0 ? 0 : (Math.min(idx, count - 1) - 1 + count) % count));
+      if (count === 0) return;
+
+      const now = performance.now();
+      if (evt.repeat) {
+        if (now - lastArrowRepeatAtRef.current < ARROW_REPEAT_THROTTLE_MS) {
+          return;
+        }
+      }
+      lastArrowRepeatAtRef.current = now;
+      navModeRef.current = "keyboard";
+
+      const delta = evt.key === "ArrowDown" ? 1 : -1;
+      setSelectedIndex((idx) => {
+        const cur = Math.min(idx, count - 1);
+        const next = cur + delta;
+        // Stop cleanly at list boundaries while holding the key; wrap only on fresh presses.
+        if (evt.repeat) {
+          return Math.max(0, Math.min(count - 1, next));
+        }
+        return (next + count) % count;
+      });
     } else if (evt.key === "Tab" && pathMode) {
       // Tab completes the selected path row (or the first suggestion).
       evt.preventDefault();
@@ -237,6 +290,22 @@ export function SearchModal({
 
   const hitCount = results.length;
 
+  const handleListPointerMove = (evt: React.PointerEvent<HTMLDivElement>) => {
+    const prev = lastPointerRef.current;
+    lastPointerRef.current = { x: evt.clientX, y: evt.clientY };
+    if (!prev) return;
+    // Require actual cursor travel (>= 2px) so list scrolling under a stationary
+    // cursor never hijacks keyboard selection.
+    if (Math.hypot(evt.clientX - prev.x, evt.clientY - prev.y) < 2) return;
+    navModeRef.current = "pointer";
+    const row = (evt.target as HTMLElement | null)?.closest<HTMLElement>("[data-index]");
+    if (!row) return;
+    const idx = Number(row.dataset.index);
+    if (Number.isInteger(idx) && idx >= 0 && idx < items.length) {
+      setSelectedIndex(idx);
+    }
+  };
+
   return (
     <div
       className="modal-backdrop"
@@ -257,6 +326,15 @@ export function SearchModal({
             className="search-input"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
+            onCompositionStart={() => {
+              isComposingRef.current = true;
+            }}
+            onCompositionEnd={(e) => {
+              isComposingRef.current = false;
+              const nextVal = e.currentTarget.value;
+              setQuery(nextVal);
+              setDebouncedQuery(nextVal);
+            }}
             placeholder="Search notes, pages, Chinese, or Pinyin..."
             spellCheck={false}
             autoCapitalize="off"
@@ -269,7 +347,11 @@ export function SearchModal({
           )}
         </div>
 
-        <div className="search-results" ref={listRef}>
+        <div
+          className="search-results"
+          ref={listRef}
+          onPointerMove={handleListPointerMove}
+        >
           {trimmed.length === 0 ? (
             <div className="search-empty">
               Type keywords, Chinese characters, or Pinyin initials (e.g.{" "}
@@ -287,7 +369,6 @@ export function SearchModal({
                 item={item}
                 index={index}
                 selected={index === activeIndex}
-                onHover={() => setSelectedIndex(index)}
                 onActivate={(altKey) => activate(item, altKey)}
               />
             ))
@@ -323,11 +404,10 @@ interface PaletteRowProps {
   item: PaletteItem;
   index: number;
   selected: boolean;
-  onHover: () => void;
   onActivate: (altKey: boolean) => void;
 }
 
-function PaletteRow({ item, index, selected, onHover, onActivate }: PaletteRowProps) {
+function PaletteRow({ item, index, selected, onActivate }: PaletteRowProps) {
   let icon: React.ReactNode;
   let title: React.ReactNode;
   let meta: React.ReactNode = null;
@@ -388,7 +468,6 @@ function PaletteRow({ item, index, selected, onHover, onActivate }: PaletteRowPr
       data-index={index}
       data-kind={item.type}
       className={`search-result-row ${selected ? "search-result-row--active" : ""} ${extraClass}`}
-      onMouseEnter={onHover}
       onClick={(evt) => onActivate(evt.altKey)}
     >
       <div className="search-result-head">
