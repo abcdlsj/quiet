@@ -3,6 +3,7 @@ import { flushSync } from "react-dom";
 import { PanelLeftOpen } from "lucide-react";
 import { api } from "./api";
 import { DocumentView } from "./components/DocumentView";
+import { ExternalFileView } from "./components/ExternalFileView";
 import { PromoteModal } from "./components/PromoteModal";
 import { QuickCaptureModal } from "./components/QuickCaptureModal";
 import { SearchModal } from "./components/SearchModal";
@@ -89,6 +90,7 @@ export function App() {
   const [promoteModalOpen, setPromoteModalOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [inlineCaptureTrigger, setInlineCaptureTrigger] = useState(0);
+  const [toast, setToast] = useState<{ id: number; message: string } | null>(null);
 
   const loadingMoreRef = useRef(false);
   const benchRanRef = useRef(false);
@@ -367,6 +369,70 @@ export function App() {
     },
     [navigate, openPeek]
   );
+
+  const showToast = useCallback((message: string) => {
+    setToast({ id: Date.now(), message });
+  }, []);
+
+  useEffect(() => {
+    if (!toast) return;
+    const timer = window.setTimeout(() => setToast(null), 5000);
+    return () => window.clearTimeout(timer);
+  }, [toast]);
+
+  // Opens any Markdown path: workspace documents as pages / stream entries,
+  // everything else as an in-place external file. Rust validates the path.
+  const openPath = useCallback(
+    async (path: string) => {
+      try {
+        const target = await api.resolveOpenPath(path);
+        if (target.kind === "external") {
+          navigate({ view: "external", path: target.path });
+        } else if (target.record.kind === "page") {
+          navigate({ view: "page", id: target.record.id });
+        } else {
+          navigate({ view: "stream", focusId: target.record.id });
+        }
+      } catch (err) {
+        showToast(`Can't open ${path}: ${String(err)}`);
+      }
+    },
+    [navigate, showToast]
+  );
+  const openPathRef = useRef(openPath);
+  openPathRef.current = openPath;
+
+  // Paths from argv / Finder "Open With" / `quiet <file>` are queued in Rust;
+  // drain once on mount and whenever Rust signals new ones.
+  useEffect(() => {
+    let active = true;
+    let unlisten: (() => void) | undefined;
+    const drain = () => {
+      api
+        .takePendingOpenPaths()
+        .then(async (paths) => {
+          for (const p of paths) {
+            if (!active) return;
+            await openPathRef.current(p);
+          }
+        })
+        .catch(() => {});
+    };
+    void api
+      .onOpenPathsPending(drain)
+      .then((fn) => {
+        if (active) unlisten = fn;
+        else fn();
+      })
+      .catch(() => {})
+      .finally(() => {
+        if (active) drain();
+      });
+    return () => {
+      active = false;
+      unlisten?.();
+    };
+  }, []);
 
   const expandPeek = useCallback(() => {
     if (!peekDocId) return;
@@ -757,6 +823,8 @@ export function App() {
                 }}
                 onOpenEntry={(rec, inPeek) => openPage(rec.id, inPeek)}
               />
+            ) : activeRoute.view === "external" ? (
+              <ExternalFileView path={activeRoute.path} onError={showToast} />
             ) : (
               <DocumentView
                 detail={activeDoc}
@@ -800,6 +868,9 @@ export function App() {
         open={searchOpen}
         onClose={() => setSearchOpen(false)}
         onSelectResult={handleSelectSearchResult}
+        pageTree={pageTree}
+        onSelectPage={openPage}
+        onOpenPath={(path) => void openPath(path)}
       />
 
       <QuickCaptureModal
@@ -824,6 +895,12 @@ export function App() {
         onClose={() => setPromoteModalOpen(false)}
         onPromote={handlePromoteStream}
       />
+
+      {toast && (
+        <div key={toast.id} className="toast" role="alert" onClick={() => setToast(null)}>
+          {toast.message}
+        </div>
+      )}
     </div>
   );
 }

@@ -1587,6 +1587,21 @@ kbd {
   -webkit-box-orient: vertical;
 }
 
+/* Path rows (Cmd+K "Open file" and completions): monospace so paths align. */
+.search-result-path {
+  font-family: var(--font-mono);
+  font-size: var(--text-meta);
+  font-weight: 400;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.search-result-row--muted .search-result-title,
+.search-result-row--muted .search-result-icon {
+  color: var(--ink-muted);
+}
+
 .search-mark {
   background: var(--highlight-bg);
   color: var(--highlight-ink);
@@ -2451,4 +2466,67 @@ button.doc-crumb:hover:not(:disabled) {
 
 .heatmap-legend span:last-child {
   margin-left: 3px;
+}
+
+/* External (out-of-workspace) file indicator: quiet, full path on one line. */
+.doc-external-badge {
+  min-width: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--text-meta);
+  line-height: var(--leading-meta);
+  color: var(--ink-muted);
+}
+
+.doc-external-badge svg {
+  flex-shrink: 0;
+}
+
+.doc-external-label {
+  flex-shrink: 0;
+  color: var(--ink-secondary);
+}
+
+.doc-external-path {
+  min-width: 0;
+  font-family: var(--font-mono);
+  font-size: var(--text-micro);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  /* Keep the file name visible when the path is truncated. */
+  direction: rtl;
+  text-align: left;
+}
+
+/* Transient error toast (bottom centre); click to dismiss. */
+.toast {
+  position: fixed;
+  left: 50%;
+  bottom: 24px;
+  z-index: 200;
+  max-width: min(560px, calc(100vw - 48px));
+  padding: 8px 14px;
+  border-radius: var(--radius-item);
+  background: var(--bg-elevated);
+  box-shadow: var(--shadow-popover);
+  font-size: var(--text-ui);
+  line-height: var(--leading-ui);
+  color: var(--ink-primary);
+  overflow-wrap: anywhere;
+  cursor: default;
+  transform: translateX(-50%);
+  animation: quiet-toast-in 160ms ease-out;
+}
+
+@keyframes quiet-toast-in {
+  from {
+    opacity: 0;
+    transform: translate(-50%, 6px);
+  }
+  to {
+    opacity: 1;
+    transform: translate(-50%, 0);
+  }
 }

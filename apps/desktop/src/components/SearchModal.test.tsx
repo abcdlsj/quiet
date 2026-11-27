@@ -1,19 +1,22 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { SearchModal } from "./SearchModal";
-import type { SearchResult } from "../types";
+import type { PageTreeNode, SearchResult } from "../types";
 
 const mockSearchDocuments = vi.fn();
+const mockCompletePath = vi.fn();
 
 vi.mock("../api", () => ({
   api: {
     searchDocuments: (...args: unknown[]) => mockSearchDocuments(...args),
+    completePath: (...args: unknown[]) => mockCompletePath(...args),
   },
 }));
 
 afterEach(() => {
   cleanup();
   mockSearchDocuments.mockReset();
+  mockCompletePath.mockReset();
 });
 
 const sampleResults: SearchResult[] = [
@@ -108,5 +111,115 @@ describe("SearchModal (Cmd+K)", () => {
 
     expect(onClose).toHaveBeenCalledTimes(1);
     expect(onSelect).not.toHaveBeenCalled();
+  });
+
+  it("offers an Open file row and completions for path queries", async () => {
+    mockSearchDocuments.mockResolvedValue({ results: sampleResults, elapsed_ms: 0.2 });
+    mockCompletePath.mockResolvedValue({
+      resolved: "/Users/me/notes/draft.md",
+      is_markdown_file: true,
+      entries: [
+        { display: "~/notes/drafts/", path: "/Users/me/notes/drafts", is_dir: true },
+        { display: "~/notes/draft.md", path: "/Users/me/notes/draft.md", is_dir: false },
+      ],
+    });
+    const onOpenPath = vi.fn();
+    const onClose = vi.fn();
+    render(
+      <SearchModal
+        open={true}
+        onClose={onClose}
+        onSelectResult={vi.fn()}
+        onOpenPath={onOpenPath}
+      />
+    );
+
+    const input = screen.getByPlaceholderText(/Search notes, pages/i);
+    fireEvent.change(input, { target: { value: "~/notes/draft.md" } });
+
+    await waitFor(() => {
+      expect(mockCompletePath).toHaveBeenCalledWith("~/notes/draft.md", 40);
+      expect(screen.getByText("Open draft.md")).toBeTruthy();
+    });
+    await waitFor(() => {
+      expect(document.querySelectorAll('[data-kind="search"]').length).toBe(2);
+    });
+    const kinds = [...document.querySelectorAll("[data-kind]")].map((el) =>
+      el.getAttribute("data-kind")
+    );
+    // Open file first, the folder completion next (exact file is not repeated), hits below.
+    expect(kinds).toEqual(["open-file", "completion", "search", "search"]);
+
+    fireEvent.keyDown(input, { key: "Enter" });
+    expect(onOpenPath).toHaveBeenCalledWith("~/notes/draft.md");
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it("Tab completes a folder and Enter on a folder descends instead of opening", async () => {
+    mockSearchDocuments.mockResolvedValue({ results: [], elapsed_ms: 0.1 });
+    mockCompletePath.mockImplementation(async (q: string) =>
+      q === "~/no"
+        ? {
+            resolved: "/Users/me/no",
+            is_markdown_file: false,
+            entries: [{ display: "~/notes/", path: "/Users/me/notes", is_dir: true }],
+          }
+        : { resolved: "/Users/me/notes/", is_markdown_file: false, entries: [] }
+    );
+    const onOpenPath = vi.fn();
+    render(
+      <SearchModal open={true} onClose={vi.fn()} onSelectResult={vi.fn()} onOpenPath={onOpenPath} />
+    );
+    const input = screen.getByPlaceholderText(/Search notes, pages/i) as HTMLInputElement;
+    fireEvent.change(input, { target: { value: "~/no" } });
+    await waitFor(() => expect(screen.getByText("~/notes/")).toBeTruthy());
+
+    fireEvent.keyDown(input, { key: "Tab" });
+    expect(input.value).toBe("~/notes/");
+    await waitFor(() => expect(mockCompletePath).toHaveBeenLastCalledWith("~/notes/", 40));
+
+    fireEvent.change(input, { target: { value: "~/no" } });
+    await waitFor(() => expect(screen.getByText("~/notes/")).toBeTruthy());
+    fireEvent.keyDown(input, { key: "Enter" });
+    expect(input.value).toBe("~/notes/");
+    expect(onOpenPath).not.toHaveBeenCalled();
+  });
+
+  it("matches workspace-relative page paths above search results", async () => {
+    mockSearchDocuments.mockResolvedValue({ results: sampleResults, elapsed_ms: 0.2 });
+    const tree: PageTreeNode[] = [
+      {
+        id: "PAGE_1",
+        rel_path: "pages/日食之影.md",
+        title: "日食之影",
+        excerpt: "",
+        sort_order: 0,
+        char_count: 0,
+        total_char_count: 0,
+        children: [],
+      },
+    ];
+    const onSelectPage = vi.fn();
+    render(
+      <SearchModal
+        open={true}
+        onClose={vi.fn()}
+        onSelectResult={vi.fn()}
+        pageTree={tree}
+        onSelectPage={onSelectPage}
+        onOpenPath={vi.fn()}
+      />
+    );
+    const input = screen.getByPlaceholderText(/Search notes, pages/i);
+    fireEvent.change(input, { target: { value: "pages/日食" } });
+    await waitFor(() => {
+      expect(document.querySelectorAll('[data-kind="search"]').length).toBe(1);
+    });
+    // Not a filesystem path, so no completion request.
+    expect(mockCompletePath).not.toHaveBeenCalled();
+    const first = document.querySelector("[data-kind]");
+    expect(first?.getAttribute("data-kind")).toBe("page-path");
+    fireEvent.keyDown(input, { key: "Enter" });
+    expect(onSelectPage).toHaveBeenCalledWith("PAGE_1", false);
   });
 });
