@@ -205,3 +205,12 @@ export interface FollowedExternalFile {
   title: string;
   added_ms: number;
 }
+
+/** System default Markdown app status (mirrors `default_handler::DefaultMarkdownStatus`). */
+export interface DefaultMarkdownStatus {
+  supported: boolean;
+  is_default: boolean;
+  current_handler: string | null;
+  bundle_id: string;
+  primary_uti: string;
+}

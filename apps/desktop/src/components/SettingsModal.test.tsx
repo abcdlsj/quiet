@@ -1,10 +1,43 @@
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { SettingsModal } from "./SettingsModal";
 import { DEFAULT_TYPOGRAPHY } from "../settings/typography";
 
+const mockGetDefaultMarkdownStatus = vi.fn();
+const mockSetDefaultMarkdownHandler = vi.fn();
+const mockOpenDefaultAppSettings = vi.fn();
+
+vi.mock("../api", () => ({
+  api: {
+    getDefaultMarkdownStatus: (...args: unknown[]) => mockGetDefaultMarkdownStatus(...args),
+    setDefaultMarkdownHandler: (...args: unknown[]) => mockSetDefaultMarkdownHandler(...args),
+    openDefaultAppSettings: (...args: unknown[]) => mockOpenDefaultAppSettings(...args),
+  },
+}));
+
+beforeEach(() => {
+  mockGetDefaultMarkdownStatus.mockResolvedValue({
+    supported: true,
+    is_default: false,
+    current_handler: "com.apple.TextEdit",
+    bundle_id: "app.quiet.desktop",
+    primary_uti: "net.daringfireball.markdown",
+  });
+  mockSetDefaultMarkdownHandler.mockResolvedValue({
+    supported: true,
+    is_default: true,
+    current_handler: "app.quiet.desktop",
+    bundle_id: "app.quiet.desktop",
+    primary_uti: "net.daringfireball.markdown",
+  });
+  mockOpenDefaultAppSettings.mockResolvedValue(undefined);
+});
+
 afterEach(() => {
   cleanup();
+  mockGetDefaultMarkdownStatus.mockReset();
+  mockSetDefaultMarkdownHandler.mockReset();
+  mockOpenDefaultAppSettings.mockReset();
 });
 
 function renderSettings(feedName: string, onChangeFeedName = vi.fn()) {
@@ -54,5 +87,51 @@ describe("Settings feed name", () => {
     const onChange = renderSettings("Threads");
     fireEvent.click(screen.getByRole("button", { name: /Reset to defaults/ }));
     expect(onChange).toHaveBeenCalledWith("Memos");
+  });
+});
+
+describe("Settings default Markdown app", () => {
+  it("shows Set as default button and switches to Default badge on success", async () => {
+    renderSettings("Memos");
+
+    const btn = await screen.findByRole("button", { name: "Set as default" });
+    expect(screen.getByText(/currently TextEdit/)).toBeTruthy();
+
+    fireEvent.click(btn);
+    await waitFor(() => {
+      expect(mockSetDefaultMarkdownHandler).toHaveBeenCalledTimes(1);
+      expect(screen.getByRole("status").textContent).toContain("Default");
+    });
+  });
+
+  it("shows Default badge immediately when already the default handler", async () => {
+    mockGetDefaultMarkdownStatus.mockResolvedValue({
+      supported: true,
+      is_default: true,
+      current_handler: "app.quiet.desktop",
+      bundle_id: "app.quiet.desktop",
+      primary_uti: "net.daringfireball.markdown",
+    });
+
+    renderSettings("Memos");
+    await waitFor(() => {
+      expect(screen.getByRole("status").textContent).toContain("Default");
+    });
+    expect(screen.queryByRole("button", { name: "Set as default" })).toBeNull();
+  });
+
+  it("shows a helpful error and System Settings fallback if registration fails", async () => {
+    mockSetDefaultMarkdownHandler.mockRejectedValue(
+      new Error("Quiet.app is not registered with macOS Launch Services yet (OSStatus -10814).")
+    );
+
+    renderSettings("Memos");
+    const btn = await screen.findByRole("button", { name: "Set as default" });
+    fireEvent.click(btn);
+
+    const fallback = await screen.findByRole("button", { name: "Open System Settings" });
+    expect(screen.getByRole("alert").textContent).toContain("-10814");
+    fireEvent.click(fallback);
+    expect(mockOpenDefaultAppSettings).toHaveBeenCalledTimes(1);
   });
 });

@@ -7,6 +7,7 @@ import type {
   ActivityHeatmap,
   ActivityScope,
   AssetUploadResult,
+  DefaultMarkdownStatus,
   DocumentDetail,
   DocumentRecord,
   ExternalDocument,
@@ -206,6 +207,18 @@ export const api = {
 
   pickMarkdownFile(): Promise<string | null> {
     return invoke<string | null>("pick_markdown_file");
+  },
+
+  getDefaultMarkdownStatus(): Promise<DefaultMarkdownStatus> {
+    return invoke<DefaultMarkdownStatus>("get_default_markdown_status");
+  },
+
+  setDefaultMarkdownHandler(): Promise<DefaultMarkdownStatus> {
+    return invoke<DefaultMarkdownStatus>("set_default_markdown_handler");
+  },
+
+  openDefaultAppSettings(): Promise<void> {
+    return invoke<void>("open_default_app_settings");
   },
 
   onDragDropHover(handler: (hovering: boolean) => void): Promise<UnlistenFn> {

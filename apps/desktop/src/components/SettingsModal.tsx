@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
-import { Monitor, Moon, RotateCcw, Sun, X } from "lucide-react";
-import type { ThemeMode } from "../types";
+import { Check, ExternalLink, Monitor, Moon, RotateCcw, Sun, X } from "lucide-react";
+import { api } from "../api";
+import type { DefaultMarkdownStatus, ThemeMode } from "../types";
 import {
   CONTENT_FONT_PRESETS,
   CONTENT_LEADING_RANGE,
@@ -178,6 +179,13 @@ export function SettingsModal({
               <p className="settings-preview-body">{PREVIEW_TEXT}</p>
             </div>
           </section>
+
+          <section className="settings-section" aria-labelledby="settings-system">
+            <h3 id="settings-system" className="settings-section-title">
+              System
+            </h3>
+            <DefaultMarkdownRow open={open} />
+          </section>
         </div>
 
         <footer className="settings-footer">
@@ -321,6 +329,134 @@ function FontRow({
           </option>
         ))}
       </select>
+    </div>
+  );
+}
+
+function shortHandlerLabel(bundleId: string): string {
+  const seg = bundleId.split(".").filter(Boolean).pop();
+  return seg || bundleId;
+}
+
+/**
+ * One-click registration of Quiet as the macOS default Markdown viewer/editor,
+ * with live status detection and a System Settings fallback if registration fails.
+ */
+function DefaultMarkdownRow({ open }: { open: boolean }) {
+  const [status, setStatus] = useState<DefaultMarkdownStatus | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    let active = true;
+    setLoading(true);
+    setError(null);
+    api
+      .getDefaultMarkdownStatus()
+      .then((res) => {
+        if (active) setStatus(res);
+      })
+      .catch(() => {
+        if (active) setStatus(null);
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [open]);
+
+  const handleSetDefault = async () => {
+    if (busy) return;
+    setBusy(true);
+    setError(null);
+    try {
+      const next = await api.setDefaultMarkdownHandler();
+      setStatus(next);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleOpenSettings = async () => {
+    try {
+      await api.openDefaultAppSettings();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    }
+  };
+
+  const supported = status ? status.supported : true;
+  const isDefault = Boolean(status?.is_default);
+
+  let hint: string;
+  if (loading && !status) {
+    hint = "Checking current system default…";
+  } else if (!supported) {
+    hint = "One-click default registration is available on macOS.";
+  } else if (isDefault) {
+    hint = "Quiet opens .md and .markdown files by default.";
+  } else if (status?.current_handler) {
+    hint = `Open .md files in Quiet on double-click (currently ${shortHandlerLabel(
+      status.current_handler
+    )}).`;
+  } else {
+    hint = "Open .md and .markdown files in Quiet when double-clicked in Finder.";
+  }
+
+  return (
+    <div className="settings-row settings-row--stacked settings-row--last">
+      <div className="settings-row-main">
+        <div className="settings-row-text">
+          <span className="settings-row-label">Default Markdown app</span>
+          <span
+            className="settings-row-hint"
+            title={status?.current_handler ?? undefined}
+          >
+            {hint}
+          </span>
+        </div>
+
+        {supported &&
+          (isDefault ? (
+            <span
+              className="quiet-badge settings-default-badge"
+              data-color="green"
+              role="status"
+            >
+              <Check size={ICON_SM} strokeWidth={ICON_STROKE} />
+              <span>Default</span>
+            </span>
+          ) : (
+            <button
+              type="button"
+              className="pill-btn"
+              disabled={busy || (loading && !status)}
+              onClick={() => void handleSetDefault()}
+            >
+              {busy ? "Setting…" : "Set as default"}
+            </button>
+          ))}
+      </div>
+
+      {error && (
+        <div className="settings-default-error" role="alert">
+          <p className="settings-default-error-text">{error}</p>
+          <button
+            type="button"
+            className="pill-btn settings-default-fallback"
+            onClick={() => void handleOpenSettings()}
+          >
+            <ExternalLink size={ICON_SM} strokeWidth={ICON_STROKE} />
+            <span>Open System Settings</span>
+          </button>
+        </div>
+      )}
     </div>
   );
 }

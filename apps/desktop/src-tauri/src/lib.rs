@@ -3,6 +3,10 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, RwLock};
 use std::time::Instant;
 
+mod default_handler;
+
+use default_handler::DefaultMarkdownStatus;
+
 use quiet_core::external::{
     complete_markdown_path, has_markdown_extension, read_external_document, save_external_document,
     validate_markdown_file,
@@ -766,6 +770,33 @@ async fn pick_markdown_file() -> Result<Option<String>, String> {
     }
 }
 
+#[tauri::command]
+async fn get_default_markdown_status(app: AppHandle) -> Result<DefaultMarkdownStatus, String> {
+    let bundle_id = app.config().identifier.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        default_handler::get_default_markdown_status(&bundle_id)
+    })
+    .await
+    .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+async fn set_default_markdown_handler(app: AppHandle) -> Result<DefaultMarkdownStatus, String> {
+    let bundle_id = app.config().identifier.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        default_handler::set_default_markdown_handler(&bundle_id)
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+async fn open_default_app_settings() -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(default_handler::open_default_app_settings)
+        .await
+        .map_err(|e| e.to_string())?
+}
+
 /// Queues paths for the WebView, notifies it, and brings the window forward.
 fn request_open_paths(app: &AppHandle, paths: Vec<String>) {
     if paths.is_empty() {
@@ -981,6 +1012,9 @@ pub fn run() {
             unfollow_external_file,
             import_external_to_inbox,
             pick_markdown_file,
+            get_default_markdown_status,
+            set_default_markdown_handler,
+            open_default_app_settings,
         ])
         .build(tauri::generate_context!())
         .expect("error while building quiet desktop")

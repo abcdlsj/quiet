@@ -38,7 +38,11 @@
         "role": "Editor",
         "rank": "Alternate",
         "mimeType": "text/markdown",
-        "contentTypes": ["net.daringfireball.markdown"]
+        "contentTypes": [
+          "net.daringfireball.markdown",
+          "public.markdown",
+          "net.ia.markdown"
+        ]
       }
     ],
     "icon": [
