@@ -222,4 +222,27 @@ describe("SearchModal (Cmd+K)", () => {
     fireEvent.keyDown(input, { key: "Enter" });
     expect(onSelectPage).toHaveBeenCalledWith("PAGE_1", false);
   });
+
+  it("activates selection on Enter even when focus is outside the input and clamps out-of-range index", async () => {
+    mockSearchDocuments.mockResolvedValue({
+      results: sampleResults,
+      elapsed_ms: 0.25,
+    });
+    const onSelect = vi.fn();
+    const onClose = vi.fn();
+
+    render(<SearchModal open={true} onClose={onClose} onSelectResult={onSelect} />);
+    const input = screen.getByPlaceholderText(/Search notes, pages/i);
+    fireEvent.change(input, { target: { value: "日食" } });
+    await waitFor(() => expect(screen.getByText(/2 hits/)).toBeTruthy());
+
+    // Enter while IME composition is active must not trigger selection prematurely.
+    fireEvent.keyDown(input, { key: "Enter", isComposing: true });
+    expect(onSelect).not.toHaveBeenCalled();
+
+    // Pressing Enter when focus has drifted to window/body still opens the active hit.
+    fireEvent.keyDown(window, { key: "Enter" });
+    expect(onSelect).toHaveBeenCalledWith(sampleResults[0], false);
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
 });

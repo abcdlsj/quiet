@@ -1279,11 +1279,10 @@ export function App() {
         openPeek(result.id);
         return;
       }
-      if (result.kind === "page") {
-        navigate({ view: "page", id: result.id });
-      } else {
-        navigate({ view: "stream", focusId: result.id });
-      }
+      // Open both pages and stream entries directly in full document view so
+      // pressing Enter in Cmd+K always jumps straight to the matched note
+      // (even when the stream is in card-grid mode or the item is unpaginated).
+      navigate({ view: "page", id: result.id });
     },
     [navigate, openPeek]
   );

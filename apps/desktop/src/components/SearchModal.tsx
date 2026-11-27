@@ -154,15 +154,15 @@ export function SearchModal({
     return out;
   }, [completion, onSelectPage, pageTree, pathMode, results, trimmed]);
 
+  const activeIndex = items.length === 0 ? 0 : Math.min(selectedIndex, items.length - 1);
+
   // Keep the keyboard selection in view.
   useEffect(() => {
     const el = listRef.current?.querySelector<HTMLElement>(
-      `[data-index="${selectedIndex}"]`
+      `[data-index="${activeIndex}"]`
     );
     el?.scrollIntoView?.({ block: "nearest" });
-  }, [selectedIndex]);
-
-  if (presence === "unmounted") return null;
+  }, [activeIndex]);
 
   const completeTo = (display: string) => {
     setQuery(display);
@@ -194,31 +194,46 @@ export function SearchModal({
     }
   };
 
-  const handleKeyDown = (evt: React.KeyboardEvent) => {
+  const keyHandlerRef = useRef<(evt: KeyboardEvent) => void>(() => {});
+  keyHandlerRef.current = (evt: KeyboardEvent) => {
+    // Do not hijack keys while an IME (Chinese/Japanese/Korean) composition is active.
+    if (evt.isComposing || evt.keyCode === 229) return;
     const count = items.length;
     if (evt.key === "Escape") {
       evt.preventDefault();
+      evt.stopPropagation();
       onClose();
     } else if (evt.key === "ArrowDown") {
       evt.preventDefault();
-      setSelectedIndex((idx) => (count === 0 ? 0 : (idx + 1) % count));
+      setSelectedIndex((idx) => (count === 0 ? 0 : (Math.min(idx, count - 1) + 1) % count));
     } else if (evt.key === "ArrowUp") {
       evt.preventDefault();
-      setSelectedIndex((idx) => (count === 0 ? 0 : (idx - 1 + count) % count));
+      setSelectedIndex((idx) => (count === 0 ? 0 : (Math.min(idx, count - 1) - 1 + count) % count));
     } else if (evt.key === "Tab" && pathMode) {
       // Tab completes the selected path row (or the first suggestion).
       evt.preventDefault();
-      const selected = items[selectedIndex];
+      const selected = items[activeIndex];
       const target =
         selected?.type === "completion"
           ? selected
           : items.find((it) => it.type === "completion");
       if (target?.type === "completion") completeTo(target.display);
-    } else if (evt.key === "Enter" && items[selectedIndex]) {
+    } else if (evt.key === "Enter" && items[activeIndex]) {
       evt.preventDefault();
-      activate(items[selectedIndex], evt.altKey);
+      evt.stopPropagation();
+      activate(items[activeIndex], evt.altKey);
     }
   };
+
+  // Listen on window while open so Enter/Arrows/Esc work even if focus drifts outside the input.
+  useEffect(() => {
+    if (!open) return;
+    const onKeyDown = (evt: KeyboardEvent) => keyHandlerRef.current(evt);
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [open]);
+
+  if (presence === "unmounted") return null;
 
   const hitCount = results.length;
 
@@ -233,7 +248,7 @@ export function SearchModal({
       aria-modal="true"
       aria-label="Quick Search"
     >
-      <div className="search-modal" onKeyDown={handleKeyDown}>
+      <div className="search-modal">
         <div className="search-input-row">
           <Search size={ICON} strokeWidth={ICON_STROKE} className="search-input-icon" />
           <input
@@ -271,7 +286,7 @@ export function SearchModal({
                 key={item.key}
                 item={item}
                 index={index}
-                selected={index === selectedIndex}
+                selected={index === activeIndex}
                 onHover={() => setSelectedIndex(index)}
                 onActivate={(altKey) => activate(item, altKey)}
               />
