@@ -422,7 +422,7 @@ function splitTableRow(line: string): string[] {
 function parseInline(text: string): JSONContent[] {
   const result: JSONContent[] = [];
   const tokenRegex =
-    /(`[^`]+`|\[[^\]]+\]\([^)]+\)|\*\*[^*]+\*\*|~~[^~]+~~|==[^=]+==|\*[^*]+\*)/g;
+    /(`[^`]+`|\[[^\]]+\]\((?:<[^>]+>|[^)]+)\)|\*\*[^*]+\*\*|~~[^~]+~~|==[^=]+==|\*[^*]+\*)/g;
 
   let lastIndex = 0;
   let match: RegExpExecArray | null;
@@ -440,12 +440,13 @@ function parseInline(text: string): JSONContent[] {
         marks: [{ type: "code" }],
       });
     } else if (token.startsWith("[")) {
-      const linkMatch = /^\[([^\]]+)\]\(([^)]+)\)$/.exec(token);
+      const linkMatch = /^\[([^\]]+)\]\((?:<([^>]+)>|([^)]+))\)$/.exec(token);
       if (linkMatch) {
+        const href = linkMatch[2] ?? linkMatch[3] ?? "";
         result.push({
           type: "text",
           text: linkMatch[1],
-          marks: [{ type: "link", attrs: { href: linkMatch[2] } }],
+          marks: [{ type: "link", attrs: { href } }],
         });
       } else {
         result.push({ type: "text", text: token });
@@ -706,9 +707,12 @@ function serializeInline(nodes?: JSONContent[]): string {
           case "highlight":
             text = `==${text}==`;
             break;
-          case "link":
-            text = `[${text}](${String(mark.attrs?.href ?? "")})`;
+          case "link": {
+            const href = String(mark.attrs?.href ?? "");
+            const wrapped = /[()]/.test(href) ? `<${href}>` : href;
+            text = `[${text}](${wrapped})`;
             break;
+          }
         }
       }
     }

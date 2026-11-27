@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { EditorContent, useEditor } from "@tiptap/react";
+import CodeBlockLowlight from "@tiptap/extension-code-block-lowlight";
 import StarterKit from "@tiptap/starter-kit";
 import Highlight from "@tiptap/extension-highlight";
 import Link from "@tiptap/extension-link";
@@ -8,6 +9,7 @@ import Placeholder from "@tiptap/extension-placeholder";
 import { TableKit } from "@tiptap/extension-table";
 import TaskItem from "@tiptap/extension-task-item";
 import TaskList from "@tiptap/extension-task-list";
+import { common, createLowlight } from "lowlight";
 
 import { ImageLightbox } from "./components/ImageLightbox";
 import { SelectionBubbleMenu } from "./components/SelectionBubbleMenu";
@@ -17,7 +19,13 @@ import { HeadingIndicatorExtension } from "./extensions/HeadingIndicatorExtensio
 import { QuietImageExtension } from "./extensions/QuietImageExtension";
 import { ViewBlockExtension } from "./extensions/ViewBlockExtension";
 import { ImeSyncController } from "./imeGuard";
-import { hasLinkModifier, linkModifierKey, linkOpenHint, toOpenableUrl } from "./links";
+import {
+  hasLinkModifier,
+  isInternalMarkdownHref,
+  linkModifierKey,
+  linkOpenHint,
+  toOpenableUrl,
+} from "./links";
 import {
   markdownToTiptap,
   mergeExternalViewUpdates,
@@ -27,11 +35,22 @@ import type { EditorCanvasProps } from "./types";
 
 const defaultResolveAssetUrl = (src: string) => src;
 
+const lowlight = createLowlight(common);
+lowlight.registerAlias({
+  go: ["golang"],
+  javascript: ["jsx", "mjs", "cjs"],
+  typescript: ["tsx", "mts"],
+  bash: ["sh", "zsh", "shell"],
+  ini: ["toml"],
+});
+
 interface LinkHover {
   /** Raw `href` as written in the Markdown. */
   href: string;
   /** Normalized URL when the link may be opened externally, else `null`. */
   url: string | null;
+  /** True when the link targets an internal workspace Markdown page. */
+  internal: boolean;
   /** Viewport x of the editor column, where the status pill sits. */
   left: number;
 }
@@ -43,10 +62,42 @@ function linkAt(root: HTMLElement, target: EventTarget | null): HTMLAnchorElemen
   return link instanceof HTMLAnchorElement && root.contains(link) ? link : null;
 }
 
+const IMAGE_EXT_RE = /\.(png|jpe?g|webp|gif|svg|avif|bmp|tiff?)$/i;
+
+function isImageFile(file: File): boolean {
+  return file.type.startsWith("image/") || IMAGE_EXT_RE.test(file.name);
+}
+
+function isTiffFile(file: File): boolean {
+  return file.type === "image/tiff" || /\.tiff?$/i.test(file.name);
+}
+
+function extractPastedImageFiles(data: DataTransfer | null | undefined): File[] {
+  if (!data) return [];
+  const files: File[] = [];
+  const seen = new Set<string>();
+  const push = (f: File | null) => {
+    if (!f || !isImageFile(f)) return;
+    const key = `${f.name}:${f.size}:${f.type}`;
+    if (seen.has(key)) return;
+    seen.add(key);
+    files.push(f);
+  };
+  for (const item of Array.from(data.items ?? [])) {
+    if (item.kind === "file") {
+      push(item.getAsFile());
+    }
+  }
+  for (const file of Array.from(data.files ?? [])) {
+    push(file);
+  }
+  return files;
+}
+
 function inferImageExt(file: File): string {
   const fromName = file.name.split(".").pop()?.toLowerCase();
-  if (fromName && /^[a-z0-9]{2,5}$/.test(fromName)) {
-    return fromName;
+  if (fromName && /^(png|jpe?g|webp|gif|svg|avif|bmp|tiff?)$/.test(fromName)) {
+    return fromName === "jpeg" ? "jpg" : fromName;
   }
   switch (file.type) {
     case "image/png":
@@ -61,6 +112,8 @@ function inferImageExt(file: File): string {
       return "svg";
     case "image/avif":
       return "avif";
+    case "image/tiff":
+      return "tiff";
     default:
       return "png";
   }
@@ -74,11 +127,13 @@ export function EditorCanvas({
   saveDebounceMs = 450,
   onSave,
   onUploadImage,
+  onReadClipboardImage,
   onQueryView,
   resolveAssetUrl = defaultResolveAssetUrl,
   onTypingActivity,
   onBlur,
   onOpenLink,
+  onOpenInternalLink,
   autoFocus = false,
 }: EditorCanvasProps) {
   const [lightbox, setLightbox] = useState<{ src: string; alt: string } | null>(
@@ -94,6 +149,8 @@ export function EditorCanvas({
   onSaveRef.current = onSave;
   const onUploadImageRef = useRef(onUploadImage);
   onUploadImageRef.current = onUploadImage;
+  const onReadClipboardImageRef = useRef(onReadClipboardImage);
+  onReadClipboardImageRef.current = onReadClipboardImage;
   const resolveAssetUrlRef = useRef(resolveAssetUrl);
   resolveAssetUrlRef.current = resolveAssetUrl;
   const onTypingActivityRef = useRef(onTypingActivity);
@@ -102,6 +159,10 @@ export function EditorCanvas({
   onBlurRef.current = onBlur;
   const onOpenLinkRef = useRef(onOpenLink);
   onOpenLinkRef.current = onOpenLink;
+  const onOpenInternalLinkRef = useRef(onOpenInternalLink);
+  onOpenInternalLinkRef.current = onOpenInternalLink;
+  const readOnlyRef = useRef(readOnly);
+  readOnlyRef.current = readOnly;
 
   // Tracks last markdown synchronized with disk/parent to distinguish self-updates
   // from external CLI / Agent updates.
@@ -167,44 +228,78 @@ export function EditorCanvas({
     [applyExternalMarkdown, saveDebounceMs]
   );
 
-  // Zero-base64 binary image ingestion pipeline (DESIGN.md §8.1)
-  const ingestImageFiles = useCallback(async (files: File[]) => {
-    const handler = onUploadImageRef.current;
+  const insertCanonicalImage = useCallback((canonicalSrc: string, alt = "") => {
     const ed = editorRef.current;
-    if (!handler || !ed || ed.isDestroyed || files.length === 0) return;
-
-    setUploadingCount((c) => c + files.length);
-    try {
-      for (const file of files) {
-        const buffer = await file.arrayBuffer();
-        const bytes = new Uint8Array(buffer);
-        const ext = inferImageExt(file);
-        const canonicalSrc = await handler(bytes, ext, file.type || "image/png");
-        const displaySrc = resolveAssetUrlRef.current(canonicalSrc);
-        const alt = file.name.replace(/\.[^.]+$/, "");
-
-        ed.chain()
-          .focus()
-          .insertContent({
-            type: "image",
-            attrs: {
-              src: displaySrc,
-              canonicalSrc,
-              alt,
-            },
-          })
-          .run();
-      }
-    } finally {
-      setUploadingCount((c) => Math.max(0, c - files.length));
-    }
+    if (!ed || ed.isDestroyed) return;
+    const displaySrc = resolveAssetUrlRef.current(canonicalSrc);
+    ed.chain()
+      .focus()
+      .insertContent({
+        type: "image",
+        attrs: {
+          src: displaySrc,
+          canonicalSrc,
+          alt,
+        },
+      })
+      .run();
   }, []);
+
+  // Zero-base64 binary image ingestion pipeline (DESIGN.md §8.1)
+  const ingestImageFiles = useCallback(
+    async (files: File[]) => {
+      const handler = onUploadImageRef.current;
+      const ed = editorRef.current;
+      if (!handler || !ed || ed.isDestroyed || files.length === 0) return;
+
+      setUploadingCount((c) => c + files.length);
+      try {
+        for (const file of files) {
+          const buffer = await file.arrayBuffer();
+          const bytes = new Uint8Array(buffer);
+          const ext = inferImageExt(file);
+          const canonicalSrc = await handler(bytes, ext, file.type || "image/png");
+          const rawAlt = file.name.replace(/\.[^.]+$/, "");
+          const alt = /^image$/i.test(rawAlt) ? "" : rawAlt;
+          insertCanonicalImage(canonicalSrc, alt);
+        }
+      } catch (err) {
+        console.error("Failed to ingest image:", err);
+      } finally {
+        setUploadingCount((c) => Math.max(0, c - files.length));
+      }
+    },
+    [insertCanonicalImage]
+  );
+
+  const ingestNativeClipboardImage = useCallback(async () => {
+    const reader = onReadClipboardImageRef.current;
+    const ed = editorRef.current;
+    if (!reader || !ed || ed.isDestroyed) return;
+
+    setUploadingCount((c) => c + 1);
+    try {
+      const canonicalSrc = await reader();
+      if (canonicalSrc) {
+        insertCanonicalImage(canonicalSrc, "");
+      }
+    } catch (err) {
+      console.error("Failed to read clipboard image:", err);
+    } finally {
+      setUploadingCount((c) => Math.max(0, c - 1));
+    }
+  }, [insertCanonicalImage]);
 
   const extensions = useMemo(
     () => [
       StarterKit.configure({
         heading: { levels: [1, 2, 3, 4, 5, 6] },
         link: false,
+        codeBlock: false,
+      }),
+      CodeBlockLowlight.configure({
+        lowlight,
+        defaultLanguage: "plaintext",
       }),
       Highlight,
       Link.configure({
@@ -275,7 +370,9 @@ export function EditorCanvas({
             if (!href) return null;
             if (prev?.href === href) return prev;
             const left = rootRef.current?.getBoundingClientRect().left ?? 0;
-            return { href, url: toOpenableUrl(href), left };
+            const url = toOpenableUrl(href);
+            const internal = !url && isInternalMarkdownHref(href);
+            return { href, url, internal, left };
           });
           return false;
         },
@@ -289,24 +386,47 @@ export function EditorCanvas({
           return false;
         },
         mousedown: (view, evt) => {
-          // Keep the caret where it is on Cmd/Ctrl+click on a link.
-          if (evt.button !== 0 || !hasLinkModifier(evt)) return false;
+          // Keep the caret where it is on Cmd/Ctrl+click (or read-only click on internal links).
+          if (evt.button !== 0) return false;
           const link = linkAt(view.dom, evt.target);
-          if (!link || !onOpenLinkRef.current) return false;
-          evt.preventDefault();
-          return true;
+          if (!link) return false;
+          const rawHref = link.getAttribute("href");
+          const canOpenInternal =
+            isInternalMarkdownHref(rawHref) && Boolean(onOpenInternalLinkRef.current);
+          const canOpenExternal = Boolean(toOpenableUrl(rawHref) && onOpenLinkRef.current);
+          if (
+            (hasLinkModifier(evt) && (canOpenExternal || canOpenInternal)) ||
+            (readOnlyRef.current && canOpenInternal)
+          ) {
+            evt.preventDefault();
+            return true;
+          }
+          return false;
         },
         click: (view, evt) => {
           const link = linkAt(view.dom, evt.target);
           if (link) {
             // Never let the webview navigate itself (read-only views have live anchors).
             evt.preventDefault();
-            if (evt.button === 0 && hasLinkModifier(evt)) {
+            if (evt.button === 0) {
               // `getAttribute`, not `link.href`: relative hrefs must not resolve
               // against the app origin and become "http" URLs.
-              const url = toOpenableUrl(link.getAttribute("href"));
-              if (url) onOpenLinkRef.current?.(url);
-              return true;
+              const rawHref = link.getAttribute("href");
+              const url = toOpenableUrl(rawHref);
+              if (url && hasLinkModifier(evt)) {
+                onOpenLinkRef.current?.(url);
+                return true;
+              }
+              if (
+                rawHref &&
+                !url &&
+                isInternalMarkdownHref(rawHref) &&
+                onOpenInternalLinkRef.current &&
+                (hasLinkModifier(evt) || readOnlyRef.current)
+              ) {
+                onOpenInternalLinkRef.current(rawHref, evt.altKey);
+                return true;
+              }
             }
             return false;
           }
@@ -322,23 +442,44 @@ export function EditorCanvas({
         },
       },
       handlePaste: (_view, evt) => {
-        if (readOnly || !onUploadImageRef.current) return false;
-        const items = Array.from(evt.clipboardData?.items ?? []);
-        const imageFiles = items
-          .filter((item) => item.kind === "file" && item.type.startsWith("image/"))
-          .map((item) => item.getAsFile())
-          .filter((f): f is File => f !== null);
-        if (imageFiles.length === 0) return false;
+        if (readOnlyRef.current) return false;
+        const canUpload = Boolean(onUploadImageRef.current);
+        const canReadNative = Boolean(onReadClipboardImageRef.current);
+        if (!canUpload && !canReadNative) return false;
 
-        evt.preventDefault();
-        void ingestImageFiles(imageFiles);
-        return true;
+        const imageFiles = extractPastedImageFiles(evt.clipboardData);
+        if (imageFiles.length > 0) {
+          // macOS WKWebView often exposes screenshots as TIFF; prefer native reader to save clean PNG.
+          if (canReadNative && imageFiles.every(isTiffFile)) {
+            evt.preventDefault();
+            void ingestNativeClipboardImage();
+            return true;
+          }
+          if (canUpload) {
+            evt.preventDefault();
+            void ingestImageFiles(imageFiles);
+            return true;
+          }
+        }
+
+        // macOS WKWebView often omits raw screenshot / Preview image bytes from DOM clipboardData.
+        // Fall back to the native OS clipboard reader when there is no plain text being pasted.
+        if (canReadNative) {
+          const plainText = evt.clipboardData?.getData("text/plain") ?? "";
+          const htmlText = evt.clipboardData?.getData("text/html") ?? "";
+          const hasOnlyImageHtml = Boolean(htmlText) && /<img\b/i.test(htmlText);
+          if (!plainText && (!htmlText || hasOnlyImageHtml)) {
+            evt.preventDefault();
+            void ingestNativeClipboardImage();
+            return true;
+          }
+        }
+
+        return false;
       },
       handleDrop: (_view, evt) => {
-        if (readOnly || !onUploadImageRef.current) return false;
-        const files = Array.from(evt.dataTransfer?.files ?? []).filter((f) =>
-          f.type.startsWith("image/")
-        );
+        if (readOnlyRef.current || !onUploadImageRef.current) return false;
+        const files = Array.from(evt.dataTransfer?.files ?? []).filter(isImageFile);
         if (files.length === 0) return false;
 
         evt.preventDefault();
@@ -410,7 +551,12 @@ export function EditorCanvas({
     };
   }, []);
 
-  const linkArmed = Boolean(linkModifierHeld && linkHover?.url && onOpenLink);
+  const canActivateHover = Boolean(
+    (linkHover?.url && onOpenLink) || (linkHover?.internal && onOpenInternalLink)
+  );
+  const linkArmed = Boolean(
+    canActivateHover && (linkModifierHeld || (readOnly && linkHover?.internal))
+  );
 
   // Flush any pending save cleanly on unmount.
   useEffect(() => {
@@ -445,7 +591,7 @@ export function EditorCanvas({
             data-armed={linkArmed ? "true" : undefined}
           >
             <span className="quiet-link-status-url">{linkHover.href}</span>
-            {linkHover.url && onOpenLink && !linkArmed && (
+            {canActivateHover && !linkArmed && (
               <span className="quiet-link-status-hint">{linkOpenHint()}</span>
             )}
           </div>,

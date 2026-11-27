@@ -194,6 +194,49 @@ query:
     });
   });
 
+  it("falls back to native clipboard image reader when WebView clipboardData is empty", async () => {
+    const onReadClipboardImage = vi
+      .fn()
+      .mockResolvedValue("assets/cd/cdef0123456789cdef0123456789cdef0123456789cdef0123456789cdef0123.png");
+
+    render(
+      <EditorCanvas
+        documentId="doc-native-img"
+        markdown={"Paste screenshot here.\n"}
+        onReadClipboardImage={onReadClipboardImage}
+        resolveAssetUrl={(src) =>
+          `quiet-asset://localhost/${src.replace(/^assets\//, "")}`
+        }
+      />
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText("Paste screenshot here.")).toBeTruthy();
+    });
+
+    const pm = document.querySelector(".quiet-prosemirror") as HTMLElement;
+    const pasteEvent = new Event("paste", { bubbles: true, cancelable: true });
+    Object.defineProperty(pasteEvent, "clipboardData", {
+      value: {
+        getData: () => "",
+        items: [],
+        files: [],
+      },
+    });
+    pm.dispatchEvent(pasteEvent);
+
+    await waitFor(() => {
+      expect(onReadClipboardImage).toHaveBeenCalledTimes(1);
+    });
+
+    await waitFor(() => {
+      const img = document.querySelector("img.quiet-editor-image") as HTMLImageElement | null;
+      expect(img).toBeTruthy();
+      expect(img?.getAttribute("src")).toContain("quiet-asset://localhost/cd/");
+      expect(img?.getAttribute("data-canonical-src")).toContain("assets/cd/");
+    });
+  });
+
   it("renders GitHub alerts as callouts with icon + title and keeps the source on save", async () => {
     const md = "> [!TIP]\n> Press Cmd+K to search.\n\n> [!CAUTION]\n> Irreversible.\n";
     render(<EditorCanvas documentId="doc-callout" markdown={md} />);

@@ -24,6 +24,20 @@ export function isOpenableUrl(href: string | null | undefined): boolean {
   return toOpenableUrl(href) !== null;
 }
 
+/**
+ * Returns `true` when `href` is a local/workspace Markdown link (e.g.
+ * `pages/Archive/Shopee.md`, `./subpage.md`, `Notes.markdown#section`),
+ * rejecting anchors and all explicit URI schemes (`http:`, `javascript:`, ...).
+ */
+export function isInternalMarkdownHref(href: string | null | undefined): boolean {
+  if (!href) return false;
+  const trimmed = href.trim();
+  if (!trimmed || trimmed.startsWith("#")) return false;
+  if (/^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(trimmed)) return false;
+  const pathPart = trimmed.split("#")[0].split("?")[0].trim().toLowerCase();
+  return pathPart.endsWith(".md") || pathPart.endsWith(".markdown");
+}
+
 /** `true` on macOS (Cmd is the link modifier there, Ctrl elsewhere). */
 export function isMacPlatform(nav: Pick<Navigator, "platform" | "userAgent"> | undefined =
   typeof navigator === "undefined" ? undefined : navigator): boolean {

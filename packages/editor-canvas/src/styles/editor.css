@@ -65,7 +65,10 @@
  * heading visually binds to the text it introduces. */
 .quiet-prosemirror h1,
 .quiet-prosemirror h2,
-.quiet-prosemirror h3 {
+.quiet-prosemirror h3,
+.quiet-prosemirror h4,
+.quiet-prosemirror h5,
+.quiet-prosemirror h6 {
   font-weight: 600;
   color: var(--ink-primary);
   text-wrap: balance;
@@ -89,6 +92,23 @@
   font-size: var(--text-h3);
   line-height: 1.5;
   margin: 1.3em 0 0.3em;
+}
+
+.quiet-prosemirror h4 {
+  font-size: 1em;
+  line-height: 1.55;
+  margin: 1.15em 0 0.25em;
+}
+
+.quiet-prosemirror h5,
+.quiet-prosemirror h6 {
+  font-size: 0.94em;
+  line-height: 1.55;
+  margin: 1em 0 0.25em;
+}
+
+.quiet-prosemirror h6 {
+  color: var(--ink-secondary);
 }
 
 .quiet-prosemirror .quiet-heading-active::before {
@@ -298,7 +318,7 @@
 
 .quiet-prosemirror code {
   font-family: var(--font-mono);
-  font-size: 0.85em;
+  font-size: 0.88em;
   padding: 0.15em 0.4em;
   border-radius: 4px;
   background: var(--bg-sidebar);
@@ -378,15 +398,172 @@
   background: var(--bg-sidebar);
   overflow-x: auto;
   font-family: var(--font-mono);
-  font-size: 13px;
+  font-size: 0.875em;
   line-height: 1.65;
   tab-size: 4;
 }
 
 .quiet-prosemirror pre code {
+  font-size: inherit;
   padding: 0;
   background: transparent;
   box-shadow: none;
+}
+
+/* Calm syntax highlighting tokens (lowlight / highlight.js) */
+.quiet-prosemirror pre .hljs-comment,
+.quiet-prosemirror pre .hljs-quote {
+  color: var(--ink-muted);
+  font-style: italic;
+}
+
+.quiet-prosemirror pre .hljs-keyword,
+.quiet-prosemirror pre .hljs-selector-tag,
+.quiet-prosemirror pre .hljs-subst {
+  color: #a626a4;
+  font-weight: 500;
+}
+
+.quiet-prosemirror pre .hljs-number,
+.quiet-prosemirror pre .hljs-literal,
+.quiet-prosemirror pre .hljs-variable,
+.quiet-prosemirror pre .hljs-template-variable,
+.quiet-prosemirror pre .hljs-tag .hljs-attr {
+  color: #986801;
+}
+
+.quiet-prosemirror pre .hljs-string,
+.quiet-prosemirror pre .hljs-doctag,
+.quiet-prosemirror pre .hljs-regexp {
+  color: #50a14f;
+}
+
+.quiet-prosemirror pre .hljs-title,
+.quiet-prosemirror pre .hljs-section,
+.quiet-prosemirror pre .hljs-selector-id {
+  color: #4078f2;
+  font-weight: 500;
+}
+
+.quiet-prosemirror pre .hljs-type,
+.quiet-prosemirror pre .hljs-class .hljs-title,
+.quiet-prosemirror pre .hljs-built_in,
+.quiet-prosemirror pre .hljs-builtin-name {
+  color: #c18401;
+}
+
+.quiet-prosemirror pre .hljs-attr,
+.quiet-prosemirror pre .hljs-attribute,
+.quiet-prosemirror pre .hljs-meta {
+  color: #0184bc;
+}
+
+.quiet-prosemirror pre .hljs-symbol,
+.quiet-prosemirror pre .hljs-bullet,
+.quiet-prosemirror pre .hljs-link {
+  color: #e45649;
+}
+
+.quiet-prosemirror pre .hljs-addition {
+  color: #2f7d4f;
+  background: rgba(68, 131, 97, 0.1);
+}
+
+.quiet-prosemirror pre .hljs-deletion {
+  color: #c4322b;
+  background: rgba(212, 76, 71, 0.1);
+}
+
+[data-theme="dark"] .quiet-prosemirror pre .hljs-keyword,
+[data-theme="dark"] .quiet-prosemirror pre .hljs-selector-tag,
+[data-theme="dark"] .quiet-prosemirror pre .hljs-subst {
+  color: #c678dd;
+}
+
+[data-theme="dark"] .quiet-prosemirror pre .hljs-number,
+[data-theme="dark"] .quiet-prosemirror pre .hljs-literal,
+[data-theme="dark"] .quiet-prosemirror pre .hljs-variable,
+[data-theme="dark"] .quiet-prosemirror pre .hljs-template-variable,
+[data-theme="dark"] .quiet-prosemirror pre .hljs-tag .hljs-attr {
+  color: #d19a66;
+}
+
+[data-theme="dark"] .quiet-prosemirror pre .hljs-string,
+[data-theme="dark"] .quiet-prosemirror pre .hljs-doctag,
+[data-theme="dark"] .quiet-prosemirror pre .hljs-regexp {
+  color: #98c379;
+}
+
+[data-theme="dark"] .quiet-prosemirror pre .hljs-title,
+[data-theme="dark"] .quiet-prosemirror pre .hljs-section,
+[data-theme="dark"] .quiet-prosemirror pre .hljs-selector-id {
+  color: #61afef;
+}
+
+[data-theme="dark"] .quiet-prosemirror pre .hljs-type,
+[data-theme="dark"] .quiet-prosemirror pre .hljs-class .hljs-title,
+[data-theme="dark"] .quiet-prosemirror pre .hljs-built_in,
+[data-theme="dark"] .quiet-prosemirror pre .hljs-builtin-name {
+  color: #e5c07b;
+}
+
+[data-theme="dark"] .quiet-prosemirror pre .hljs-attr,
+[data-theme="dark"] .quiet-prosemirror pre .hljs-attribute,
+[data-theme="dark"] .quiet-prosemirror pre .hljs-meta {
+  color: #56b6c2;
+}
+
+[data-theme="dark"] .quiet-prosemirror pre .hljs-symbol,
+[data-theme="dark"] .quiet-prosemirror pre .hljs-bullet,
+[data-theme="dark"] .quiet-prosemirror pre .hljs-link {
+  color: #e06c75;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root[data-theme="system"] .quiet-prosemirror pre .hljs-keyword,
+  :root[data-theme="system"] .quiet-prosemirror pre .hljs-selector-tag,
+  :root[data-theme="system"] .quiet-prosemirror pre .hljs-subst {
+    color: #c678dd;
+  }
+
+  :root[data-theme="system"] .quiet-prosemirror pre .hljs-number,
+  :root[data-theme="system"] .quiet-prosemirror pre .hljs-literal,
+  :root[data-theme="system"] .quiet-prosemirror pre .hljs-variable,
+  :root[data-theme="system"] .quiet-prosemirror pre .hljs-template-variable,
+  :root[data-theme="system"] .quiet-prosemirror pre .hljs-tag .hljs-attr {
+    color: #d19a66;
+  }
+
+  :root[data-theme="system"] .quiet-prosemirror pre .hljs-string,
+  :root[data-theme="system"] .quiet-prosemirror pre .hljs-doctag,
+  :root[data-theme="system"] .quiet-prosemirror pre .hljs-regexp {
+    color: #98c379;
+  }
+
+  :root[data-theme="system"] .quiet-prosemirror pre .hljs-title,
+  :root[data-theme="system"] .quiet-prosemirror pre .hljs-section,
+  :root[data-theme="system"] .quiet-prosemirror pre .hljs-selector-id {
+    color: #61afef;
+  }
+
+  :root[data-theme="system"] .quiet-prosemirror pre .hljs-type,
+  :root[data-theme="system"] .quiet-prosemirror pre .hljs-class .hljs-title,
+  :root[data-theme="system"] .quiet-prosemirror pre .hljs-built_in,
+  :root[data-theme="system"] .quiet-prosemirror pre .hljs-builtin-name {
+    color: #e5c07b;
+  }
+
+  :root[data-theme="system"] .quiet-prosemirror pre .hljs-attr,
+  :root[data-theme="system"] .quiet-prosemirror pre .hljs-attribute,
+  :root[data-theme="system"] .quiet-prosemirror pre .hljs-meta {
+    color: #56b6c2;
+  }
+
+  :root[data-theme="system"] .quiet-prosemirror pre .hljs-symbol,
+  :root[data-theme="system"] .quiet-prosemirror pre .hljs-bullet,
+  :root[data-theme="system"] .quiet-prosemirror pre .hljs-link {
+    color: #e06c75;
+  }
 }
 
 .quiet-prosemirror hr {
@@ -400,7 +577,8 @@
   width: 100%;
   border-collapse: collapse;
   margin: 12px 0 18px;
-  font-size: var(--text-ui);
+  font-size: 0.9em;
+  line-height: 1.55;
 }
 
 .quiet-prosemirror table:not(.quiet-view-table) th,
@@ -412,7 +590,7 @@
 }
 
 .quiet-prosemirror table:not(.quiet-view-table) th {
-  font-size: var(--text-meta);
+  font-size: 0.92em;
   font-weight: 600;
   color: var(--ink-secondary);
 }

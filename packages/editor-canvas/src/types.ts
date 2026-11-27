@@ -60,6 +60,12 @@ export interface EditorCanvasProps {
   onSave?: (markdown: string) => Promise<void> | void;
   /** Called on image paste/drop with raw binary bytes (never base64). */
   onUploadImage?: AssetUploadHandler;
+  /**
+   * Optional native clipboard fallback (e.g. Tauri Rust clipboard reader) used when
+   * WebView `clipboardData` omits OS screenshot / TIFF image bytes. Returns the
+   * canonical `assets/...` path if an image was read and saved, or `null`.
+   */
+  onReadClipboardImage?: () => Promise<string | null>;
   /** Called for `mode: query` declarative view blocks. */
   onQueryView?: ViewQueryHandler;
   /** Converts canonical `assets/<shard>/<hash>.<ext>` into display URL (e.g. `quiet-asset://localhost/...`). */
@@ -74,6 +80,12 @@ export interface EditorCanvasProps {
    * URL; plain clicks keep editing. Without it, links never open.
    */
   onOpenLink?: (url: string) => void;
+  /**
+   * Opens an internal workspace Markdown link (e.g. `[Subpage](pages/Foo/Bar.md)`).
+   * Called on Cmd/Ctrl+click (or plain click in read-only mode); `openInPeek` is
+   * true when Option/Alt is also held.
+   */
+  onOpenInternalLink?: (href: string, openInPeek: boolean) => void;
   /** Optional autoFocus flag (defaults to false to honor DESIGN.md §7.1). */
   autoFocus?: boolean;
 }

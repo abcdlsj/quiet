@@ -1,6 +1,13 @@
 export { EditorCanvas } from "./EditorCanvas";
+export { ImageLightbox } from "./components/ImageLightbox";
 export { ImeSyncController } from "./imeGuard";
-export { hasLinkModifier, isMacPlatform, isOpenableUrl, toOpenableUrl } from "./links";
+export {
+  hasLinkModifier,
+  isInternalMarkdownHref,
+  isMacPlatform,
+  isOpenableUrl,
+  toOpenableUrl,
+} from "./links";
 export {
   extractViewBlocks,
   markdownToTiptap,
