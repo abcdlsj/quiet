@@ -130,6 +130,66 @@
   margin-bottom: 0;
 }
 
+/* GitHub-style callouts: `[data-callout]` selects the per-kind accent tokens. */
+.quiet-prosemirror .quiet-callout {
+  --callout-ink: var(--callout-note-ink);
+  --callout-bar: var(--callout-note-bar);
+  --callout-bg: var(--callout-note-bg);
+  margin: 0 0 var(--paragraph-gap);
+  padding: 10px 14px 10px 13px;
+  border-left: 3px solid var(--callout-bar);
+  border-radius: 0 var(--radius-item) var(--radius-item) 0;
+  background: var(--callout-bg);
+  color: var(--ink-primary);
+}
+
+.quiet-prosemirror .quiet-callout[data-callout="tip"] {
+  --callout-ink: var(--callout-tip-ink);
+  --callout-bar: var(--callout-tip-bar);
+  --callout-bg: var(--callout-tip-bg);
+}
+
+.quiet-prosemirror .quiet-callout[data-callout="important"] {
+  --callout-ink: var(--callout-important-ink);
+  --callout-bar: var(--callout-important-bar);
+  --callout-bg: var(--callout-important-bg);
+}
+
+.quiet-prosemirror .quiet-callout[data-callout="warning"] {
+  --callout-ink: var(--callout-warning-ink);
+  --callout-bar: var(--callout-warning-bar);
+  --callout-bg: var(--callout-warning-bg);
+}
+
+.quiet-prosemirror .quiet-callout[data-callout="caution"] {
+  --callout-ink: var(--callout-caution-ink);
+  --callout-bar: var(--callout-caution-bar);
+  --callout-bg: var(--callout-caution-bg);
+}
+
+.quiet-callout-title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 4px;
+  color: var(--callout-ink);
+  font-family: var(--font-ui);
+  font-size: var(--text-ui);
+  line-height: var(--leading-ui);
+  font-weight: 600;
+  user-select: none;
+}
+
+.quiet-callout-title svg {
+  flex-shrink: 0;
+}
+
+/* The React node view wraps the editable children in one extra element. */
+.quiet-callout-body > :last-child,
+.quiet-callout-body > [data-node-view-content-react] > :last-child {
+  margin-bottom: 0;
+}
+
 /* Lists: compact item rhythm (0.25em) inside a block that keeps paragraph spacing. */
 .quiet-prosemirror ul,
 .quiet-prosemirror ol {

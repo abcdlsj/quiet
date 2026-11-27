@@ -11,6 +11,7 @@ import TaskList from "@tiptap/extension-task-list";
 import { ImageLightbox } from "./components/ImageLightbox";
 import { SelectionBubbleMenu } from "./components/SelectionBubbleMenu";
 import { BlockMoveExtension } from "./extensions/BlockMoveExtension";
+import { CalloutExtension } from "./extensions/CalloutExtension";
 import { HeadingIndicatorExtension } from "./extensions/HeadingIndicatorExtension";
 import { QuietImageExtension } from "./extensions/QuietImageExtension";
 import { ViewBlockExtension } from "./extensions/ViewBlockExtension";
@@ -196,6 +197,7 @@ export function EditorCanvas({
         table: { resizable: false },
       }),
       TaskList,
+      CalloutExtension,
       TaskItem.configure({ nested: true }),
       QuietImageExtension,
       ViewBlockExtension.configure({

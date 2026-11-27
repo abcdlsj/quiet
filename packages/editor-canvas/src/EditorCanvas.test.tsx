@@ -192,4 +192,21 @@ query:
       expect(img?.getAttribute("data-canonical-src")).toContain("assets/ab/");
     });
   });
+
+  it("renders GitHub alerts as callouts with icon + title and keeps the source on save", async () => {
+    const md = "> [!TIP]\n> Press Cmd+K to search.\n\n> [!CAUTION]\n> Irreversible.\n";
+    render(<EditorCanvas documentId="doc-callout" markdown={md} />);
+
+    await waitFor(() => {
+      expect(document.querySelectorAll(".quiet-callout")).toHaveLength(2);
+    });
+    const [tip, caution] = Array.from(document.querySelectorAll(".quiet-callout"));
+    expect(tip.getAttribute("data-callout")).toBe("tip");
+    expect(tip.querySelector(".quiet-callout-title")?.textContent).toBe("Tip");
+    expect(tip.querySelector(".quiet-callout-title svg")).toBeTruthy();
+    expect(tip.querySelector(".quiet-callout-body")?.textContent).toBe("Press Cmd+K to search.");
+    expect(caution.getAttribute("data-callout")).toBe("caution");
+    // The `[!TIP]` marker is syntax, never visible text.
+    expect(screen.queryByText(/\[!TIP\]/)).toBeNull();
+  });
 });

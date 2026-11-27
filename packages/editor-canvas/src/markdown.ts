@@ -168,6 +168,17 @@ function parseBlocks(
         quoteLines.push(lines[i].trim().replace(/^>\s?/, ""));
         i += 1;
       }
+      // GitHub alert (`> [!NOTE]` alone on the first quote line) -> callout.
+      const marker = matchCalloutMarker(quoteLines[0]);
+      if (marker) {
+        const inner = parseBlocks(quoteLines.slice(1), resolveAssetUrl);
+        nodes.push({
+          type: "callout",
+          attrs: { kind: marker.kind, marker: marker.marker },
+          content: inner.length > 0 ? inner : [{ type: "paragraph" }],
+        });
+        continue;
+      }
       const inner = parseBlocks(quoteLines, resolveAssetUrl);
       nodes.push({
         type: "blockquote",
@@ -222,6 +233,31 @@ function parseBlocks(
   }
 
   return nodes;
+}
+
+/** GitHub alert types, in GitHub's documented order. */
+export const CALLOUT_KINDS = ["note", "tip", "important", "warning", "caution"] as const;
+export type CalloutKind = (typeof CALLOUT_KINDS)[number];
+
+/**
+ * Matches a GitHub alert marker line (`[!NOTE]`, case-insensitive, nothing else
+ * on the line). `marker` keeps the spelling as written so a lower-case
+ * `[!note]` round-trips byte for byte.
+ */
+export function matchCalloutMarker(
+  line: string | undefined
+): { kind: CalloutKind; marker: string } | null {
+  const match = /^\[!([A-Za-z]+)\]$/.exec((line ?? "").trim());
+  if (!match) return null;
+  const kind = match[1].toLowerCase() as CalloutKind;
+  return CALLOUT_KINDS.includes(kind) ? { kind, marker: match[1] } : null;
+}
+
+function calloutMarkerFor(attrs: Record<string, unknown> | undefined): string {
+  const kind = String(attrs?.kind ?? "note").toLowerCase();
+  const safeKind = (CALLOUT_KINDS as readonly string[]).includes(kind) ? kind : "note";
+  const marker = String(attrs?.marker ?? "");
+  return marker.toLowerCase() === safeKind ? marker : safeKind.toUpperCase();
 }
 
 type ListKind = "taskList" | "bulletList" | "orderedList";
@@ -489,6 +525,16 @@ function serializeBlock(node: JSONContent, indentLevel: number): string | null {
         .split("\n")
         .map((l) => (l ? `> ${l}` : ">"))
         .join("\n");
+    }
+    case "callout": {
+      const inner = (node.content ?? [])
+        .map((child) => serializeBlock(child, 0))
+        .filter((s): s is string => s !== null)
+        .join("\n\n");
+      const lines = [`[!${calloutMarkerFor(node.attrs)}]`];
+      // An empty callout is a lone marker line (the placeholder paragraph has no text).
+      if (inner) lines.push(...inner.split("\n"));
+      return lines.map((l) => (l ? `> ${l}` : ">")).join("\n");
     }
     case "codeBlock": {
       const lang = String(node.attrs?.language ?? "").trim();

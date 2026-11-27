@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  matchCalloutMarker,
   markdownToTiptap,
   mergeExternalViewUpdates,
   tiptapToMarkdown,
@@ -97,6 +98,32 @@ rows:
 人类手写的收尾段落。
 `,
   },
+  {
+    name: "GitHub-style callouts (all five kinds, multi-paragraph, lower-case marker)",
+    markdown: `> [!NOTE]
+> Useful information that users should know.
+
+> [!TIP]
+> Helpful advice with **bold** and a [link](https://github.com).
+
+> [!IMPORTANT]
+> Key information.
+>
+> - first point
+> - second point
+
+> [!WARNING]
+> Urgent info
+> on two lines.
+
+> [!caution]
+> Lower-case markers stay lower-case.
+
+> [!NOTE]
+
+> Plain quote stays a blockquote.
+`,
+  },
 ];
 
 describe("clean Markdown <-> Tiptap round-trip serializer", () => {
@@ -139,5 +166,55 @@ describe("mergeExternalViewUpdates", () => {
     const local = "# Doc\n\nHuman line.\n";
     const external = "# Doc\n\nDifferent external prose.\n";
     expect(mergeExternalViewUpdates(base, local, external)).toBeNull();
+  });
+});
+
+describe("GitHub-style callouts", () => {
+  it("parses `> [!KIND]` blockquotes into callout nodes with their kind", () => {
+    const doc = markdownToTiptap(
+      "> [!TIP]\n> Use the CLI.\n\n> [!WARNING]\n> Careful.\n\n> Just a quote.\n"
+    );
+    const blocks = doc.content ?? [];
+    expect(blocks.map((b) => b.type)).toEqual(["callout", "callout", "blockquote"]);
+    expect(blocks[0].attrs).toEqual({ kind: "tip", marker: "TIP" });
+    expect(blocks[0].content?.[0]).toEqual({
+      type: "paragraph",
+      content: [{ type: "text", text: "Use the CLI." }],
+    });
+    expect(blocks[1].attrs?.kind).toBe("warning");
+  });
+
+  it("only treats a lone, known marker on the first quote line as a callout", () => {
+    const types = (md: string) => (markdownToTiptap(md).content ?? []).map((b) => b.type);
+    expect(types("> [!NOTE] inline text\n")).toEqual(["blockquote"]);
+    expect(types("> [!DANGER]\n> Unknown kind.\n")).toEqual(["blockquote"]);
+    expect(types("> Intro\n> [!NOTE]\n")).toEqual(["blockquote"]);
+    expect(types(">   [!Note]  \n> Mixed case.\n")).toEqual(["callout"]);
+  });
+
+  it("serializes edited callouts back to GitHub syntax", () => {
+    const md = tiptapToMarkdown({
+      type: "doc",
+      content: [
+        {
+          type: "callout",
+          attrs: { kind: "important", marker: "" },
+          content: [
+            { type: "paragraph", content: [{ type: "text", text: "First." }] },
+            { type: "paragraph", content: [{ type: "text", text: "Second." }] },
+          ],
+        },
+        { type: "callout", attrs: { kind: "bogus" }, content: [{ type: "paragraph" }] },
+      ],
+    });
+    expect(md).toBe("> [!IMPORTANT]\n> First.\n>\n> Second.\n\n> [!NOTE]\n");
+  });
+
+  it("matchCalloutMarker accepts the GitHub set case-insensitively", () => {
+    expect(matchCalloutMarker("[!CAUTION]")).toEqual({ kind: "caution", marker: "CAUTION" });
+    expect(matchCalloutMarker(" [!tip] ")).toEqual({ kind: "tip", marker: "tip" });
+    expect(matchCalloutMarker("[!INFO]")).toBeNull();
+    expect(matchCalloutMarker("[NOTE]")).toBeNull();
+    expect(matchCalloutMarker(undefined)).toBeNull();
   });
 });

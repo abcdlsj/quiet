@@ -43,6 +43,24 @@
   --badge-rose-bg: #faf1f5;
   --badge-rose-ink: #c14c8a;
 
+  /* GitHub-style callouts (`> [!NOTE]` ...): accent ink for the title/icon,
+   * a solid left bar, and a faint same-hue wash behind the body. */
+  --callout-note-ink: #1f6fbf;
+  --callout-note-bar: #2383e2;
+  --callout-note-bg: rgba(35, 131, 226, 0.07);
+  --callout-tip-ink: #2f7d4f;
+  --callout-tip-bar: #448361;
+  --callout-tip-bg: rgba(68, 131, 97, 0.08);
+  --callout-important-ink: #7c4dbb;
+  --callout-important-bar: #9065b0;
+  --callout-important-bg: rgba(144, 101, 176, 0.08);
+  --callout-warning-ink: #b25b00;
+  --callout-warning-bar: #d9730d;
+  --callout-warning-bg: rgba(217, 115, 13, 0.08);
+  --callout-caution-ink: #c4322b;
+  --callout-caution-bar: #d44c47;
+  --callout-caution-bg: rgba(212, 76, 71, 0.08);
+
   /* Activity heatmap: empty cell + 4-step single-hue green ramp (from the badge
    * green). Steps validated for monotone lightness and >= 2:1 contrast of the
    * first step against --bg-canvas. */
@@ -142,6 +160,23 @@
   --badge-rose-bg: #38242e;
   --badge-rose-ink: #d47aa8;
 
+  /* Callouts (dark) */
+  --callout-note-ink: #5aa7ef;
+  --callout-note-bar: #3b8fe0;
+  --callout-note-bg: rgba(59, 143, 224, 0.12);
+  --callout-tip-ink: #6ab089;
+  --callout-tip-bar: #4f9a6f;
+  --callout-tip-bg: rgba(106, 176, 137, 0.12);
+  --callout-important-ink: #b088cc;
+  --callout-important-bar: #9b6fc0;
+  --callout-important-bg: rgba(176, 136, 204, 0.13);
+  --callout-warning-ink: #e59a4c;
+  --callout-warning-bar: #d9822b;
+  --callout-warning-bg: rgba(229, 154, 76, 0.12);
+  --callout-caution-ink: #ec6a62;
+  --callout-caution-bar: #df5b52;
+  --callout-caution-bg: rgba(236, 106, 98, 0.12);
+
   /* Activity heatmap (dark): ramp brightens with activity. */
   --heat-0: #262626;
   --heat-1: #2f5a40;
@@ -186,6 +221,23 @@
     --badge-purple-ink: #b088cc;
     --badge-rose-bg: #38242e;
     --badge-rose-ink: #d47aa8;
+
+    /* Callouts (dark) */
+    --callout-note-ink: #5aa7ef;
+    --callout-note-bar: #3b8fe0;
+    --callout-note-bg: rgba(59, 143, 224, 0.12);
+    --callout-tip-ink: #6ab089;
+    --callout-tip-bar: #4f9a6f;
+    --callout-tip-bg: rgba(106, 176, 137, 0.12);
+    --callout-important-ink: #b088cc;
+    --callout-important-bar: #9b6fc0;
+    --callout-important-bg: rgba(176, 136, 204, 0.13);
+    --callout-warning-ink: #e59a4c;
+    --callout-warning-bar: #d9822b;
+    --callout-warning-bg: rgba(229, 154, 76, 0.12);
+    --callout-caution-ink: #ec6a62;
+    --callout-caution-bar: #df5b52;
+    --callout-caution-bg: rgba(236, 106, 98, 0.12);
 
     /* Activity heatmap (dark): ramp brightens with activity. */
     --heat-0: #262626;
