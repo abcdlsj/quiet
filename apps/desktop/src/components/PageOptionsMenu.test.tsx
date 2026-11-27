@@ -7,9 +7,18 @@ afterEach(() => {
 });
 
 describe("PageOptionsMenu", () => {
-  it("opens from the ⋯ button and reports font and width changes", () => {
+  const base = { font: "default" as const, width: "default" as const, showSubpages: true, showOutline: false };
+
+  it("opens from the ⋯ button and reports font, width, subpages, and outline changes", () => {
     const onChange = vi.fn();
-    render(<PageOptionsMenu display={{ font: "default", width: "default" }} onChange={onChange} />);
+    render(
+      <PageOptionsMenu
+        display={base}
+        onChange={onChange}
+        showSubpagesToggle
+        showOutlineToggle
+      />
+    );
     expect(screen.queryByRole("dialog")).toBeNull();
 
     fireEvent.click(screen.getByRole("button", { name: "Page options" }));
@@ -20,14 +29,18 @@ describe("PageOptionsMenu", () => {
     expect(widths.getByRole("radio", { name: "Default" }).getAttribute("aria-checked")).toBe("true");
 
     fireEvent.click(screen.getByRole("radio", { name: "Serif" }));
-    expect(onChange).toHaveBeenLastCalledWith({ font: "serif", width: "default" });
+    expect(onChange).toHaveBeenLastCalledWith({ ...base, font: "serif" });
     fireEvent.click(screen.getByRole("radio", { name: "Wide" }));
-    expect(onChange).toHaveBeenLastCalledWith({ font: "default", width: "wide" });
+    expect(onChange).toHaveBeenLastCalledWith({ ...base, width: "wide" });
+    fireEvent.click(screen.getByRole("switch", { name: "Show subpages" }));
+    expect(onChange).toHaveBeenLastCalledWith({ ...base, showSubpages: false });
+    fireEvent.click(screen.getByRole("switch", { name: "Floating outline" }));
+    expect(onChange).toHaveBeenLastCalledWith({ ...base, showOutline: true });
   });
 
   it("hides the width control in the side peek and closes on Escape", () => {
     render(
-      <PageOptionsMenu display={{ font: "mono", width: "default" }} onChange={vi.fn()} showWidth={false} />
+      <PageOptionsMenu display={{ ...base, font: "mono" }} onChange={vi.fn()} showWidth={false} />
     );
     fireEvent.click(screen.getByRole("button", { name: "Page options" }));
     expect(screen.queryByRole("radio", { name: "Wide" })).toBeNull();

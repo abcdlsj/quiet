@@ -15,6 +15,7 @@ import {
   X,
 } from "lucide-react";
 import { api } from "../api";
+import { readNativeClipboardImage } from "../utils/clipboardImage";
 import { openLink } from "../utils/links";
 import type { DocumentDetail, PageTreeNode } from "../types";
 import { ICON, ICON_SM, ICON_STROKE } from "../ui/icons";
@@ -24,8 +25,11 @@ import { prefersReducedMotion } from "../state/motion";
 import { PageOptionsMenu } from "./PageOptionsMenu";
 import { PageProperties } from "./PageProperties";
 import { pageDisplayFromMeta, pageFontStack, type PageDisplay } from "../settings/pageDisplay";
+import { FloatingOutline } from "./FloatingOutline";
 import { SubpagesSection } from "./SubpagesSection";
 import { useFeedName } from "../settings/feedName";
+import { useDateFormat } from "../settings/dateFormat";
+import { useMetadataVisibility } from "../settings/metadataVisibility";
 
 interface DocumentViewProps {
   detail: DocumentDetail | null;
@@ -37,12 +41,18 @@ interface DocumentViewProps {
   onSaveDocument?: (id: string, bodyMarkdown: string, title?: string) => Promise<void>;
   /** Persists per-page display options (page "⋯" menu) into the page's frontmatter. */
   onSetPageDisplay?: (id: string, display: PageDisplay) => Promise<void>;
+  /** Updates created_at / updated_at timestamps for this document. */
+  onUpdateTimestamp?: (id: string, field: "created" | "updated", nextMs: number) => Promise<void>;
+  /** Deletes this page (and any nested child pages) or thread. */
+  onDeleteDocument?: (id: string, title: string, childCount: number) => Promise<void>;
+  /** Opens an internal `.md` link clicked inside the editor. */
+  onOpenInternalLink?: (href: string, currentRelPath: string, openInPeek: boolean) => void;
   onCreateSubpage?: (parentId: string) => Promise<void>;
   onClosePeek?: () => void;
   onExpandPeek?: () => void;
   /** Page tree used to render the ancestor breadcrumb trail. */
   pageTree?: PageTreeNode[];
-  /** Navigates to the note feed timeline (breadcrumb root for stream notes). */
+  /** Navigates to the note feed timeline (breadcrumb root for threads). */
   onOpenStream?: () => void;
 }
 
@@ -74,6 +84,9 @@ export function DocumentView({
   onSelectPage,
   onSaveDocument,
   onSetPageDisplay,
+  onUpdateTimestamp,
+  onDeleteDocument,
+  onOpenInternalLink,
   onCreateSubpage,
   onClosePeek,
   onExpandPeek,
@@ -81,6 +94,8 @@ export function DocumentView({
   onOpenStream,
 }: DocumentViewProps) {
   const feedName = useFeedName();
+  const dateFormat = useDateFormat();
+  const metadataVisibility = useMetadataVisibility();
   // Shown immediately while the frontmatter write is in flight.
   const [pendingDisplay, setPendingDisplay] = useState<{ id: string; display: PageDisplay } | null>(
     null
@@ -202,11 +217,12 @@ export function DocumentView({
   };
 
   return (
-    <div
-      ref={scrollRef}
-      className={`canvas-scroll ${calmTyping ? "canvas-scroll--calm" : ""}`}
-      onMouseMove={handlePointerWake}
-    >
+    <div className="doc-shell">
+      <div
+        ref={scrollRef}
+        className={`canvas-scroll ${calmTyping ? "canvas-scroll--calm" : ""}`}
+        onMouseMove={handlePointerWake}
+      >
       <div
         ref={measureRef}
         className="doc-measure"
@@ -239,13 +255,32 @@ export function DocumentView({
               ))
             )}
             <span className="doc-crumb doc-crumb--current" aria-current="page">
-              {record.title || (record.kind === "stream" ? formatTimestamp(record.created_ms) : "Untitled")}
+              {record.title ||
+                (record.kind === "stream" ? formatTimestamp(record.created_ms, dateFormat) : "Untitled")}
             </span>
           </nav>
 
           <div className="doc-topbar-actions">
             {!readOnly && onSetPageDisplay && (
-              <PageOptionsMenu display={display} onChange={changeDisplay} showWidth={!isPeek} />
+              <PageOptionsMenu
+                display={display}
+                onChange={changeDisplay}
+                showWidth={!isPeek}
+                showSubpagesToggle={record.kind === "page" && children.length > 0}
+                showOutlineToggle={!isPeek}
+                onDelete={
+                  onDeleteDocument
+                    ? () =>
+                        void onDeleteDocument(
+                          record.id,
+                          record.title || record.rel_path,
+                          children.length
+                        )
+                    : undefined
+                }
+                deleteLabel={record.kind === "stream" ? `Delete ${feedName.toLowerCase()}` : "Delete page"}
+                childCount={children.length}
+              />
             )}
             {isPeek && onExpandPeek && (
               <button
@@ -280,7 +315,9 @@ export function DocumentView({
               type="text"
               className="doc-title-input"
               value={titleDraft}
-              placeholder={record.kind === "stream" ? formatTimestamp(record.created_ms) : "Untitled"}
+              placeholder={
+                record.kind === "stream" ? formatTimestamp(record.created_ms, dateFormat) : "Untitled"
+              }
               onChange={(e) => setTitleDraft(e.target.value)}
               onBlur={commitTitleIfChanged}
               onKeyDown={(e) => {
@@ -292,7 +329,14 @@ export function DocumentView({
             />
           )}
 
-          <PageProperties record={record} />
+          <PageProperties
+            record={record}
+            onUpdateTimestamp={
+              readOnly || !onUpdateTimestamp
+                ? undefined
+                : (field, nextMs) => void onUpdateTimestamp(record.id, field, nextMs)
+            }
+          />
         </header>
 
         <EditorCanvas
@@ -306,24 +350,32 @@ export function DocumentView({
               : (nextMd) => onSaveDocument(record.id, nextMd)
           }
           onUploadImage={readOnly ? undefined : handleUploadImage}
+          onReadClipboardImage={readOnly ? undefined : readNativeClipboardImage}
           onQueryView={handleQueryView}
           resolveAssetUrl={resolveDesktopAssetUrl}
           onTypingActivity={handleTypingActivity}
           onOpenLink={openLink}
+          onOpenInternalLink={
+            onOpenInternalLink
+              ? (href, inPeek) => onOpenInternalLink(href, record.rel_path, inPeek)
+              : undefined
+          }
         />
 
-        {/* Automatic borderless child chapters list for parent pages (DESIGN.md §7.2) */}
-        {record.kind === "page" && (children.length > 0 || (!readOnly && onCreateSubpage)) && (
-          <SubpagesSection
-            pageId={record.id}
-            children={children}
-            scrollRef={scrollRef}
-            onSelectPage={onSelectPage}
-            onCreateSubpage={
-              !readOnly && onCreateSubpage ? (pid) => void onCreateSubpage(pid) : undefined
-            }
-          />
-        )}
+        {/* Automatic borderless child chapters list for parent pages (DESIGN.md §7.2); toggleable per page */}
+        {record.kind === "page" &&
+          display.showSubpages &&
+          (children.length > 0 || (!readOnly && onCreateSubpage)) && (
+            <SubpagesSection
+              pageId={record.id}
+              children={children}
+              scrollRef={scrollRef}
+              onSelectPage={onSelectPage}
+              onCreateSubpage={
+                !readOnly && onCreateSubpage ? (pid) => void onCreateSubpage(pid) : undefined
+              }
+            />
+          )}
 
         {/* Restrained collapsible backlinks footer (DESIGN.md §3.3) */}
         {backlinks.length > 0 && (
@@ -366,13 +418,20 @@ export function DocumentView({
       </div>
 
       {/* Subtle floating chapter word counter that fades during continuous typing */}
-      <div
-        className={`doc-floating-count tabular-nums ${
-          calmTyping ? "doc-floating-count--faded" : ""
-        }`}
-      >
-        {formatCount(record.char_count)} chars
+      {metadataVisibility.chars && (
+        <div
+          className={`doc-floating-count tabular-nums ${
+            calmTyping ? "doc-floating-count--faded" : ""
+          }`}
+        >
+          {formatCount(record.char_count)} chars
+        </div>
+      )}
       </div>
+
+      {!isPeek && display.showOutline && (
+        <FloatingOutline markdown={detail.body_markdown} scrollRef={scrollRef} />
+      )}
     </div>
   );
 }

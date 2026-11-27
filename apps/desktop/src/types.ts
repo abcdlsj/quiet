@@ -16,6 +16,7 @@ export interface DocumentRecord {
   content_hash: string;
   created_ms: number;
   updated_ms: number;
+  images?: string[];
 }
 
 export interface BacklinkItem {
@@ -33,6 +34,7 @@ export interface PageTreeNode {
   sort_order: number;
   char_count: number;
   total_char_count: number;
+  images?: string[];
   children: PageTreeNode[];
 }
 
@@ -100,6 +102,11 @@ export interface WorkspaceInfoResponse {
 export interface WorkspaceChangeEvent {
   changed_paths: string[];
   removed_paths: string[];
+}
+
+export interface DeleteDocumentResult {
+  deleted_ids: string[];
+  deleted_count: number;
 }
 
 export interface AssetUploadResult {

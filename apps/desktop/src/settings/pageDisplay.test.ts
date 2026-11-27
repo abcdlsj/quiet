@@ -21,27 +21,68 @@ function memoryStorage() {
 }
 
 describe("page display options", () => {
-  it("reads page_font / page_width from frontmatter, defaulting unknown values", () => {
-    expect(pageDisplayFromMeta(JSON.stringify({ page_font: "serif", page_width: "wide" }))).toEqual({
+  it("reads page_font / page_width / page_subpages / page_outline from frontmatter, defaulting unknown values", () => {
+    expect(
+      pageDisplayFromMeta(
+        JSON.stringify({
+          page_font: "serif",
+          page_width: "wide",
+          page_subpages: false,
+          page_outline: true,
+        })
+      )
+    ).toEqual({
       font: "serif",
       width: "wide",
+      showSubpages: false,
+      showOutline: true,
     });
     expect(pageDisplayFromMeta(JSON.stringify({ page_font: "Comic", page_width: 3 }))).toEqual({
       font: "default",
       width: "default",
+      showSubpages: true,
+      showOutline: false,
     });
-    expect(pageDisplayFromMeta("not json")).toEqual({ font: "default", width: "default" });
-    expect(sanitizePageDisplay({ font: " MONO ", width: "Full" })).toEqual({ font: "mono", width: "full" });
+    expect(pageDisplayFromMeta("not json")).toEqual({
+      font: "default",
+      width: "default",
+      showSubpages: true,
+      showOutline: false,
+    });
+    expect(sanitizePageDisplay({ font: " MONO ", width: "Full" })).toEqual({
+      font: "mono",
+      width: "full",
+      showSubpages: true,
+      showOutline: false,
+    });
   });
 
   it("writes defaults as key removals so untouched pages keep clean frontmatter", () => {
-    expect(pageDisplayToFields({ font: "default", width: "default" })).toEqual({
+    expect(
+      pageDisplayToFields({
+        font: "default",
+        width: "default",
+        showSubpages: true,
+        showOutline: false,
+      })
+    ).toEqual({
       page_font: null,
       page_width: null,
+      page_subpages: null,
+      page_outline: null,
     });
-    expect(pageDisplayToFields({ font: "mono", width: "full" })).toEqual({
+    expect(
+      pageDisplayToFields({
+        font: "mono",
+        width: "full",
+        showSubpages: false,
+        showOutline: true,
+      })
+    ).toEqual({
       page_font: "mono",
       page_width: "full",
+      page_subpages: false,
+      page_outline: true,
     });
   });
 
@@ -54,19 +95,46 @@ describe("page display options", () => {
 
   it("remembers external files by path in local storage, capped", () => {
     const storage = memoryStorage();
-    saveExternalPageDisplay("/a.md", { font: "serif", width: "wide" }, storage);
-    expect(loadExternalPageDisplay("/a.md", storage)).toEqual({ font: "serif", width: "wide" });
-    expect(loadExternalPageDisplay("/b.md", storage)).toEqual({ font: "default", width: "default" });
+    saveExternalPageDisplay(
+      "/a.md",
+      { font: "serif", width: "wide", showSubpages: true, showOutline: false },
+      storage
+    );
+    expect(loadExternalPageDisplay("/a.md", storage)).toEqual({
+      font: "serif",
+      width: "wide",
+      showSubpages: true,
+      showOutline: false,
+    });
+    expect(loadExternalPageDisplay("/b.md", storage)).toEqual({
+      font: "default",
+      width: "default",
+      showSubpages: true,
+      showOutline: false,
+    });
 
-    saveExternalPageDisplay("/a.md", { font: "default", width: "default" }, storage);
+    saveExternalPageDisplay(
+      "/a.md",
+      { font: "default", width: "default", showSubpages: true, showOutline: false },
+      storage
+    );
     expect(JSON.parse(storage.getItem(EXTERNAL_DISPLAY_STORAGE_KEY)!)).toEqual({});
 
     for (let i = 0; i <= EXTERNAL_DISPLAY_MAX_ENTRIES; i += 1) {
-      saveExternalPageDisplay(`/f${i}.md`, { font: "mono", width: "default" }, storage);
+      saveExternalPageDisplay(
+        `/f${i}.md`,
+        { font: "mono", width: "default", showSubpages: true, showOutline: false },
+        storage
+      );
     }
     const map = JSON.parse(storage.getItem(EXTERNAL_DISPLAY_STORAGE_KEY)!);
     expect(Object.keys(map)).toHaveLength(EXTERNAL_DISPLAY_MAX_ENTRIES);
     expect(map["/f0.md"]).toBeUndefined();
-    expect(map[`/f${EXTERNAL_DISPLAY_MAX_ENTRIES}.md`]).toEqual({ font: "mono", width: "default" });
+    expect(map[`/f${EXTERNAL_DISPLAY_MAX_ENTRIES}.md`]).toEqual({
+      font: "mono",
+      width: "default",
+      showSubpages: true,
+      showOutline: false,
+    });
   });
 });

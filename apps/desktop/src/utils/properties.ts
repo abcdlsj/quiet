@@ -1,4 +1,5 @@
 import { PAGE_DISPLAY_KEYS } from "../settings/pageDisplay";
+import type { MetadataFieldKey, MetadataVisibility } from "../settings/metadataVisibility";
 import type { DocumentRecord, PageTreeNode } from "../types";
 
 /** Frontmatter keys the core models explicitly (`DESIGN.md` §3.2); rendered as built-in rows. */
@@ -68,12 +69,6 @@ export function buildPageProperties(record: DocumentRecord): PageProperty[] {
   if (record.tags.length > 0) {
     props.push({ key: "tags", label: "Tags", value: { type: "tags", tags: record.tags }, custom: false });
   }
-  props.push({
-    key: "kind",
-    label: "Type",
-    value: { type: "text", value: record.kind === "page" ? "Page" : "Stream note" },
-    custom: false,
-  });
   props.push({ key: "chars", label: "Characters", value: { type: "number", value: record.char_count }, custom: false });
   if (record.kind === "stream") {
     props.push({
@@ -101,6 +96,18 @@ export function buildPageProperties(record: DocumentRecord): PageProperty[] {
 
   props.push({ key: "path", label: "Location", value: { type: "path", value: record.rel_path }, custom: false });
   return props;
+}
+
+/** Filters `buildPageProperties` output according to the user's metadata visibility settings. */
+export function filterVisibleProperties(
+  props: PageProperty[],
+  visibility: MetadataVisibility
+): PageProperty[] {
+  return props.filter((prop) => {
+    if (prop.custom) return visibility.custom;
+    const key = prop.key as MetadataFieldKey;
+    return key in visibility ? visibility[key] : true;
+  });
 }
 
 /** Ancestor chain (root first, excluding the page itself) for breadcrumbs. */

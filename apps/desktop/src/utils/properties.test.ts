@@ -1,6 +1,12 @@
 import { describe, expect, it } from "vitest";
+import { DEFAULT_METADATA_VISIBILITY } from "../settings/metadataVisibility";
 import type { DocumentRecord, PageTreeNode } from "../types";
-import { buildPageProperties, findAncestorTrail, humanizeKey } from "./properties";
+import {
+  buildPageProperties,
+  filterVisibleProperties,
+  findAncestorTrail,
+  humanizeKey,
+} from "./properties";
 
 const base: DocumentRecord = {
   id: "P1",
@@ -34,13 +40,12 @@ const base: DocumentRecord = {
 };
 
 describe("buildPageProperties", () => {
-  it("lists core metadata first, then extra frontmatter in file order, then location", () => {
+  it("lists core metadata first (without Type), then extra frontmatter in file order, then location", () => {
     const props = buildPageProperties(base);
     expect(props.map((p) => p.label)).toEqual([
       "Created",
       "Updated",
       "Tags",
-      "Type",
       "Characters",
       "Status",
       "Target words",
@@ -66,7 +71,7 @@ describe("buildPageProperties", () => {
     expect(byKey.created.custom).toBe(false);
   });
 
-  it("shows agent status for stream notes and tolerates malformed meta_json", () => {
+  it("shows agent status for threads and tolerates malformed meta_json", () => {
     const props = buildPageProperties({
       ...base,
       kind: "stream",
@@ -77,12 +82,32 @@ describe("buildPageProperties", () => {
     expect(props.map((p) => p.key)).toEqual([
       "created",
       "updated",
-      "kind",
       "chars",
       "agent_processed",
       "path",
     ]);
-    expect(props.find((p) => p.key === "kind")!.value).toEqual({ type: "text", value: "Stream note" });
+  });
+
+  it("filters properties according to metadata visibility (hiding Location and Agent processed by default)", () => {
+    const streamProps = buildPageProperties({
+      ...base,
+      kind: "stream",
+      tags: ["daily"],
+      agent_processed: true,
+    });
+    const visibleDefault = filterVisibleProperties(streamProps, DEFAULT_METADATA_VISIBILITY);
+    expect(visibleDefault.map((p) => p.key)).not.toContain("path");
+    expect(visibleDefault.map((p) => p.key)).not.toContain("agent_processed");
+    expect(visibleDefault.map((p) => p.key)).toContain("chars");
+    expect(visibleDefault.map((p) => p.key)).toContain("fm:status");
+
+    const customHidden = filterVisibleProperties(streamProps, {
+      ...DEFAULT_METADATA_VISIBILITY,
+      chars: false,
+      custom: false,
+      path: true,
+    });
+    expect(customHidden.map((p) => p.key)).toEqual(["created", "updated", "tags", "path"]);
   });
 });
 

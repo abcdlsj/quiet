@@ -21,9 +21,9 @@ function memoryStorage(initial: Record<string, string> = {}) {
 }
 
 describe("feed name setting", () => {
-  it("defaults to Memos", () => {
-    expect(DEFAULT_FEED_NAME).toBe("Memos");
-    expect(loadFeedName(memoryStorage())).toBe("Memos");
+  it("defaults to Thread", () => {
+    expect(DEFAULT_FEED_NAME).toBe("Thread");
+    expect(loadFeedName(memoryStorage())).toBe("Thread");
   });
 
   it("trims and collapses whitespace", () => {
@@ -31,10 +31,10 @@ describe("feed name setting", () => {
   });
 
   it("falls back to the default for empty or non-string input", () => {
-    expect(sanitizeFeedName("")).toBe("Memos");
-    expect(sanitizeFeedName("   ")).toBe("Memos");
-    expect(sanitizeFeedName(null)).toBe("Memos");
-    expect(sanitizeFeedName(42)).toBe("Memos");
+    expect(sanitizeFeedName("")).toBe("Thread");
+    expect(sanitizeFeedName("   ")).toBe("Thread");
+    expect(sanitizeFeedName(null)).toBe("Thread");
+    expect(sanitizeFeedName(42)).toBe("Thread");
   });
 
   it("caps the length by characters, not UTF-16 units", () => {
@@ -47,9 +47,9 @@ describe("feed name setting", () => {
 
   it("round-trips presets and custom names through storage", () => {
     const storage = memoryStorage();
-    saveFeedName("Threads", storage);
-    expect(storage.data.get(FEED_NAME_STORAGE_KEY)).toBe("Threads");
-    expect(loadFeedName(storage)).toBe("Threads");
+    saveFeedName("Memos", storage);
+    expect(storage.data.get(FEED_NAME_STORAGE_KEY)).toBe("Memos");
+    expect(loadFeedName(storage)).toBe("Memos");
 
     saveFeedName("  随笔流  ", storage);
     expect(loadFeedName(storage)).toBe("随笔流");
@@ -61,8 +61,8 @@ describe("feed name setting", () => {
   });
 
   it("recognises presets", () => {
+    expect(isFeedNamePreset("Thread")).toBe(true);
     expect(isFeedNamePreset("Memos")).toBe(true);
-    expect(isFeedNamePreset("Threads")).toBe(true);
     expect(isFeedNamePreset("Journal")).toBe(false);
   });
 });

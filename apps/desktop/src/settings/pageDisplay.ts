@@ -18,14 +18,30 @@ export type PageWidth = (typeof PAGE_WIDTHS)[number];
 export interface PageDisplay {
   font: PageFont;
   width: PageWidth;
+  /** Whether the bottom Subpages section is shown (defaults to `true`). */
+  showSubpages: boolean;
+  /** Whether the floating indented heading outline (TOC) is shown (defaults to `false`). */
+  showOutline: boolean;
 }
 
-export const DEFAULT_PAGE_DISPLAY: PageDisplay = { font: "default", width: "default" };
+export const DEFAULT_PAGE_DISPLAY: PageDisplay = {
+  font: "default",
+  width: "default",
+  showSubpages: true,
+  showOutline: false,
+};
 
 /** Frontmatter keys; hidden from the properties list (the menu owns them). */
 export const PAGE_FONT_KEY = "page_font";
 export const PAGE_WIDTH_KEY = "page_width";
-export const PAGE_DISPLAY_KEYS: readonly string[] = [PAGE_FONT_KEY, PAGE_WIDTH_KEY];
+export const PAGE_SUBPAGES_KEY = "page_subpages";
+export const PAGE_OUTLINE_KEY = "page_outline";
+export const PAGE_DISPLAY_KEYS: readonly string[] = [
+  PAGE_FONT_KEY,
+  PAGE_WIDTH_KEY,
+  PAGE_SUBPAGES_KEY,
+  PAGE_OUTLINE_KEY,
+];
 
 export const PAGE_FONT_LABELS: Record<PageFont, string> = {
   default: "Default",
@@ -54,7 +70,12 @@ function oneOf<T extends string>(values: readonly T[], raw: unknown): T {
 
 export function sanitizePageDisplay(input: unknown): PageDisplay {
   const raw = (input && typeof input === "object" ? input : {}) as Record<string, unknown>;
-  return { font: oneOf(PAGE_FONTS, raw.font), width: oneOf(PAGE_WIDTHS, raw.width) };
+  return {
+    font: oneOf(PAGE_FONTS, raw.font),
+    width: oneOf(PAGE_WIDTHS, raw.width),
+    showSubpages: raw.showSubpages === false ? false : true,
+    showOutline: raw.showOutline === true,
+  };
 }
 
 /** Reads the options from a record's indexed frontmatter (`meta_json`). */
@@ -66,15 +87,24 @@ export function pageDisplayFromMeta(metaJson: string | null | undefined): PageDi
     meta = null;
   }
   const obj = (meta && typeof meta === "object" ? meta : {}) as Record<string, unknown>;
-  return sanitizePageDisplay({ font: obj[PAGE_FONT_KEY], width: obj[PAGE_WIDTH_KEY] });
+  return sanitizePageDisplay({
+    font: obj[PAGE_FONT_KEY],
+    width: obj[PAGE_WIDTH_KEY],
+    showSubpages: obj[PAGE_SUBPAGES_KEY],
+    showOutline: obj[PAGE_OUTLINE_KEY],
+  });
 }
 
 /** Frontmatter patch for `set_document_properties`; defaults remove the key (`null`). */
-export function pageDisplayToFields(display: PageDisplay): Record<string, string | null> {
+export function pageDisplayToFields(
+  display: PageDisplay
+): Record<string, string | boolean | null> {
   const d = sanitizePageDisplay(display);
   return {
     [PAGE_FONT_KEY]: d.font === "default" ? null : d.font,
     [PAGE_WIDTH_KEY]: d.width === "default" ? null : d.width,
+    [PAGE_SUBPAGES_KEY]: d.showSubpages ? null : false,
+    [PAGE_OUTLINE_KEY]: d.showOutline ? true : null,
   };
 }
 
@@ -116,7 +146,14 @@ export function saveExternalPageDisplay(
   delete map[path];
   const d = sanitizePageDisplay(display);
   // Re-insert last so key order doubles as recency for the cap below.
-  if (d.font !== "default" || d.width !== "default") map[path] = d;
+  if (
+    d.font !== "default" ||
+    d.width !== "default" ||
+    !d.showSubpages ||
+    d.showOutline
+  ) {
+    map[path] = d;
+  }
   const keys = Object.keys(map);
   for (const stale of keys.slice(0, Math.max(0, keys.length - EXTERNAL_DISPLAY_MAX_ENTRIES))) {
     delete map[stale];

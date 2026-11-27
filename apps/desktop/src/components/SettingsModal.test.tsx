@@ -1,6 +1,7 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { SettingsModal } from "./SettingsModal";
+import { DEFAULT_METADATA_VISIBILITY } from "../settings/metadataVisibility";
 import { DEFAULT_TYPOGRAPHY } from "../settings/typography";
 
 const mockGetDefaultMarkdownStatus = vi.fn();
@@ -58,15 +59,15 @@ function renderSettings(feedName: string, onChangeFeedName = vi.fn()) {
 
 describe("Settings feed name", () => {
   it("selects a preset", () => {
-    const onChange = renderSettings("Memos");
-    expect(screen.getByRole("radio", { name: "Memos" }).getAttribute("aria-checked")).toBe("true");
+    const onChange = renderSettings("Thread");
+    expect(screen.getByRole("radio", { name: "Thread" }).getAttribute("aria-checked")).toBe("true");
     expect(screen.queryByLabelText("Custom feed name")).toBeNull();
-    fireEvent.click(screen.getByRole("radio", { name: "Threads" }));
-    expect(onChange).toHaveBeenCalledWith("Threads");
+    fireEvent.click(screen.getByRole("radio", { name: "Memos" }));
+    expect(onChange).toHaveBeenCalledWith("Memos");
   });
 
-  it("applies a sanitized custom name live and falls back to Memos when empty", () => {
-    const onChange = renderSettings("Memos");
+  it("applies a sanitized custom name live and falls back to Thread when empty", () => {
+    const onChange = renderSettings("Thread");
     fireEvent.click(screen.getByRole("radio", { name: "Custom" }));
     const input = screen.getByLabelText("Custom feed name") as HTMLInputElement;
     fireEvent.change(input, { target: { value: "  Daily  log " } });
@@ -74,7 +75,7 @@ describe("Settings feed name", () => {
     // The draft keeps what was typed so the cursor does not jump while editing.
     expect(input.value).toBe("  Daily  log ");
     fireEvent.change(input, { target: { value: "   " } });
-    expect(onChange).toHaveBeenLastCalledWith("Memos");
+    expect(onChange).toHaveBeenLastCalledWith("Thread");
   });
 
   it("opens in custom mode for a non-preset name", () => {
@@ -84,9 +85,9 @@ describe("Settings feed name", () => {
   });
 
   it("resets the feed name with the other defaults", () => {
-    const onChange = renderSettings("Threads");
+    const onChange = renderSettings("Memos");
     fireEvent.click(screen.getByRole("button", { name: /Reset to defaults/ }));
-    expect(onChange).toHaveBeenCalledWith("Memos");
+    expect(onChange).toHaveBeenCalledWith("Thread");
   });
 });
 
@@ -133,5 +134,36 @@ describe("Settings default Markdown app", () => {
     expect(screen.getByRole("alert").textContent).toContain("-10814");
     fireEvent.click(fallback);
     expect(mockOpenDefaultAppSettings).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("Settings metadata visibility", () => {
+  it("toggles individual metadata fields and resets with defaults", () => {
+    const onChangeMeta = vi.fn();
+    render(
+      <SettingsModal
+        open
+        theme="system"
+        typography={{ ...DEFAULT_TYPOGRAPHY }}
+        feedName="Thread"
+        metadataVisibility={{ ...DEFAULT_METADATA_VISIBILITY }}
+        onChangeTheme={vi.fn()}
+        onChangeTypography={vi.fn()}
+        onChangeFeedName={vi.fn()}
+        onChangeMetadataVisibility={onChangeMeta}
+        onClose={vi.fn()}
+      />
+    );
+
+    const locationToggle = screen.getByRole("switch", { name: "Location" });
+    const charsToggle = screen.getByRole("switch", { name: "Characters" });
+    expect(locationToggle.getAttribute("aria-checked")).toBe("false");
+    expect(charsToggle.getAttribute("aria-checked")).toBe("true");
+
+    fireEvent.click(charsToggle);
+    expect(onChangeMeta).toHaveBeenCalledWith({
+      ...DEFAULT_METADATA_VISIBILITY,
+      chars: false,
+    });
   });
 });

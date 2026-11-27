@@ -7,7 +7,6 @@ import {
   FolderOpen,
   Hash,
   History,
-  Layers,
   List,
   Tags,
   ToggleLeft,
@@ -16,8 +15,14 @@ import {
 } from "lucide-react";
 import type { DocumentRecord } from "../types";
 import { ICON_SM, ICON_STROKE } from "../ui/icons";
+import { formatWithPattern, parseWithPattern, useDateFormat } from "../settings/dateFormat";
+import { useMetadataVisibility } from "../settings/metadataVisibility";
 import { badgeColorForTag, formatCount, formatTimestamp } from "../utils/format";
-import { buildPageProperties, type PageProperty } from "../utils/properties";
+import {
+  buildPageProperties,
+  filterVisibleProperties,
+  type PageProperty,
+} from "../utils/properties";
 
 /** Rows shown before the "more properties" toggle keeps the header compact (DESIGN.md §6.1). */
 export const PROPERTIES_PREVIEW_COUNT = 5;
@@ -26,7 +31,6 @@ const CORE_ICONS: Record<string, LucideIcon> = {
   created: CalendarPlus,
   updated: History,
   tags: Tags,
-  kind: Layers,
   chars: Type,
   agent_processed: CircleCheck,
   path: FolderOpen,
@@ -46,11 +50,116 @@ function iconFor(prop: PageProperty): LucideIcon {
   }
 }
 
-function PropertyValueView({ prop }: { prop: PageProperty }) {
+function EditableDateValue({
+  label,
+  ms,
+  dateFormat,
+  onCommit,
+}: {
+  label: string;
+  ms: number;
+  dateFormat: string;
+  onCommit?: (nextMs: number) => void;
+}) {
+  const [editing, setEditing] = useState(false);
+  const [draft, setDraft] = useState("");
+  const [invalid, setInvalid] = useState(false);
+
+  if (!onCommit) {
+    return <span className="tabular-nums">{formatTimestamp(ms, dateFormat)}</span>;
+  }
+
+  if (editing) {
+    const tryCommit = (keepOnInvalid: boolean) => {
+      const parsed = parseWithPattern(draft, dateFormat, ms);
+      if (parsed === null) {
+        if (keepOnInvalid) {
+          setInvalid(true);
+          return;
+        }
+        setInvalid(false);
+        setEditing(false);
+        return;
+      }
+      setInvalid(false);
+      setEditing(false);
+      if (parsed !== ms) {
+        onCommit(parsed);
+      }
+    };
+    return (
+      <input
+        type="text"
+        className="page-prop-date-input tabular-nums"
+        aria-label={`Edit ${label} (${dateFormat})`}
+        aria-invalid={invalid || undefined}
+        placeholder={dateFormat}
+        title={`Format: ${dateFormat}`}
+        size={Math.max(dateFormat.length + 1, 10)}
+        value={draft}
+        autoFocus
+        onFocus={(e) => e.currentTarget.select()}
+        onChange={(e) => {
+          setDraft(e.target.value);
+          if (invalid) setInvalid(false);
+        }}
+        onBlur={() => tryCommit(false)}
+        onKeyDown={(e) => {
+          if (e.key === "Enter") {
+            e.preventDefault();
+            tryCommit(true);
+          } else if (e.key === "Escape") {
+            e.preventDefault();
+            setInvalid(false);
+            setEditing(false);
+          }
+        }}
+      />
+    );
+  }
+
+  return (
+    <button
+      type="button"
+      className="page-prop-date-btn tabular-nums"
+      title={`Click to edit ${label.toLowerCase()} time (${dateFormat})`}
+      onClick={() => {
+        setDraft(formatWithPattern(ms, dateFormat));
+        setInvalid(false);
+        setEditing(true);
+      }}
+    >
+      {formatTimestamp(ms, dateFormat)}
+    </button>
+  );
+}
+
+function PropertyValueView({
+  prop,
+  dateFormat,
+  onUpdateTimestamp,
+}: {
+  prop: PageProperty;
+  dateFormat: string;
+  onUpdateTimestamp?: (field: "created" | "updated", nextMs: number) => void;
+}) {
   const v = prop.value;
   switch (v.type) {
-    case "date":
-      return <span className="tabular-nums">{formatTimestamp(v.ms)}</span>;
+    case "date": {
+      const field = prop.key === "created" || prop.key === "updated" ? prop.key : null;
+      return (
+        <EditableDateValue
+          label={prop.label}
+          ms={v.ms}
+          dateFormat={dateFormat}
+          onCommit={
+            field && onUpdateTimestamp
+              ? (nextMs) => onUpdateTimestamp(field, nextMs)
+              : undefined
+          }
+        />
+      );
+    }
     case "number":
       return <span className="tabular-nums">{formatCount(v.value)}</span>;
     case "boolean":
@@ -73,12 +182,24 @@ function PropertyValueView({ prop }: { prop: PageProperty }) {
 }
 
 /**
- * Compact read-only properties area under the page title: created / updated,
- * tags, type, size, and every extra frontmatter field the core indexed.
+ * Compact properties area under the page title: created / updated (editable),
+ * tags, size, and every extra frontmatter field the core indexed.
  */
-export function PageProperties({ record }: { record: DocumentRecord }) {
-  const props = useMemo(() => buildPageProperties(record), [record]);
+export function PageProperties({
+  record,
+  onUpdateTimestamp,
+}: {
+  record: DocumentRecord;
+  onUpdateTimestamp?: (field: "created" | "updated", nextMs: number) => void;
+}) {
+  const dateFormat = useDateFormat();
+  const visibility = useMetadataVisibility();
+  const props = useMemo(
+    () => filterVisibleProperties(buildPageProperties(record), visibility),
+    [record, visibility]
+  );
   const [expanded, setExpanded] = useState(false);
+  if (props.length === 0) return null;
   const hiddenCount = Math.max(0, props.length - PROPERTIES_PREVIEW_COUNT);
   const visible = expanded ? props : props.slice(0, PROPERTIES_PREVIEW_COUNT);
 
@@ -94,7 +215,11 @@ export function PageProperties({ record }: { record: DocumentRecord }) {
                 <span>{prop.label}</span>
               </dt>
               <dd className="page-prop-value">
-                <PropertyValueView prop={prop} />
+                <PropertyValueView
+                  prop={prop}
+                  dateFormat={dateFormat}
+                  onUpdateTimestamp={onUpdateTimestamp}
+                />
               </dd>
             </div>
           );

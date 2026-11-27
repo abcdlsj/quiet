@@ -3,12 +3,15 @@ import { useVirtualizer } from "@tanstack/react-virtual";
 import { useElementWidth } from "../state/useElementWidth";
 import { CARD_GAP, cardWidthFor, computeLanes, estimateCardHeight } from "../utils/masonry";
 import { badgeColorForTag } from "../utils/format";
+import { resolveDesktopAssetUrl } from "./DocumentView";
 
 export interface CardItem {
   id: string;
   title: string;
   excerpt: string;
   tags: string[];
+  /** Preview image URLs (canonical `assets/...` or `http(s)://`). */
+  images?: string[];
   /** Left footer text (date) and right footer text (size). */
   metaLeft: string;
   metaRight: string;
@@ -65,7 +68,12 @@ export function CardGrid({ items, scrollRef, onOpen, onEndReached, ariaLabel, em
       const it = items[i];
       return it
         ? estimateCardHeight(
-            { title: it.title, excerpt: it.excerpt, hasTags: it.tags.length > 0 },
+            {
+              title: it.title,
+              excerpt: it.excerpt,
+              hasTags: it.tags.length > 0,
+              hasImages: Boolean(it.images && it.images.length > 0),
+            },
             cardWidth || 240
           )
         : 160;
@@ -127,6 +135,22 @@ export function CardGrid({ items, scrollRef, onOpen, onEndReached, ariaLabel, em
               }}
               title="Click to peek · ⌘Click to open as page"
             >
+              {item.images && item.images.length > 0 && (
+                <div className="note-card-media">
+                  <img
+                    src={resolveDesktopAssetUrl(item.images[0])}
+                    alt=""
+                    className="note-card-media-img"
+                    loading="lazy"
+                    decoding="async"
+                  />
+                  {item.images.length > 1 && (
+                    <span className="note-card-media-count tabular-nums">
+                      +{item.images.length - 1}
+                    </span>
+                  )}
+                </div>
+              )}
               {item.title && <h3 className="note-card-title">{item.title}</h3>}
               {item.excerpt && <p className="note-card-body">{item.excerpt}</p>}
               {item.tags.length > 0 && (

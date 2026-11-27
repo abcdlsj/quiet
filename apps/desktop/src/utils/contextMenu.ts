@@ -1,4 +1,4 @@
-import { isMacPlatform, toOpenableUrl } from "@quiet/editor-canvas";
+import { isInternalMarkdownHref, isMacPlatform, toOpenableUrl } from "@quiet/editor-canvas";
 
 /**
  * What a right-click landed on, and the menu Quiet shows for it. The webview's
@@ -6,7 +6,14 @@ import { isMacPlatform, toOpenableUrl } from "@quiet/editor-canvas";
  * whether a replacement appears at all.
  */
 
-export type ContextMenuAction = "openLink" | "copyLink" | "cut" | "copy" | "paste" | "selectAll";
+export type ContextMenuAction =
+  | "openLink"
+  | "openInternalLink"
+  | "copyLink"
+  | "cut"
+  | "copy"
+  | "paste"
+  | "selectAll";
 
 export interface ContextMenuEntry {
   action: ContextMenuAction;
@@ -21,7 +28,7 @@ export interface ContextTarget {
   /** Editable element under the pointer (input, textarea, or contenteditable host). */
   editable: HTMLElement | null;
   /** Link under the pointer inside editor content. */
-  link: { href: string; url: string | null } | null;
+  link: { href: string; url: string | null; internal: boolean } | null;
   /** A non-empty selection exists inside `editable`. */
   hasSelection: boolean;
 }
@@ -66,7 +73,8 @@ export function inspectContextTarget(
 
   const anchor = el.closest(".quiet-prosemirror a[href]");
   const href = anchor?.getAttribute("href") ?? "";
-  const link = href ? { href, url: toOpenableUrl(href) } : null;
+  const url = href ? toOpenableUrl(href) : null;
+  const link = href ? { href, url, internal: !url && isInternalMarkdownHref(href) } : null;
 
   return { editable, link, hasSelection };
 }
@@ -83,6 +91,7 @@ export function buildContextMenuItems(
   const items: ContextMenuItem[] = [];
   if (ctx.link) {
     if (ctx.link.url) items.push({ action: "openLink", label: "Open Link" });
+    else if (ctx.link.internal) items.push({ action: "openInternalLink", label: "Open Page" });
     items.push({ action: "copyLink", label: "Copy Link" });
   }
   if (ctx.editable) {

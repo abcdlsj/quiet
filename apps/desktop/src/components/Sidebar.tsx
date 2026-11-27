@@ -59,6 +59,7 @@ interface SidebarProps {
   onUnfollowExternal?: (path: string) => void;
   onOpenFileDialog?: () => void;
   onCreatePage: (parentId: string | null) => void;
+  onDeletePage?: (node: PageTreeNode) => void;
   onMovePage: (pageId: string, newParentId: string | null, newIndex: number) => void;
   onOpenSearch: () => void;
   onToggleCollapse: () => void;
@@ -89,6 +90,7 @@ export function Sidebar({
   onUnfollowExternal,
   onOpenFileDialog,
   onCreatePage,
+  onDeletePage,
   onMovePage,
   onOpenSearch,
   onToggleCollapse,
@@ -108,6 +110,42 @@ export function Sidebar({
   const [draggingId, setDraggingId] = useState<string | null>(null);
   const [dropHint, setDropHint] = useState<DropHint | null>(null);
   const [rootDropActive, setRootDropActive] = useState(false);
+  const [pageMenu, setPageMenu] = useState<{
+    x: number;
+    y: number;
+    node: PageTreeNode;
+  } | null>(null);
+  const pageMenuRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!pageMenu) return;
+    const onPointerDown = (evt: PointerEvent) => {
+      if (!pageMenuRef.current?.contains(evt.target as Node)) setPageMenu(null);
+    };
+    const onKeyDown = (evt: KeyboardEvent) => {
+      if (evt.key === "Escape") setPageMenu(null);
+    };
+    const close = () => setPageMenu(null);
+    document.addEventListener("pointerdown", onPointerDown, true);
+    document.addEventListener("keydown", onKeyDown, true);
+    window.addEventListener("blur", close);
+    return () => {
+      document.removeEventListener("pointerdown", onPointerDown, true);
+      document.removeEventListener("keydown", onKeyDown, true);
+      window.removeEventListener("blur", close);
+    };
+  }, [pageMenu]);
+
+  const handleOpenPageContextMenu = useCallback(
+    (node: PageTreeNode, evt: MouseEvent) => {
+      evt.preventDefault();
+      evt.stopPropagation();
+      const x = Math.min(evt.clientX, Math.max(8, window.innerWidth - 196));
+      const y = Math.min(evt.clientY, Math.max(8, window.innerHeight - 156));
+      setPageMenu({ x, y, node });
+    },
+    []
+  );
 
   const toggleExpand = (id: string, evt: MouseEvent) => {
     evt.stopPropagation();
@@ -280,6 +318,7 @@ export function Sidebar({
                   setExpandedIds((prev) => ({ ...prev, [pid]: true }));
                   onCreatePage(pid);
                 }}
+                onContextMenuNode={handleOpenPageContextMenu}
                 onDragStartNode={(id) => setDraggingId(id)}
                 onDragOverNode={updateDropHint}
                 onDropOnNode={handleDropOnNode}
@@ -364,6 +403,7 @@ export function Sidebar({
                 setExpandedIds((prev) => ({ ...prev, [pid]: true }));
                 onCreatePage(pid);
               }}
+              onContextMenuNode={handleOpenPageContextMenu}
               onDragStartNode={(id) => setDraggingId(id)}
               onDragOverNode={updateDropHint}
               onDropOnNode={handleDropOnNode}
@@ -511,6 +551,61 @@ export function Sidebar({
           aria-label="Resize sidebar"
         />
       )}
+
+      {pageMenu && (
+        <div
+          ref={pageMenuRef}
+          className="context-menu"
+          role="menu"
+          data-state="open"
+          style={{ left: pageMenu.x, top: pageMenu.y }}
+          onContextMenu={(e) => e.preventDefault()}
+        >
+          <button
+            type="button"
+            role="menuitem"
+            className="context-menu-item"
+            onClick={() => {
+              const target = pageMenu.node;
+              setPageMenu(null);
+              onSelectPage(target.id, true);
+            }}
+          >
+            <span>Open in Side Peek</span>
+            <kbd className="context-menu-shortcut">⌥Click</kbd>
+          </button>
+          <button
+            type="button"
+            role="menuitem"
+            className="context-menu-item"
+            onClick={() => {
+              const target = pageMenu.node;
+              setPageMenu(null);
+              setExpandedIds((prev) => ({ ...prev, [target.id]: true }));
+              onCreatePage(target.id);
+            }}
+          >
+            <span>Add Subpage</span>
+          </button>
+          {onDeletePage && (
+            <>
+              <div className="context-menu-separator" role="separator" />
+              <button
+                type="button"
+                role="menuitem"
+                className="context-menu-item context-menu-item--danger"
+                onClick={() => {
+                  const target = pageMenu.node;
+                  setPageMenu(null);
+                  onDeletePage(target);
+                }}
+              >
+                <span>Delete Page</span>
+              </button>
+            </>
+          )}
+        </div>
+      )}
     </aside>
   );
 }
@@ -528,6 +623,7 @@ interface TreeItemProps {
   onToggleExpand: (id: string, evt: MouseEvent) => void;
   onSelectPage: (id: string, openInPeek?: boolean) => void;
   onCreateSubpage: (parentId: string) => void;
+  onContextMenuNode: (node: PageTreeNode, evt: MouseEvent) => void;
   onDragStartNode: (id: string) => void;
   onDragOverNode: (hint: DropHint | null) => void;
   onDropOnNode: (
@@ -552,6 +648,7 @@ function TreeItem({
   onToggleExpand,
   onSelectPage,
   onCreateSubpage,
+  onContextMenuNode,
   onDragStartNode,
   onDragOverNode,
   onDropOnNode,
@@ -612,6 +709,7 @@ function TreeItem({
         }}
         onDragEnd={onDragEndNode}
         onClick={(e) => onSelectPage(node.id, e.altKey)}
+        onContextMenu={(e) => onContextMenuNode(node, e)}
         title={`${node.title} (⌥Click to open in side peek)`}
       >
         {hasChildren ? (
@@ -663,6 +761,7 @@ function TreeItem({
               onToggleExpand={onToggleExpand}
               onSelectPage={onSelectPage}
               onCreateSubpage={onCreateSubpage}
+              onContextMenuNode={onContextMenuNode}
               onDragStartNode={onDragStartNode}
               onDragOverNode={onDragOverNode}
               onDropOnNode={onDropOnNode}

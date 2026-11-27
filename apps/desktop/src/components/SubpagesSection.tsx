@@ -51,6 +51,7 @@ export function SubpagesSection({
         title: c.title,
         excerpt: c.excerpt,
         tags: [],
+        images: c.images,
         metaLeft:
           c.children.length > 0
             ? `${c.children.length} ${c.children.length === 1 ? "subpage" : "subpages"}`

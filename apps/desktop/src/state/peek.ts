@@ -65,9 +65,11 @@ export function computePeekLayout(canvasWidth: number, measure = 680): PeekLayou
     Math.min(PEEK_MAX_WIDTH, preferred, canvasWidth - PEEK_MIN_LEFT_GAP)
   );
   // Centre the column in the space left of the panel, but never push it past the
-  // canvas' left gutter.
+  // canvas' left gutter. Clamp `measure` to the available content width so wide,
+  // full-width, and card-grid views never shift behind the sidebar.
+  const actualMeasure = Math.min(measure, Math.max(0, canvasWidth - 2 * CANVAS_GUTTER));
   const ideal = width / 2;
-  const maxShift = Math.max(0, (canvasWidth - measure) / 2 - CANVAS_GUTTER);
+  const maxShift = Math.max(0, (canvasWidth - actualMeasure) / 2 - CANVAS_GUTTER);
   const shift = Math.round(Math.min(ideal, maxShift));
   return { width, shift };
 }

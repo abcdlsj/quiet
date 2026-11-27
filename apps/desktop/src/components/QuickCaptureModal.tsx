@@ -3,6 +3,10 @@ import { MODAL_EXIT_MS } from "../state/motion";
 import { usePresence } from "../state/usePresence";
 import { useFocusOnOpen } from "../state/useFocusOnOpen";
 import { useFeedName } from "../settings/feedName";
+import {
+  handleTextareaImagePaste,
+  spliceMarkdownImages,
+} from "../utils/clipboardImage";
 
 interface QuickCaptureModalProps {
   open: boolean;
@@ -66,6 +70,20 @@ export function QuickCaptureModal({
           onChange={(e) => setContent(e.target.value)}
           placeholder={`Write a note to ${feedName}...`}
           rows={5}
+          onPaste={(e) => {
+            const el = e.currentTarget;
+            const start = el.selectionStart ?? content.length;
+            const end = el.selectionEnd ?? start;
+            handleTextareaImagePaste(e, (relPaths) => {
+              setContent((prev) => {
+                const { nextValue, nextCaret } = spliceMarkdownImages(prev, start, end, relPaths);
+                requestAnimationFrame(() => {
+                  el.setSelectionRange(nextCaret, nextCaret);
+                });
+                return nextValue;
+              });
+            });
+          }}
           onKeyDown={(e) => {
             if (e.key === "Escape") {
               e.preventDefault();

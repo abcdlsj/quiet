@@ -3353,6 +3353,7 @@ dependencies = [
 name = "quiet-desktop"
 version = "0.1.0"
 dependencies = [
+ "png",
  "quiet-core",
  "serde",
  "serde_json",

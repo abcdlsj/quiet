@@ -58,4 +58,13 @@ describe("computePeekLayout", () => {
     expect(computePeekLayout(380).width).toBe(380);
     expect(computePeekLayout(0)).toEqual({ width: PEEK_MIN_WIDTH, shift: 0 });
   });
+
+  it("never shifts wide, card-grid, or full-width views behind the sidebar", () => {
+    // 1040px card grid inside a 1050px canvas has no extra left whitespace beyond the 48px gutter.
+    expect(computePeekLayout(1050, 1040).shift).toBe(0);
+    expect(computePeekLayout(1050, 960).shift).toBe(0);
+    expect(computePeekLayout(1600, Number.POSITIVE_INFINITY).shift).toBe(0);
+    // In a very wide window (1600px), a 1040px grid still keeps >= 48px left gutter.
+    expect(computePeekLayout(1600, 1040).shift).toBe(232);
+  });
 });

@@ -182,12 +182,12 @@ describe("Sidebar feed label", () => {
     />
   );
 
-  it("shows Memos by default and the configured name from context", () => {
+  it("shows Thread by default and the configured name from context", () => {
     const { rerender } = render(renderSidebar());
+    expect(screen.getByText("Thread")).toBeTruthy();
+    rerender(<FeedNameContext.Provider value="Memos">{renderSidebar()}</FeedNameContext.Provider>);
     expect(screen.getByText("Memos")).toBeTruthy();
-    rerender(<FeedNameContext.Provider value="Threads">{renderSidebar()}</FeedNameContext.Provider>);
-    expect(screen.getByText("Threads")).toBeTruthy();
-    expect(screen.queryByText("Memos")).toBeNull();
+    expect(screen.queryByText("Thread")).toBeNull();
   });
 });
 

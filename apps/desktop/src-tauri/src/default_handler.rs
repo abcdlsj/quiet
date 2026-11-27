@@ -245,21 +245,25 @@ mod macos {
             return Ok(after);
         }
 
+        Err(format_set_default_error(last_err))
+    }
+
+    fn format_set_default_error(last_err: Option<OSStatus>) -> String {
         match last_err {
-            Some(K_LS_APP_NOT_FOUND_ERR) => Err(
+            Some(K_LS_APP_NOT_FOUND_ERR) => {
                 "Quiet.app is not registered with macOS Launch Services yet (OSStatus -10814). \
                  Install Quiet.app to /Applications first, or assign it via Finder → Get Info → Open with → Change All."
-                    .to_string(),
-            ),
-            Some(code) => Err(format!(
+                    .to_string()
+            }
+            Some(code) => format!(
                 "macOS could not set Quiet as the default Markdown handler (OSStatus {code}). \
                  You can set it manually via Finder → Get Info on a .md file → Open with → Change All."
-            )),
-            None => Err(
+            ),
+            None => {
                 "macOS did not switch the default handler to Quiet. \
                  Make sure Quiet.app is installed in /Applications, or set it via Finder → Get Info → Open with → Change All."
-                    .to_string(),
-            ),
+                    .to_string()
+            }
         }
     }
 
@@ -304,12 +308,15 @@ mod macos {
         }
 
         #[test]
-        fn setting_unregistered_bundle_returns_descriptive_error() {
-            let err = set_default("app.quiet.nonexistent.unit.test.bundle").unwrap_err();
-            assert!(
-                err.contains("Finder") || err.contains("OSStatus"),
-                "unexpected error: {err}"
-            );
+        fn format_set_default_error_gives_actionable_guidance_without_touching_os() {
+            let not_found = format_set_default_error(Some(K_LS_APP_NOT_FOUND_ERR));
+            assert!(not_found.contains("-10814") && not_found.contains("Finder"));
+
+            let other = format_set_default_error(Some(-50));
+            assert!(other.contains("-50") && other.contains("Finder"));
+
+            let silent = format_set_default_error(None);
+            assert!(silent.contains("/Applications") && silent.contains("Finder"));
         }
     }
 }

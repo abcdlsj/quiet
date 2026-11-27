@@ -165,4 +165,35 @@ describe("StreamTimeline", () => {
     fireEvent.click(screen.getByRole("button", { name: /Back to Timeline/i }));
     expect(screen.getByText(/2 entries · calm reading mode/)).toBeTruthy();
   });
+
+  it("renders preview images in stream list entries and opens lightbox on click", () => {
+    const withImages: DocumentRecord[] = [
+      {
+        ...items[0],
+        id: "S_IMG",
+        excerpt: "Photo caption",
+        images: ["assets/7f/7f83.png", "https://example.com/a.jpg"],
+      },
+    ];
+
+    const { container } = render(
+      <StreamTimeline
+        items={withImages}
+        total={1}
+        hasMore={false}
+        months={months}
+        captureTrigger={0}
+        onLoadMore={vi.fn()}
+        onAddEntry={vi.fn().mockResolvedValue(undefined)}
+      />
+    );
+
+    const imgs = container.querySelectorAll<HTMLImageElement>(".stream-entry-media-img");
+    expect(imgs.length).toBe(2);
+    expect(imgs[0].getAttribute("src")).toBe("quiet-asset://localhost/7f/7f83.png");
+    expect(imgs[1].getAttribute("src")).toBe("https://example.com/a.jpg");
+
+    fireEvent.click(imgs[0].closest("button")!);
+    expect(screen.getByRole("dialog", { name: "Image viewer" })).toBeTruthy();
+  });
 });

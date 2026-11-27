@@ -19,6 +19,20 @@ import {
   isFeedNamePreset,
   sanitizeFeedName,
 } from "../settings/feedName";
+import {
+  DATE_FORMAT_MAX_LENGTH,
+  DATE_FORMAT_PRESETS,
+  DEFAULT_DATE_FORMAT,
+  formatWithPattern,
+  isDateFormatPreset,
+  sanitizeDateFormat,
+} from "../settings/dateFormat";
+import {
+  DEFAULT_METADATA_VISIBILITY,
+  METADATA_FIELD_OPTIONS,
+  isDefaultMetadataVisibility,
+  type MetadataVisibility,
+} from "../settings/metadataVisibility";
 import { ICON, ICON_SM, ICON_STROKE } from "../ui/icons";
 import { MODAL_EXIT_MS } from "../state/motion";
 import { usePresence } from "../state/usePresence";
@@ -30,8 +44,14 @@ interface SettingsModalProps {
   typography: TypographySettings;
   /** Display name of the short-note feed (sanitized). */
   feedName: string;
+  /** Date/time format pattern (defaults to `DEFAULT_DATE_FORMAT`). */
+  dateFormat?: string;
+  /** Visibility toggles for document & thread metadata fields. */
+  metadataVisibility?: MetadataVisibility;
   onChangeTheme: (theme: ThemeMode) => void;
   onChangeFeedName: (name: string) => void;
+  onChangeDateFormat?: (pattern: string) => void;
+  onChangeMetadataVisibility?: (next: MetadataVisibility) => void;
   onChangeTypography: (next: TypographySettings) => void;
   onClose: () => void;
 }
@@ -52,9 +72,13 @@ export function SettingsModal({
   theme,
   typography,
   feedName,
+  dateFormat = DEFAULT_DATE_FORMAT,
+  metadataVisibility = DEFAULT_METADATA_VISIBILITY,
   onChangeTheme,
   onChangeTypography,
   onChangeFeedName,
+  onChangeDateFormat,
+  onChangeMetadataVisibility,
   onClose,
 }: SettingsModalProps) {
   const presence = usePresence(open, MODAL_EXIT_MS);
@@ -70,7 +94,9 @@ export function SettingsModal({
   const isDefault =
     JSON.stringify(typography) === JSON.stringify(DEFAULT_TYPOGRAPHY) &&
     theme === "system" &&
-    feedName === DEFAULT_FEED_NAME;
+    feedName === DEFAULT_FEED_NAME &&
+    dateFormat === DEFAULT_DATE_FORMAT &&
+    isDefaultMetadataVisibility(metadataVisibility);
 
   return (
     <div
@@ -135,7 +161,51 @@ export function SettingsModal({
               </div>
             </div>
             <FeedNameRow value={feedName} onChange={onChangeFeedName} />
+            {onChangeDateFormat && (
+              <DateFormatRow value={dateFormat} onChange={onChangeDateFormat} />
+            )}
           </section>
+
+          {onChangeMetadataVisibility && (
+            <section className="settings-section" aria-labelledby="settings-metadata">
+              <h3 id="settings-metadata" className="settings-section-title">
+                Metadata
+              </h3>
+              <div className="settings-row settings-row--stacked settings-row--last">
+                <div className="settings-row-text">
+                  <span className="settings-row-label">Visible properties</span>
+                  <span className="settings-row-hint">
+                    Choose which metadata fields appear in pages and {feedName.toLowerCase()}.
+                  </span>
+                </div>
+                <div className="settings-metadata-grid" role="group" aria-label="Visible metadata">
+                  {METADATA_FIELD_OPTIONS.map(({ key, label }) => {
+                    const checked = metadataVisibility[key];
+                    return (
+                      <button
+                        key={key}
+                        type="button"
+                        role="switch"
+                        aria-checked={checked}
+                        className={`settings-metadata-chip ${
+                          checked ? "settings-metadata-chip--on" : ""
+                        }`}
+                        onClick={() =>
+                          onChangeMetadataVisibility({
+                            ...metadataVisibility,
+                            [key]: !checked,
+                          })
+                        }
+                      >
+                        <span>{label}</span>
+                        <span className="page-options-switch-thumb-dot" aria-hidden="true" />
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            </section>
+          )}
 
           <section className="settings-section" aria-labelledby="settings-typography">
             <h3 id="settings-typography" className="settings-section-title">
@@ -197,6 +267,8 @@ export function SettingsModal({
               onChangeTheme("system");
               onChangeTypography({ ...DEFAULT_TYPOGRAPHY });
               onChangeFeedName(DEFAULT_FEED_NAME);
+              onChangeDateFormat?.(DEFAULT_DATE_FORMAT);
+              onChangeMetadataVisibility?.({ ...DEFAULT_METADATA_VISIBILITY });
             }}
           >
             <RotateCcw size={ICON_SM} strokeWidth={ICON_STROKE} />
@@ -289,6 +361,102 @@ function FeedNameRow({ value, onChange }: { value: string; onChange: (name: stri
           }}
           onBlur={() => setDraft(draft.trim() ? sanitizeFeedName(draft) : "")}
         />
+      ) : null}
+    </div>
+  );
+}
+
+const SAMPLE_DATE_MS = new Date(2026, 10, 27, 20, 45).getTime();
+
+function DateFormatRow({
+  value,
+  onChange,
+}: {
+  value: string;
+  onChange: (pattern: string) => void;
+}) {
+  const [custom, setCustom] = useState(() => !isDateFormatPreset(value));
+  const [draft, setDraft] = useState(() => (isDateFormatPreset(value) ? "" : value));
+  const inputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    if (sanitizeDateFormat(draft) === value) return;
+    if (isDateFormatPreset(value)) {
+      setCustom(false);
+      setDraft("");
+    } else {
+      setCustom(true);
+      setDraft(value);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [value]);
+
+  return (
+    <div className="settings-row settings-row--stacked">
+      <div className="settings-row-main">
+        <div className="settings-row-text">
+          <span className="settings-row-label" id="settings-date-format-label">
+            Date format
+          </span>
+          <span className="settings-row-hint tabular-nums">
+            Preview: {formatWithPattern(SAMPLE_DATE_MS, value)}
+          </span>
+        </div>
+        <div className="segmented" role="radiogroup" aria-labelledby="settings-date-format-label">
+          {DATE_FORMAT_PRESETS.map((preset) => {
+            const active = !custom && value === preset.pattern;
+            return (
+              <button
+                key={preset.id}
+                type="button"
+                role="radio"
+                aria-checked={active}
+                className={`segmented-btn ${active ? "segmented-btn--active" : ""}`}
+                onClick={() => {
+                  setCustom(false);
+                  setDraft("");
+                  onChange(preset.pattern);
+                }}
+              >
+                <span>{preset.label}</span>
+              </button>
+            );
+          })}
+          <button
+            type="button"
+            role="radio"
+            aria-checked={custom}
+            className={`segmented-btn ${custom ? "segmented-btn--active" : ""}`}
+            onClick={() => {
+              setCustom(true);
+              if (!draft) setDraft(value);
+              requestAnimationFrame(() => inputRef.current?.focus());
+            }}
+          >
+            <span>Custom</span>
+          </button>
+        </div>
+      </div>
+      {custom ? (
+        <div className="settings-custom-date">
+          <input
+            ref={inputRef}
+            type="text"
+            className="settings-text-input"
+            aria-label="Custom date format"
+            placeholder="YYMMDD HH:mm"
+            maxLength={DATE_FORMAT_MAX_LENGTH}
+            value={draft}
+            onChange={(e) => {
+              setDraft(e.target.value);
+              onChange(sanitizeDateFormat(e.target.value));
+            }}
+            onBlur={() => setDraft(draft.trim() ? sanitizeDateFormat(draft) : "")}
+          />
+          <span className="settings-row-hint">
+            Tokens: YYYY, YY, MMM, MM, M, DD, D, HH, H, mm, ss
+          </span>
+        </div>
       ) : null}
     </div>
   );

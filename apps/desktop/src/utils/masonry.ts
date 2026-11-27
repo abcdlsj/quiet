@@ -25,12 +25,14 @@ export interface CardEstimateInput {
   title: string;
   excerpt: string;
   hasTags: boolean;
+  hasImages?: boolean;
 }
 
 /** Card chrome: 14px padding top/bottom + 20px meta footer + 8px footer gap. */
 const CARD_CHROME = 14 * 2 + 20 + 8;
 const TITLE_LINE = 22;
 const BODY_LINE = 21;
+const IMAGE_PREVIEW_HEIGHT = 136;
 export const CARD_MAX_BODY_LINES = 9;
 /** Approximate advance of one CJK glyph at the 13.5px card body size. */
 const GLYPH_PX = 13.5;
@@ -55,7 +57,13 @@ export function estimateCardHeight(card: CardEstimateInput, cardWidth: number): 
   bodyLines = Math.min(CARD_MAX_BODY_LINES, bodyLines);
   const titleLines = card.title ? Math.min(2, Math.ceil(units(card.title) / Math.floor(inner / 15))) : 0;
   const tags = card.hasTags ? 28 : 0;
+  const media = card.hasImages ? IMAGE_PREVIEW_HEIGHT : 0;
   return Math.round(
-    CARD_CHROME + titleLines * TITLE_LINE + (titleLines && bodyLines ? 4 : 0) + bodyLines * BODY_LINE + tags
+    CARD_CHROME +
+      media +
+      titleLines * TITLE_LINE +
+      (titleLines && bodyLines ? 4 : 0) +
+      bodyLines * BODY_LINE +
+      tags
   );
 }

@@ -8,6 +8,7 @@ import type {
   ActivityScope,
   AssetUploadResult,
   DefaultMarkdownStatus,
+  DeleteDocumentResult,
   DocumentDetail,
   DocumentRecord,
   ExternalDocument,
@@ -96,6 +97,11 @@ export const api = {
     });
   },
 
+  /** Reads an image directly from the native OS clipboard and saves it into `assets/`. */
+  pasteClipboardImage(): Promise<AssetUploadResult | null> {
+    return invoke<AssetUploadResult | null>("paste_clipboard_image");
+  },
+
   createPage(title: string, parentId?: string | null): Promise<DocumentRecord> {
     return invoke<DocumentRecord>("create_page", {
       title,
@@ -124,6 +130,22 @@ export const api = {
       streamId,
       title,
       parentId: parentId ?? null,
+    });
+  },
+
+  deleteDocument(idOrPath: string): Promise<DeleteDocumentResult> {
+    return invoke<DeleteDocumentResult>("delete_document", { idOrPath });
+  },
+
+  updateDocumentTimestamps(
+    idOrPath: string,
+    createdMs?: number | null,
+    updatedMs?: number | null
+  ): Promise<DocumentRecord> {
+    return invoke<DocumentRecord>("update_document_timestamps", {
+      idOrPath,
+      createdMs: createdMs ?? null,
+      updatedMs: updatedMs ?? null,
     });
   },
 

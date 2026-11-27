@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
-import { Ellipsis } from "lucide-react";
-import { ICON, ICON_STROKE } from "../ui/icons";
+import { Ellipsis, Trash2 } from "lucide-react";
+import { ICON, ICON_SM, ICON_STROKE } from "../ui/icons";
 import { usePresence } from "../state/usePresence";
 import { useFocusOnOpen } from "../state/useFocusOnOpen";
 import {
@@ -20,14 +20,32 @@ interface PageOptionsMenuProps {
   onChange: (next: PageDisplay) => void;
   /** Hidden in the side peek, which has a fixed column. */
   showWidth?: boolean;
+  /** Show the Subpages visibility toggle (for container pages with child pages). */
+  showSubpagesToggle?: boolean;
+  /** Show the floating Outline (TOC) toggle (hidden in side peek). */
+  showOutlineToggle?: boolean;
+  /** Optional delete action for this page/thread. */
+  onDelete?: () => void;
+  deleteLabel?: string;
+  childCount?: number;
 }
 
 /**
- * "⋯" button in the page top bar with per-page display options (font, width).
- * Changes apply immediately; the caller persists them.
+ * "⋯" button in the page top bar with per-page display options (font, width,
+ * subpages, floating outline) and a guarded delete action.
  */
-export function PageOptionsMenu({ display, onChange, showWidth = true }: PageOptionsMenuProps) {
+export function PageOptionsMenu({
+  display,
+  onChange,
+  showWidth = true,
+  showSubpagesToggle = false,
+  showOutlineToggle = false,
+  onDelete,
+  deleteLabel = "Delete page",
+  childCount = 0,
+}: PageOptionsMenuProps) {
   const [open, setOpen] = useState(false);
+  const [confirmingDelete, setConfirmingDelete] = useState(false);
   const presence = usePresence(open, PAGE_OPTIONS_EXIT_MS);
   const rootRef = useRef<HTMLDivElement>(null);
   const firstFocusRef = useRef<HTMLButtonElement>(null);
@@ -38,7 +56,10 @@ export function PageOptionsMenu({ display, onChange, showWidth = true }: PageOpt
   useFocusOnOpen(firstFocusRef, open, presence);
 
   useEffect(() => {
-    if (!open) return;
+    if (!open) {
+      setConfirmingDelete(false);
+      return;
+    }
     setGlobalFont(
       getComputedStyle(document.documentElement).getPropertyValue("--font-content").trim()
     );
@@ -137,9 +158,88 @@ export function PageOptionsMenu({ display, onChange, showWidth = true }: PageOpt
               </div>
             </>
           )}
+          {(showSubpagesToggle || showOutlineToggle) && (
+            <div className="page-options-toggles">
+              {showSubpagesToggle && (
+                <div className="page-options-toggle-row">
+                  <span className="page-options-toggle-label">Show subpages</span>
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={display.showSubpages}
+                    aria-label="Show subpages"
+                    className={`quiet-switch ${display.showSubpages ? "quiet-switch--on" : ""}`}
+                    onClick={() => onChange({ ...display, showSubpages: !display.showSubpages })}
+                  >
+                    <span className="quiet-switch-thumb" />
+                  </button>
+                </div>
+              )}
+              {showOutlineToggle && (
+                <div className="page-options-toggle-row">
+                  <span className="page-options-toggle-label">Floating outline</span>
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={display.showOutline}
+                    aria-label="Floating outline"
+                    className={`quiet-switch ${display.showOutline ? "quiet-switch--on" : ""}`}
+                    onClick={() => onChange({ ...display, showOutline: !display.showOutline })}
+                  >
+                    <span className="quiet-switch-thumb" />
+                  </button>
+                </div>
+              )}
+            </div>
+          )}
+
           <div className="page-options-hint">
             Applies to this page only. Defaults follow Settings.
           </div>
+          {onDelete && (
+            <div className="page-options-danger">
+              {confirmingDelete ? (
+                <div className="page-options-confirm">
+                  <span className="page-options-confirm-text">
+                    {childCount > 0
+                      ? `Delete this page and ${childCount} ${
+                          childCount === 1 ? "subpage" : "subpages"
+                        }?`
+                      : "Permanently delete this file?"}
+                  </span>
+                  <div className="page-options-confirm-actions">
+                    <button
+                      type="button"
+                      className="btn-ghost"
+                      onClick={() => setConfirmingDelete(false)}
+                    >
+                      Cancel
+                    </button>
+                    <button
+                      type="button"
+                      className="btn-danger"
+                      onClick={() => {
+                        setOpen(false);
+                        setConfirmingDelete(false);
+                        onDelete();
+                      }}
+                    >
+                      Delete
+                    </button>
+                  </div>
+                </div>
+              ) : (
+                <button
+                  type="button"
+                  className="page-options-delete-btn"
+                  onClick={() => setConfirmingDelete(true)}
+                >
+                  <Trash2 size={ICON_SM} strokeWidth={ICON_STROKE} />
+                  <span>{deleteLabel}</span>
+                </button>
+              )}
+            </div>
+          )}
         </div>
       )}
     </div>

@@ -12,16 +12,18 @@ use quiet_core::external::{
     validate_markdown_file,
 };
 use quiet_core::{
-    resolve_workspace_dir, ActivityHeatmap, ActivityScope, AssetUploadResult, DocumentDetail,
-    DocumentRecord, ExternalDocument, ExternalFileWatcher, FollowedExternalFile, MonthBucket,
-    OpenTarget, PageTreeNode, PathCompletionResponse, RecentViewEntry, RecordRecentViewInput,
-    ReviewMode, SearchResult, StreamListOptions, StreamListResult, ViewQuerySpec, Workspace,
-    WorkspaceChangeEvent, WorkspaceStats, WorkspaceWatcher,
+    resolve_workspace_dir, ActivityHeatmap, ActivityScope, AssetUploadResult, DeleteDocumentResult,
+    DocumentDetail, DocumentRecord, ExternalDocument, ExternalFileWatcher, FollowedExternalFile,
+    MonthBucket, OpenTarget, PageTreeNode, PathCompletionResponse, RecentViewEntry,
+    RecordRecentViewInput, ReviewMode, SearchResult, StreamListOptions, StreamListResult,
+    UpdateDocumentOptions, ViewQuerySpec, Workspace, WorkspaceChangeEvent, WorkspaceStats,
+    WorkspaceWatcher,
 };
 use serde::Serialize;
 use tauri::http::{header, Response, StatusCode};
 use tauri::ipc::{InvokeBody, Request};
 use tauri::{AppHandle, Emitter, Manager, RunEvent, State, WindowEvent};
+use tauri_plugin_clipboard_manager::ClipboardExt;
 
 struct AppState {
     workspace: RwLock<Arc<Workspace>>,
@@ -406,6 +408,63 @@ async fn upload_image_asset(
     .map_err(|e| e.to_string())?
 }
 
+fn encode_rgba_to_png(rgba: &[u8], width: u32, height: u32) -> Result<Vec<u8>, String> {
+    if width == 0 || height == 0 {
+        return Err("clipboard image has zero dimensions".to_string());
+    }
+    let expected = (width as usize)
+        .checked_mul(height as usize)
+        .and_then(|n| n.checked_mul(4))
+        .ok_or_else(|| "clipboard image dimensions overflow".to_string())?;
+    if rgba.len() != expected {
+        return Err(format!(
+            "clipboard image buffer size mismatch: got {}, expected {}",
+            rgba.len(),
+            expected
+        ));
+    }
+    let mut out = Vec::new();
+    {
+        let mut encoder = png::Encoder::new(&mut out, width, height);
+        encoder.set_color(png::ColorType::Rgba);
+        encoder.set_depth(png::BitDepth::Eight);
+        let mut writer = encoder
+            .write_header()
+            .map_err(|e| format!("failed to write png header: {e}"))?;
+        writer
+            .write_image_data(rgba)
+            .map_err(|e| format!("failed to write png data: {e}"))?;
+    }
+    Ok(out)
+}
+
+/// Reads an image directly from the native OS clipboard (handling macOS screenshots,
+/// TIFF pasteboard items, and images WKWebView omits from DOM `clipboardData`),
+/// encodes it to lossless PNG, and writes it to `assets/<shard>/<hash>.png`.
+#[tauri::command]
+async fn paste_clipboard_image(
+    app: AppHandle,
+    state: State<'_, AppState>,
+) -> Result<Option<AssetUploadResult>, String> {
+    let img = match app.clipboard().read_image() {
+        Ok(img) => img,
+        Err(_) => return Ok(None),
+    };
+    let width = img.width();
+    let height = img.height();
+    let rgba = img.rgba().to_vec();
+    let ws = state.current_workspace();
+
+    tauri::async_runtime::spawn_blocking(move || {
+        let png_bytes = encode_rgba_to_png(&rgba, width, height)?;
+        ws.save_binary_asset(&png_bytes, "png")
+            .map(Some)
+            .map_err(|e| e.to_string())
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
 #[tauri::command]
 async fn create_page(
     state: State<'_, AppState>,
@@ -448,6 +507,42 @@ async fn promote_stream_to_page(
     tauri::async_runtime::spawn_blocking(move || {
         ws.promote_stream_to_page(&stream_id, title.as_deref(), parent_id.as_deref())
             .map_err(|e| e.to_string())
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+async fn delete_document(
+    state: State<'_, AppState>,
+    id_or_path: String,
+) -> Result<DeleteDocumentResult, String> {
+    let ws = state.current_workspace();
+    tauri::async_runtime::spawn_blocking(move || {
+        ws.delete_document(&id_or_path).map_err(|e| e.to_string())
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+async fn update_document_timestamps(
+    state: State<'_, AppState>,
+    id_or_path: String,
+    created_ms: Option<i64>,
+    updated_ms: Option<i64>,
+) -> Result<DocumentRecord, String> {
+    let ws = state.current_workspace();
+    tauri::async_runtime::spawn_blocking(move || {
+        ws.update_document(
+            &id_or_path,
+            &UpdateDocumentOptions {
+                created_ms,
+                updated_ms,
+                ..Default::default()
+            },
+        )
+        .map_err(|e| e.to_string())
     })
     .await
     .map_err(|e| e.to_string())?
@@ -875,6 +970,7 @@ fn mime_for_path(path: &Path) -> &'static str {
         Some("gif") => "image/gif",
         Some("svg") => "image/svg+xml",
         Some("avif") => "image/avif",
+        Some("tiff" | "tif") => "image/tiff",
         Some("pdf") => "application/pdf",
         _ => "application/octet-stream",
     }
@@ -989,9 +1085,12 @@ pub fn run() {
             save_document,
             set_document_properties,
             upload_image_asset,
+            paste_clipboard_image,
             create_page,
             move_page,
             promote_stream_to_page,
+            delete_document,
+            update_document_timestamps,
             query_view,
             get_activity_heatmap,
             add_stream_entry,
@@ -1048,4 +1147,19 @@ pub fn run() {
             #[cfg(not(target_os = "macos"))]
             let _ = (app_handle, event);
         });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::encode_rgba_to_png;
+
+    #[test]
+    fn encode_rgba_to_png_produces_valid_png_signature_and_rejects_bad_size() {
+        let rgba = [255u8, 0, 128, 255, 0, 255, 0, 255];
+        let png_bytes = encode_rgba_to_png(&rgba, 2, 1).expect("2x1 rgba encodes");
+        assert!(png_bytes.starts_with(b"\x89PNG\r\n\x1a\n"));
+
+        assert!(encode_rgba_to_png(&[], 0, 1).is_err());
+        assert!(encode_rgba_to_png(&[0u8; 3], 1, 1).is_err());
+    }
 }

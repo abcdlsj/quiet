@@ -32,7 +32,7 @@ import type {
   ThemeMode,
   WorkspaceChangeEvent,
 } from "./types";
-import { formatTimestamp } from "./utils/format";
+import { formatTimestamp, setActiveDateFormat } from "./utils/format";
 import { ICON, ICON_STROKE } from "./ui/icons";
 import {
   applyTypography,
@@ -40,8 +40,24 @@ import {
   saveTypography,
   type TypographySettings,
 } from "./settings/typography";
-import { pageDisplayToFields, type PageDisplay } from "./settings/pageDisplay";
+import {
+  pageDisplayFromMeta,
+  pageDisplayToFields,
+  type PageDisplay,
+} from "./settings/pageDisplay";
 import { FeedNameContext, loadFeedName, saveFeedName } from "./settings/feedName";
+import {
+  DateFormatContext,
+  loadDateFormat,
+  saveDateFormat,
+} from "./settings/dateFormat";
+import {
+  MetadataVisibilityContext,
+  loadMetadataVisibility,
+  saveMetadataVisibility,
+  type MetadataVisibility,
+} from "./settings/metadataVisibility";
+import { loadViewMode, type ListViewMode } from "./utils/viewMode";
 
 const FIRST_PAINT_STREAM_LIMIT = 60;
 const PAGE_STREAM_LIMIT = 500;
@@ -55,10 +71,84 @@ function loadSavedTheme(): ThemeMode {
   return "system";
 }
 
+function resolveRelativeWorkspacePath(currentRelPath: string, rawHref: string): string {
+  const withoutHash = rawHref.split("#")[0].split("?")[0].trim();
+  let decoded = withoutHash;
+  try {
+    decoded = decodeURIComponent(withoutHash);
+  } catch {
+    // Keep raw path if percent-encoding is malformed.
+  }
+  const clean = decoded.replace(/^\/+/, "");
+  if (clean.startsWith("pages/") || clean.startsWith("stream/")) {
+    return clean;
+  }
+  const baseParts = currentRelPath.split("/").slice(0, -1);
+  for (const part of clean.split("/")) {
+    if (!part || part === ".") continue;
+    if (part === "..") {
+      baseParts.pop();
+    } else {
+      baseParts.push(part);
+    }
+  }
+  return baseParts.join("/");
+}
+
+function findPageInTreeByHref(tree: PageTreeNode[], resolvedRel: string, rawHref: string): PageTreeNode | null {
+  const norm = resolvedRel.toLowerCase();
+  const baseStem = rawHref
+    .split("#")[0]
+    .split("?")[0]
+    .split("/")
+    .pop()
+    ?.replace(/\.(md|markdown)$/i, "")
+    .toLowerCase();
+
+  let fallback: PageTreeNode | null = null;
+  const walk = (nodes: PageTreeNode[]): PageTreeNode | null => {
+    for (const node of nodes) {
+      if (node.rel_path.toLowerCase() === norm) return node;
+      if (!fallback && baseStem) {
+        const nodeStem = node.rel_path
+          .split("/")
+          .pop()
+          ?.replace(/\.md$/i, "")
+          .toLowerCase();
+        if (node.title.toLowerCase() === baseStem || nodeStem === baseStem) {
+          fallback = node;
+        }
+      }
+      const found = walk(node.children);
+      if (found) return found;
+    }
+    return null;
+  };
+  return walk(tree) ?? fallback;
+}
+
+function countTreeDescendants(node: PageTreeNode): number {
+  return node.children.reduce((acc, c) => acc + 1 + countTreeDescendants(c), 0);
+}
+
 export function App() {
   const [theme, setTheme] = useState<ThemeMode>(loadSavedTheme);
   const [typography, setTypography] = useState<TypographySettings>(loadTypography);
   const [feedName, setFeedName] = useState<string>(loadFeedName);
+  const [dateFormat, setDateFormat] = useState<string>(() => {
+    const initial = loadDateFormat();
+    setActiveDateFormat(initial);
+    return initial;
+  });
+  const [metadataVisibility, setMetadataVisibility] = useState<MetadataVisibility>(
+    loadMetadataVisibility
+  );
+  const [streamViewMode, setStreamViewMode] = useState<ListViewMode>(() => loadViewMode("stream"));
+  const [pendingDelete, setPendingDelete] = useState<{
+    id: string;
+    title: string;
+    descendantCount: number;
+  } | null>(null);
   const [sidebarWidth, setSidebarWidth] = useState(230);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [sidebarPeeking, setSidebarPeeking] = useState(false);
@@ -89,7 +179,18 @@ export function App() {
   const [peekLoading, setPeekLoading] = useState(false);
   const panesRef = useRef<HTMLDivElement>(null);
   const panesWidth = useElementWidth(panesRef);
-  const peekLayout = computePeekLayout(panesWidth);
+  const primaryMeasure = (() => {
+    if (activeRoute.view === "stream") {
+      return streamViewMode === "grid" ? 1040 : 680;
+    }
+    if (activeRoute.view === "page" && activeDoc) {
+      const w = pageDisplayFromMeta(activeDoc.record.meta_json).width;
+      if (w === "full") return Number.POSITIVE_INFINITY;
+      if (w === "wide") return 960;
+    }
+    return 680;
+  })();
+  const peekLayout = computePeekLayout(panesWidth, primaryMeasure);
   const openPeek = useCallback((id: string) => dispatchPeek({ type: "open", docId: id }), []);
   const closePeek = useCallback(() => dispatchPeek({ type: "close" }), []);
 
@@ -130,6 +231,17 @@ export function App() {
   useEffect(() => {
     saveFeedName(feedName);
   }, [feedName]);
+
+  // Persist date/time format pattern and sync module fallback.
+  useEffect(() => {
+    setActiveDateFormat(dateFormat);
+    saveDateFormat(dateFormat);
+  }, [dateFormat]);
+
+  // Persist global metadata visibility (Settings → Metadata and Threads header menu).
+  useEffect(() => {
+    saveMetadataVisibility(metadataVisibility);
+  }, [metadataVisibility]);
 
   const refreshWorkspace = useCallback(async () => {
     // Phase 1: minimal payload for instant first screen.
@@ -788,6 +900,87 @@ export function App() {
     [showToast]
   );
 
+  const handleUpdateTimestamp = useCallback(
+    async (id: string, field: "created" | "updated", nextMs: number) => {
+      try {
+        const updated = await api.updateDocumentTimestamps(
+          id,
+          field === "created" ? nextMs : null,
+          field === "updated" ? nextMs : null
+        );
+        const apply = (prev: DocumentDetail | null) =>
+          prev && prev.record.id === id ? { ...prev, record: updated } : prev;
+        setActiveDoc(apply);
+        setPeekDoc(apply);
+        if (updated.kind === "stream") {
+          setStreamItems((prev) =>
+            prev
+              .map((item) => (item.id === id ? updated : item))
+              .sort((a, b) => b.created_ms - a.created_ms || b.id.localeCompare(a.id))
+          );
+          const monthsRes = await api.getStreamMonths();
+          setStreamMonths(monthsRes);
+        }
+      } catch (err) {
+        showToast(`Couldn't update time: ${String(err)}`);
+      }
+    },
+    [showToast]
+  );
+
+  const handleDeleteDocument = useCallback(
+    async (id: string, title: string) => {
+      try {
+        const res = await api.deleteDocument(id);
+        const deletedSet = new Set(res.deleted_ids);
+        if (peekDocId && deletedSet.has(peekDocId)) {
+          dispatchPeek({ type: "close" });
+          setPeekDoc(null);
+        }
+        if (activeRoute.view === "page" && deletedSet.has(activeRoute.id)) {
+          setActiveDoc(null);
+          navigate({ view: "stream" });
+        }
+        await refreshWorkspace();
+        showToast(
+          res.deleted_count > 1
+            ? `Deleted "${title}" and ${res.deleted_count - 1} subpages`
+            : `Deleted "${title}"`
+        );
+      } catch (err) {
+        showToast(`Couldn't delete "${title}": ${String(err)}`);
+      }
+    },
+    [activeRoute, navigate, peekDocId, refreshWorkspace, showToast]
+  );
+
+  const handleOpenInternalLink = useCallback(
+    async (href: string, currentRelPath: string, openInPeek = false) => {
+      const resolved = resolveRelativeWorkspacePath(currentRelPath, href);
+      try {
+        const target = await api.resolveOpenPath(resolved);
+        if (target.kind === "workspace") {
+          if (target.record.kind === "page" || openInPeek) {
+            openPage(target.record.id, openInPeek);
+          } else {
+            navigate({ view: "stream", focusId: target.record.id });
+          }
+          return;
+        }
+      } catch {
+        // Fall through to in-memory page tree lookup (handles shorthand or decoded names).
+      }
+
+      const matched = findPageInTreeByHref(pageTree, resolved, href);
+      if (matched) {
+        openPage(matched.id, openInPeek);
+        return;
+      }
+      showToast(`Couldn't find linked page: ${href}`);
+    },
+    [navigate, openPage, pageTree, showToast]
+  );
+
   const handleCreatePage = useCallback(
     async (parentId: string | null) => {
       const created = await api.createPage("Untitled", parentId);
@@ -918,6 +1111,8 @@ export function App() {
 
   return (
     <FeedNameContext.Provider value={feedName}>
+      <DateFormatContext.Provider value={dateFormat}>
+      <MetadataVisibilityContext.Provider value={metadataVisibility}>
       <div className="app-shell">
         <div ref={themeFadeRef} className="theme-fade" aria-hidden="true" />
         {/* Left edge hover trigger for Notion Peek Sidebar when collapsed */}
@@ -946,6 +1141,13 @@ export function App() {
           onUnfollowExternal={(p) => void handleUnfollowExternal(p)}
           onOpenFileDialog={() => void handleOpenFileDialog()}
           onCreatePage={(parentId) => void handleCreatePage(parentId)}
+          onDeletePage={(node) =>
+            setPendingDelete({
+              id: node.id,
+              title: node.title || "Untitled",
+              descendantCount: countTreeDescendants(node),
+            })
+          }
           onMovePage={(pageId, newParentId, newIndex) =>
             void handleMovePage(pageId, newParentId, newIndex)
           }
@@ -1018,6 +1220,12 @@ export function App() {
                   onLoadMore={() => void handleLoadMoreStream()}
                   onAddEntry={handleAddStreamEntry}
                   onSaveEntry={(id, md) => handleSaveDocument(id, md)}
+                  onUpdateTimestamp={(id, ms) => handleUpdateTimestamp(id, "created", ms)}
+                  onChangeMetadataVisibility={setMetadataVisibility}
+                  onViewModeChange={setStreamViewMode}
+                  onOpenInternalLink={(href, rel, inPeek) =>
+                    void handleOpenInternalLink(href, rel, inPeek)
+                  }
                   onSelectEntry={(rec) => setSelectedStreamEntry(rec)}
                   onPromoteEntry={(rec) => {
                     setSelectedStreamEntry(rec);
@@ -1038,6 +1246,11 @@ export function App() {
                   onSelectPage={openPage}
                   onSaveDocument={handleSaveDocument}
                   onSetPageDisplay={handleSetPageDisplay}
+                  onUpdateTimestamp={handleUpdateTimestamp}
+                  onDeleteDocument={(id, title) => handleDeleteDocument(id, title)}
+                  onOpenInternalLink={(href, rel, inPeek) =>
+                    void handleOpenInternalLink(href, rel, inPeek)
+                  }
                   onCreateSubpage={(pid) => handleCreatePage(pid)}
                   pageTree={pageTree}
                   onOpenStream={() => navigate({ view: "stream" })}
@@ -1058,6 +1271,11 @@ export function App() {
                   onSelectPage={openPage}
                   onSaveDocument={handleSaveDocument}
                   onSetPageDisplay={handleSetPageDisplay}
+                  onUpdateTimestamp={handleUpdateTimestamp}
+                  onDeleteDocument={(id, title) => handleDeleteDocument(id, title)}
+                  onOpenInternalLink={(href, rel, inPeek) =>
+                    void handleOpenInternalLink(href, rel, inPeek)
+                  }
                   onCreateSubpage={(pid) => handleCreatePage(pid)}
                   onClosePeek={closePeek}
                   onExpandPeek={expandPeek}
@@ -1092,9 +1310,13 @@ export function App() {
           theme={theme}
           typography={typography}
           feedName={feedName}
+          dateFormat={dateFormat}
+          metadataVisibility={metadataVisibility}
           onChangeTheme={changeTheme}
           onChangeTypography={setTypography}
           onChangeFeedName={setFeedName}
+          onChangeDateFormat={setDateFormat}
+          onChangeMetadataVisibility={setMetadataVisibility}
           onClose={() => setSettingsOpen(false)}
         />
 
@@ -1106,7 +1328,66 @@ export function App() {
           onPromote={handlePromoteStream}
         />
 
-        <ContextMenu />
+        <ContextMenu
+          onOpenInternalLink={(href) => {
+            const currentRel =
+              peekDoc?.record.rel_path ?? activeDoc?.record.rel_path ?? "pages/";
+            void handleOpenInternalLink(href, currentRel, false);
+          }}
+        />
+
+        {pendingDelete && (
+          <div
+            className="modal-backdrop"
+            data-state="open"
+            onMouseDown={(e) => {
+              if (e.target === e.currentTarget) setPendingDelete(null);
+            }}
+          >
+            <div
+              className="confirm-modal"
+              role="dialog"
+              aria-modal="true"
+              aria-label="Delete page"
+              onKeyDown={(e) => {
+                if (e.key === "Escape") {
+                  e.preventDefault();
+                  setPendingDelete(null);
+                }
+              }}
+            >
+              <h3 className="confirm-modal-title">Delete “{pendingDelete.title}”?</h3>
+              <p className="confirm-modal-body">
+                {pendingDelete.descendantCount > 0
+                  ? `This will permanently delete this page and its ${pendingDelete.descendantCount} nested ${
+                      pendingDelete.descendantCount === 1 ? "subpage" : "subpages"
+                    } from disk.`
+                  : "This will permanently delete this Markdown file from disk."}
+              </p>
+              <div className="confirm-modal-actions">
+                <button
+                  type="button"
+                  className="btn-ghost"
+                  onClick={() => setPendingDelete(null)}
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  className="btn-danger"
+                  autoFocus
+                  onClick={() => {
+                    const target = pendingDelete;
+                    setPendingDelete(null);
+                    void handleDeleteDocument(target.id, target.title);
+                  }}
+                >
+                  Delete
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
 
         {dropHover && (
           <div className="drop-overlay" aria-live="polite">
@@ -1120,6 +1401,8 @@ export function App() {
           </div>
         )}
       </div>
+      </MetadataVisibilityContext.Provider>
+      </DateFormatContext.Provider>
     </FeedNameContext.Provider>
   );
 }

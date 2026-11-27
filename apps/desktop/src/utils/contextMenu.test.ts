@@ -42,7 +42,11 @@ describe("inspectContextTarget", () => {
       <div class="quiet-prosemirror" contenteditable="false"><a id="ro" href="mailto:a@b.co">mail</a></div>`;
     const ok = inspectContextTarget(document.getElementById("ok"));
     expect(ok.editable?.classList.contains("quiet-prosemirror")).toBe(true);
-    expect(ok.link).toEqual({ href: "https://example.com", url: "https://example.com/" });
+    expect(ok.link).toEqual({
+      href: "https://example.com",
+      url: "https://example.com/",
+      internal: false,
+    });
     expect(inspectContextTarget(document.getElementById("bad")).link?.url).toBeNull();
 
     const ro = inspectContextTarget(document.getElementById("ro"));
@@ -76,7 +80,7 @@ describe("buildContextMenuItems", () => {
   });
 
   it("adds link actions, and hides Open Link for unsafe URLs", () => {
-    const link = { href: "https://example.com", url: "https://example.com/" };
+    const link = { href: "https://example.com", url: "https://example.com/", internal: false };
     expect(labels(buildContextMenuItems({ editable, link, hasSelection: false }, true))).toEqual([
       "Open Link",
       "Copy Link",
@@ -87,8 +91,13 @@ describe("buildContextMenuItems", () => {
       "---",
       "Select All",
     ]);
-    const unsafe = { href: "javascript:alert(1)", url: null };
+    const unsafe = { href: "javascript:alert(1)", url: null, internal: false };
     expect(labels(buildContextMenuItems({ editable: null, link: unsafe, hasSelection: false }, true))).toEqual([
+      "Copy Link",
+    ]);
+    const internal = { href: "pages/Sub.md", url: null, internal: true };
+    expect(labels(buildContextMenuItems({ editable: null, link: internal, hasSelection: false }, true))).toEqual([
+      "Open Page",
       "Copy Link",
     ]);
   });

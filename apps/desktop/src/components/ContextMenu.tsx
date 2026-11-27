@@ -11,6 +11,7 @@ import {
   type ContextTarget,
 } from "../utils/contextMenu";
 import { openLink } from "../utils/links";
+import { readNativeClipboardImage, spliceMarkdownImages } from "../utils/clipboardImage";
 
 /** Must match the `quiet-context-menu-out` animation duration in app.css. */
 const CONTEXT_MENU_EXIT_MS = 100;
@@ -36,11 +37,18 @@ function insertPastedText(editable: HTMLElement, text: string) {
   document.execCommand("insertText", false, text);
 }
 
-async function runAction(action: ContextMenuAction, ctx: ContextTarget) {
+async function runAction(
+  action: ContextMenuAction,
+  ctx: ContextTarget,
+  onOpenInternalLink?: (href: string) => void
+) {
   const { editable, link } = ctx;
   switch (action) {
     case "openLink":
       if (link?.url) openLink(link.url);
+      return;
+    case "openInternalLink":
+      if (link?.internal) onOpenInternalLink?.(link.href);
       return;
     case "copyLink":
       if (link) await api.writeClipboardText(link.href);
@@ -55,7 +63,38 @@ async function runAction(action: ContextMenuAction, ctx: ContextTarget) {
     case "paste": {
       if (!editable) return;
       const text = await api.readClipboardText();
-      if (text) insertPastedText(editable, text);
+      if (text) {
+        insertPastedText(editable, text);
+        return;
+      }
+      if (editable.isContentEditable) {
+        editable.focus({ preventScroll: true });
+        const data = new DataTransfer();
+        const evt = new ClipboardEvent("paste", {
+          clipboardData: data,
+          bubbles: true,
+          cancelable: true,
+        });
+        editable.dispatchEvent(evt);
+        return;
+      }
+      if (editable instanceof HTMLTextAreaElement) {
+        const relPath = await readNativeClipboardImage();
+        if (relPath) {
+          const start = editable.selectionStart ?? editable.value.length;
+          const end = editable.selectionEnd ?? start;
+          const { nextValue, nextCaret } = spliceMarkdownImages(editable.value, start, end, [
+            relPath,
+          ]);
+          const setter = Object.getOwnPropertyDescriptor(
+            HTMLTextAreaElement.prototype,
+            "value"
+          )?.set;
+          setter?.call(editable, nextValue);
+          editable.dispatchEvent(new Event("input", { bubbles: true }));
+          editable.setSelectionRange(nextCaret, nextCaret);
+        }
+      }
       return;
     }
     case "selectAll":
@@ -77,7 +116,11 @@ async function runAction(action: ContextMenuAction, ctx: ContextTarget) {
  * The menu never takes focus, so the editor keeps its selection; arrow keys,
  * Enter and Escape are handled at the document level while it is open.
  */
-export function ContextMenu() {
+export function ContextMenu({
+  onOpenInternalLink,
+}: {
+  onOpenInternalLink?: (href: string) => void;
+} = {}) {
   const [menu, setMenu] = useState<OpenMenu | null>(null);
   const [active, setActiveState] = useState(-1);
   // Mirrors `active` so fast key repeats see the latest value before a re-render.
@@ -119,11 +162,11 @@ export function ContextMenu() {
       if (!entry || entry.disabled || !menu) return;
       const { ctx } = menu;
       close();
-      void runAction(entry.action, ctx).catch((err) => {
+      void runAction(entry.action, ctx, onOpenInternalLink).catch((err) => {
         console.warn(`Context menu ${entry.action} failed:`, err);
       });
     },
-    [close, menu]
+    [close, menu, onOpenInternalLink]
   );
 
   // Dismiss on outside press, scroll, resize, or window blur; keyboard navigation.

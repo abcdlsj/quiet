@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { EditorCanvas } from "@quiet/editor-canvas";
+import { EditorCanvas, ImageLightbox } from "@quiet/editor-canvas";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import {
   ArrowUpRight,
@@ -8,9 +8,15 @@ import {
   ChevronUp,
   Maximize2,
   Shuffle,
+  SlidersHorizontal,
   X,
 } from "lucide-react";
 import { api } from "../api";
+import {
+  handleTextareaImagePaste,
+  readNativeClipboardImage,
+  spliceMarkdownImages,
+} from "../utils/clipboardImage";
 import { openLink } from "../utils/links";
 import type { DocumentRecord, MonthBucket, ReviewMode } from "../types";
 import {
@@ -26,6 +32,16 @@ import { ActivityHeatmap, HeatmapToggle, useHeatmapOpen } from "./ActivityHeatma
 import { loadViewMode, saveViewMode, type ListViewMode } from "../utils/viewMode";
 import { ICON_SM, ICON_STROKE } from "../ui/icons";
 import { useFeedName } from "../settings/feedName";
+import {
+  formatWithPattern,
+  parseWithPattern,
+  useDateFormat,
+} from "../settings/dateFormat";
+import {
+  METADATA_FIELD_OPTIONS,
+  useMetadataVisibility,
+  type MetadataVisibility,
+} from "../settings/metadataVisibility";
 
 const STREAM_SCOPE = { kind: "stream" } as const;
 
@@ -40,6 +56,10 @@ interface StreamTimelineProps {
   onLoadMore: () => void;
   onAddEntry: (content: string, tags: string[]) => Promise<void>;
   onSaveEntry?: (id: string, bodyMarkdown: string) => Promise<void>;
+  onUpdateTimestamp?: (id: string, nextCreatedMs: number) => Promise<void>;
+  onChangeMetadataVisibility?: (next: MetadataVisibility) => void;
+  onViewModeChange?: (mode: ListViewMode) => void;
+  onOpenInternalLink?: (href: string, currentRelPath: string, openInPeek: boolean) => void;
   onSelectEntry?: (record: DocumentRecord) => void;
   onPromoteEntry?: (record: DocumentRecord) => void;
   /** Opens the note as its own full detail page (`openInPeek` with ⌥). */
@@ -57,11 +77,19 @@ export function StreamTimeline({
   onLoadMore,
   onAddEntry,
   onSaveEntry,
+  onUpdateTimestamp,
+  onChangeMetadataVisibility,
+  onViewModeChange,
+  onOpenInternalLink,
   onSelectEntry,
   onPromoteEntry,
   onOpenEntry,
 }: StreamTimelineProps) {
   const feedName = useFeedName();
+  const dateFormat = useDateFormat();
+  const metadataVisibility = useMetadataVisibility();
+  const [metaMenuOpen, setMetaMenuOpen] = useState(false);
+  const metaMenuRef = useRef<HTMLDivElement>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
   const inlineInputRef = useRef<HTMLTextAreaElement>(null);
 
@@ -77,7 +105,13 @@ export function StreamTimeline({
   // On-demand expanded full body cache & in-place WYSIWYG edit target (DESIGN.md §7.1)
   const [expandedBodies, setExpandedBodies] = useState<Record<string, string>>({});
   const [editingId, setEditingId] = useState<string | null>(null);
+  const [editingTime, setEditingTime] = useState<{
+    id: string;
+    draft: string;
+    invalid?: boolean;
+  } | null>(null);
   const [loadingIds, setLoadingIds] = useState<Record<string, boolean>>({});
+  const [lightbox, setLightbox] = useState<{ src: string; alt: string } | null>(null);
   const [activeMonth, setActiveMonth] = useState<string>("");
   const [highlightedId, setHighlightedId] = useState<string | null>(null);
 
@@ -88,6 +122,7 @@ export function StreamTimeline({
   const changeViewMode = (mode: ListViewMode) => {
     setViewMode(mode);
     saveViewMode("stream", mode);
+    onViewModeChange?.(mode);
   };
 
   const cardItems = useMemo<CardItem[]>(
@@ -97,17 +132,40 @@ export function StreamTimeline({
             id: r.id,
             title: r.title,
             excerpt: r.excerpt,
-            tags: r.tags,
-            metaLeft: formatTimestamp(r.created_ms),
-            metaRight: `${formatCount(r.char_count)} chars`,
+            tags: metadataVisibility.tags ? r.tags : [],
+            images: r.images,
+            metaLeft: metadataVisibility.created ? formatTimestamp(r.created_ms, dateFormat) : "",
+            metaRight: metadataVisibility.chars ? `${formatCount(r.char_count)} chars` : "",
           }))
         : [],
-    [displayedItems, isGrid]
+    [dateFormat, displayedItems, isGrid, metadataVisibility]
   );
   const recordsById = useMemo(
     () => new Map(displayedItems.map((r) => [r.id, r])),
     [displayedItems]
   );
+
+  // Close the Threads metadata popover on outside click or Escape.
+  useEffect(() => {
+    if (!metaMenuOpen) return;
+    const onPointerDown = (e: PointerEvent) => {
+      if (!metaMenuRef.current?.contains(e.target as Node)) {
+        setMetaMenuOpen(false);
+      }
+    };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        e.preventDefault();
+        setMetaMenuOpen(false);
+      }
+    };
+    document.addEventListener("pointerdown", onPointerDown);
+    document.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.removeEventListener("pointerdown", onPointerDown);
+      document.removeEventListener("keydown", onKeyDown);
+    };
+  }, [metaMenuOpen]);
 
   const virtualizer = useVirtualizer({
     count: isGrid ? 0 : displayedItems.length,
@@ -250,6 +308,55 @@ export function StreamTimeline({
               <div className="stream-header-actions">
                 <HeatmapToggle open={heatmapOpen} onToggle={toggleHeatmap} />
                 <ViewModeToggle mode={viewMode} onChange={changeViewMode} />
+                {onChangeMetadataVisibility && (
+                  <div ref={metaMenuRef} className="stream-metadata-wrap">
+                    <button
+                      type="button"
+                      className={`icon-btn ${metaMenuOpen ? "icon-btn--active" : ""}`}
+                      aria-label="Metadata settings"
+                      aria-haspopup="menu"
+                      aria-expanded={metaMenuOpen}
+                      title="Metadata settings"
+                      onClick={() => setMetaMenuOpen((o) => !o)}
+                    >
+                      <SlidersHorizontal size={ICON_SM} strokeWidth={ICON_STROKE} />
+                    </button>
+                    {metaMenuOpen && (
+                      <div
+                        className="page-options-popover stream-metadata-popover"
+                        role="menu"
+                        aria-label="Visible metadata"
+                      >
+                        <div className="stream-metadata-title">Visible metadata</div>
+                        {METADATA_FIELD_OPTIONS.map(({ key, label }) => {
+                          const checked = metadataVisibility[key];
+                          return (
+                            <div key={key} className="page-options-toggle-row">
+                              <span className="page-options-toggle-label">{label}</span>
+                              <button
+                                type="button"
+                                role="switch"
+                                aria-label={label}
+                                aria-checked={checked}
+                                className={`page-options-switch ${
+                                  checked ? "page-options-switch--on" : ""
+                                }`}
+                                onClick={() =>
+                                  onChangeMetadataVisibility({
+                                    ...metadataVisibility,
+                                    [key]: !checked,
+                                  })
+                                }
+                              >
+                                <span className="page-options-switch-thumb" />
+                              </button>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </div>
+                )}
                 {reviewMode ? (
                   <>
                     <button
@@ -322,6 +429,25 @@ export function StreamTimeline({
                     value={draft}
                     onChange={(e) => setDraft(e.target.value)}
                     placeholder="Write a thought..."
+                    onPaste={(e) => {
+                      const el = e.currentTarget;
+                      const start = el.selectionStart ?? draft.length;
+                      const end = el.selectionEnd ?? start;
+                      handleTextareaImagePaste(e, (relPaths) => {
+                        setDraft((prev) => {
+                          const { nextValue, nextCaret } = spliceMarkdownImages(
+                            prev,
+                            start,
+                            end,
+                            relPaths
+                          );
+                          requestAnimationFrame(() => {
+                            el.setSelectionRange(nextCaret, nextCaret);
+                          });
+                          return nextValue;
+                        });
+                      });
+                    }}
                     onKeyDown={(e) => {
                       if ((e.metaKey || e.ctrlKey) && e.key === "Enter") {
                         e.preventDefault();
@@ -424,10 +550,85 @@ export function StreamTimeline({
                     onClick={() => onSelectEntry?.(record)}
                   >
                     <div className="stream-entry-meta">
-                      <time className="stream-entry-time tabular-nums">
-                        {formatTimestamp(record.created_ms)}
-                      </time>
-                      {record.tags.length > 0 && (
+                      {!metadataVisibility.created ? null : editingTime?.id === record.id &&
+                      onUpdateTimestamp ? (
+                        <input
+                          type="text"
+                          className="stream-entry-time-input tabular-nums"
+                          aria-label={`Edit created time (${dateFormat})`}
+                          aria-invalid={editingTime.invalid || undefined}
+                          placeholder={dateFormat}
+                          title={`Format: ${dateFormat}`}
+                          size={Math.max(dateFormat.length + 1, 10)}
+                          value={editingTime.draft}
+                          autoFocus
+                          onFocus={(e) => e.currentTarget.select()}
+                          onClick={(e) => e.stopPropagation()}
+                          onChange={(e) =>
+                            setEditingTime({
+                              id: record.id,
+                              draft: e.target.value,
+                              invalid: false,
+                            })
+                          }
+                          onBlur={() => {
+                            const nextMs = parseWithPattern(
+                              editingTime.draft,
+                              dateFormat,
+                              record.created_ms
+                            );
+                            setEditingTime(null);
+                            if (nextMs !== null && nextMs !== record.created_ms) {
+                              void onUpdateTimestamp(record.id, nextMs);
+                            }
+                          }}
+                          onKeyDown={(e) => {
+                            if (e.key === "Enter") {
+                              e.preventDefault();
+                              const nextMs = parseWithPattern(
+                                editingTime.draft,
+                                dateFormat,
+                                record.created_ms
+                              );
+                              if (nextMs === null) {
+                                setEditingTime({
+                                  id: record.id,
+                                  draft: editingTime.draft,
+                                  invalid: true,
+                                });
+                                return;
+                              }
+                              setEditingTime(null);
+                              if (nextMs !== record.created_ms) {
+                                void onUpdateTimestamp(record.id, nextMs);
+                              }
+                            } else if (e.key === "Escape") {
+                              e.preventDefault();
+                              setEditingTime(null);
+                            }
+                          }}
+                        />
+                      ) : onUpdateTimestamp ? (
+                        <button
+                          type="button"
+                          className="stream-entry-time stream-entry-time--editable tabular-nums"
+                          title={`Click to edit time (${dateFormat})`}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setEditingTime({
+                              id: record.id,
+                              draft: formatWithPattern(record.created_ms, dateFormat),
+                            });
+                          }}
+                        >
+                          {formatTimestamp(record.created_ms, dateFormat)}
+                        </button>
+                      ) : (
+                        <time className="stream-entry-time tabular-nums">
+                          {formatTimestamp(record.created_ms, dateFormat)}
+                        </time>
+                      )}
+                      {metadataVisibility.tags && record.tags.length > 0 && (
                         <div className="stream-entry-tags">
                           {record.tags.map((tag) => (
                             <span
@@ -440,9 +641,11 @@ export function StreamTimeline({
                           ))}
                         </div>
                       )}
-                      <span className="stream-entry-chars tabular-nums">
-                        {formatCount(record.char_count)} chars
-                      </span>
+                      {metadataVisibility.chars && (
+                        <span className="stream-entry-chars tabular-nums">
+                          {formatCount(record.char_count)} chars
+                        </span>
+                      )}
                       <span className="stream-entry-actions">
                         {onOpenEntry && (
                           <button
@@ -494,26 +697,96 @@ export function StreamTimeline({
                             await onSaveEntry?.(record.id, nextMd);
                           }}
                           onUploadImage={handleUploadImage}
+                          onReadClipboardImage={readNativeClipboardImage}
                           resolveAssetUrl={resolveDesktopAssetUrl}
                           onBlur={() => setEditingId(null)}
                           onOpenLink={openLink}
+                          onOpenInternalLink={
+                            onOpenInternalLink
+                              ? (href, inPeek) => onOpenInternalLink(href, record.rel_path, inPeek)
+                              : undefined
+                          }
                         />
                       </div>
-                    ) : (
+                    ) : isExpanded ? (
                       <div
-                        className={`stream-entry-body ${
-                          record.is_truncated && !isExpanded
-                            ? "stream-entry-body--faded"
-                            : ""
-                        }`}
+                        className="stream-entry-expanded"
                         onClick={(e) => {
                           if (!onSaveEntry) return;
+                          if ((e.target as HTMLElement).closest("img, a, button")) return;
                           e.stopPropagation();
                           void handleEnterInlineEdit(record);
                         }}
                       >
-                        {isExpanded ? expandedBody : record.excerpt}
+                        <EditorCanvas
+                          documentId={record.id}
+                          markdown={expandedBody}
+                          readOnly
+                          resolveAssetUrl={resolveDesktopAssetUrl}
+                          onOpenLink={openLink}
+                          onOpenInternalLink={
+                            onOpenInternalLink
+                              ? (href, inPeek) => onOpenInternalLink(href, record.rel_path, inPeek)
+                              : undefined
+                          }
+                        />
                       </div>
+                    ) : (
+                      <>
+                        {record.excerpt && (
+                          <div
+                            className={`stream-entry-body ${
+                              record.is_truncated ? "stream-entry-body--faded" : ""
+                            }`}
+                            onClick={(e) => {
+                              if (!onSaveEntry) return;
+                              e.stopPropagation();
+                              void handleEnterInlineEdit(record);
+                            }}
+                          >
+                            {record.excerpt}
+                          </div>
+                        )}
+                        {record.images && record.images.length > 0 && (
+                          <div
+                            className="stream-entry-media"
+                            data-count={Math.min(record.images.length, 4)}
+                          >
+                            {record.images.slice(0, 4).map((src, imgIdx) => {
+                              const resolved = resolveDesktopAssetUrl(src);
+                              const overflow =
+                                imgIdx === 3 && record.images!.length > 4
+                                  ? record.images!.length - 4
+                                  : 0;
+                              return (
+                                <button
+                                  key={src}
+                                  type="button"
+                                  className="stream-entry-media-btn"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    setLightbox({ src: resolved, alt: record.title || "" });
+                                  }}
+                                  aria-label="View image"
+                                >
+                                  <img
+                                    src={resolved}
+                                    alt=""
+                                    className="stream-entry-media-img"
+                                    loading="lazy"
+                                    decoding="async"
+                                  />
+                                  {overflow > 0 && (
+                                    <span className="stream-entry-media-more tabular-nums">
+                                      +{overflow}
+                                    </span>
+                                  )}
+                                </button>
+                              );
+                            })}
+                          </div>
+                        )}
+                      </>
                     )}
 
                     {(record.is_truncated || isExpanded) && !isEditing && (
@@ -573,6 +846,11 @@ export function StreamTimeline({
           })}
         </nav>
       )}
+      <ImageLightbox
+        src={lightbox?.src ?? null}
+        alt={lightbox?.alt ?? ""}
+        onClose={() => setLightbox(null)}
+      />
     </div>
   );
 }

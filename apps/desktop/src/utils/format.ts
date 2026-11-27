@@ -1,29 +1,27 @@
+import {
+  DEFAULT_DATE_FORMAT,
+  dateOnlyPattern,
+  formatWithPattern,
+} from "../settings/dateFormat";
+
 const BADGE_COLORS = ["gray", "blue", "green", "amber", "purple", "rose"] as const;
 export type BadgeColor = (typeof BADGE_COLORS)[number];
 
-const dateTimeFormatter = new Intl.DateTimeFormat("en-US", {
-  year: "numeric",
-  month: "short",
-  day: "2-digit",
-  hour: "2-digit",
-  minute: "2-digit",
-  hour12: false,
-});
-
-const dateOnlyFormatter = new Intl.DateTimeFormat("en-US", {
-  year: "numeric",
-  month: "short",
-  day: "2-digit",
-});
-
 const numberFormatter = new Intl.NumberFormat("en-US");
 
-export function formatTimestamp(ms: number): string {
-  return dateTimeFormatter.format(new Date(ms));
+let activeDateFormat = DEFAULT_DATE_FORMAT;
+
+/** Syncs the module-level fallback pattern used outside React render trees. */
+export function setActiveDateFormat(pattern: string): void {
+  activeDateFormat = pattern || DEFAULT_DATE_FORMAT;
 }
 
-export function formatDate(ms: number): string {
-  return dateOnlyFormatter.format(new Date(ms));
+export function formatTimestamp(ms: number, pattern: string = activeDateFormat): string {
+  return formatWithPattern(ms, pattern);
+}
+
+export function formatDate(ms: number, pattern: string = activeDateFormat): string {
+  return formatWithPattern(ms, dateOnlyPattern(pattern));
 }
 
 export function formatRelativeTime(ms: number, nowMs: number = Date.now()): string {
