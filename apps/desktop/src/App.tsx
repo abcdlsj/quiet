@@ -1077,8 +1077,8 @@ export function App() {
   }, [streamHasMore, streamItems.length]);
 
   const handleAddStreamEntry = useCallback(
-    async (content: string, tags: string[]) => {
-      const created = await api.addStreamEntry(content, tags);
+    async (content: string, tags: string[], title?: string) => {
+      const created = await api.addStreamEntry(content, tags, title);
       setStreamItems((prev) => [created, ...prev]);
       setStreamTotal((t) => t + 1);
       const monthsRes = await api.getStreamMonths();

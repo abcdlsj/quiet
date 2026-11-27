@@ -55,7 +55,7 @@ interface StreamTimelineProps {
   selectedStreamId?: string | null;
   captureTrigger: number;
   onLoadMore: () => void;
-  onAddEntry: (content: string, tags: string[]) => Promise<void>;
+  onAddEntry: (content: string, tags: string[], title?: string) => Promise<void>;
   onSaveEntry?: (id: string, bodyMarkdown: string) => Promise<void>;
   onUpdateTimestamp?: (id: string, nextCreatedMs: number) => Promise<void>;
   onChangeMetadataVisibility?: (next: MetadataVisibility) => void;
@@ -98,6 +98,8 @@ export function StreamTimeline({
   const [captureSessionId, setCaptureSessionId] = useState(0);
   const [draft, setDraft] = useState("");
   const draftRef = useRef("");
+  const [titleDraft, setTitleDraft] = useState("");
+  const titleDraftRef = useRef("");
   const [submitting, setSubmitting] = useState(false);
 
   // Review mode (Random Walk / On This Day)
@@ -268,9 +270,12 @@ export function StreamTimeline({
     if (!trimmed || submitting) return;
     setSubmitting(true);
     try {
-      await onAddEntry(trimmed, []);
+      const cleanTitle = titleDraftRef.current.trim() || undefined;
+      await onAddEntry(trimmed, [], cleanTitle);
       draftRef.current = "";
+      titleDraftRef.current = "";
       setDraft("");
+      setTitleDraft("");
       setCaptureSessionId((n) => n + 1);
       setCaptureExpanded(false);
       scrollRef.current?.scrollTo({ top: 0, behavior: "smooth" });
@@ -446,9 +451,26 @@ export function StreamTimeline({
                     />
                   </div>
                   <div className="inline-capture-bar">
-                    <span className="inline-capture-hint">
-                      ⌘↵ to save · Paste images or files · Esc to fold
-                    </span>
+                    <input
+                      type="text"
+                      className="inline-capture-title-input"
+                      value={titleDraft}
+                      onChange={(e) => {
+                        titleDraftRef.current = e.target.value;
+                        setTitleDraft(e.target.value);
+                      }}
+                      onKeyDown={(e) => {
+                        if ((e.metaKey || e.ctrlKey) && e.key === "Enter") {
+                          e.preventDefault();
+                          void handleInlineSubmit();
+                        } else if (e.key === "Escape") {
+                          e.preventDefault();
+                          setCaptureExpanded(false);
+                        }
+                      }}
+                      placeholder="Title (optional)"
+                      aria-label="Title (optional)"
+                    />
                     <div className="inline-capture-buttons">
                       <button
                         type="button"
@@ -463,7 +485,7 @@ export function StreamTimeline({
                         disabled={!draft.trim() || submitting}
                         onClick={() => void handleInlineSubmit()}
                       >
-                        {submitting ? "Saving..." : "Capture"}
+                        {submitting ? "Saving..." : "Capture ⌘↵"}
                       </button>
                     </div>
                   </div>

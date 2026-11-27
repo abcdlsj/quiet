@@ -12,12 +12,12 @@ use quiet_core::external::{
     validate_markdown_file,
 };
 use quiet_core::{
-    resolve_workspace_dir, ActivityHeatmap, ActivityScope, AssetUploadResult, DeleteDocumentResult,
-    DocumentDetail, DocumentRecord, ExternalDocument, ExternalFileWatcher, FollowedExternalFile,
-    MonthBucket, OpenTarget, PageTreeNode, PathCompletionResponse, RecentViewEntry,
-    RecordRecentViewInput, ReviewMode, SearchResult, StreamListOptions, StreamListResult,
-    UpdateDocumentOptions, ViewQuerySpec, Workspace, WorkspaceChangeEvent, WorkspaceStats,
-    WorkspaceWatcher,
+    resolve_workspace_dir, ActivityHeatmap, ActivityScope, AddStreamOptions, AssetUploadResult,
+    DeleteDocumentResult, DocumentDetail, DocumentRecord, ExternalDocument, ExternalFileWatcher,
+    FollowedExternalFile, MonthBucket, OpenTarget, PageTreeNode, PathCompletionResponse,
+    RecentViewEntry, RecordRecentViewInput, ReviewMode, SearchResult, StreamListOptions,
+    StreamListResult, UpdateDocumentOptions, ViewQuerySpec, Workspace, WorkspaceChangeEvent,
+    WorkspaceStats, WorkspaceWatcher,
 };
 use serde::Serialize;
 use tauri::http::{header, Response, StatusCode};
@@ -322,11 +322,16 @@ async fn add_stream_entry(
     state: State<'_, AppState>,
     content: String,
     tags: Option<Vec<String>>,
+    title: Option<String>,
 ) -> Result<DocumentRecord, String> {
     let ws = state.current_workspace();
-    let tags = tags.unwrap_or_default();
+    let opts = AddStreamOptions {
+        tags: tags.unwrap_or_default(),
+        title,
+        ..Default::default()
+    };
     tauri::async_runtime::spawn_blocking(move || {
-        ws.add_stream_entry(&content, &tags)
+        ws.add_stream_entry_with_options(&content, &opts)
             .map_err(|e| e.to_string())
     })
     .await

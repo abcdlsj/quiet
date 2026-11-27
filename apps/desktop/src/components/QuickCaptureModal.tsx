@@ -15,7 +15,7 @@ import { resolveDesktopAssetUrl } from "./DocumentView";
 interface QuickCaptureModalProps {
   open: boolean;
   onClose: () => void;
-  onSubmit: (content: string, tags: string[]) => Promise<void>;
+  onSubmit: (content: string, tags: string[], title?: string) => Promise<void>;
 }
 
 export function QuickCaptureModal({
@@ -28,13 +28,17 @@ export function QuickCaptureModal({
   const [sessionId, setSessionId] = useState(0);
   const [content, setContent] = useState("");
   const contentRef = useRef("");
+  const [title, setTitle] = useState("");
+  const titleRef = useRef("");
   const [tagsText, setTagsText] = useState("");
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
     if (!open) return;
     contentRef.current = "";
+    titleRef.current = "";
     setContent("");
+    setTitle("");
     setTagsText("");
     setSessionId((n) => n + 1);
   }, [open]);
@@ -50,7 +54,8 @@ export function QuickCaptureModal({
         .split(",")
         .map((t) => t.trim())
         .filter(Boolean);
-      await onSubmit(trimmed, tags);
+      const cleanTitle = titleRef.current.trim() || undefined;
+      await onSubmit(trimmed, tags, cleanTitle);
       onClose();
     } finally {
       setSaving(false);
@@ -95,22 +100,46 @@ export function QuickCaptureModal({
           />
         </div>
         <div className="capture-modal-footer">
-          <input
-            type="text"
-            className="capture-tags-input"
-            value={tagsText}
-            onChange={(e) => setTagsText(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === "Escape") {
-                e.preventDefault();
-                onClose();
-              } else if ((e.metaKey || e.ctrlKey) && e.key === "Enter") {
-                e.preventDefault();
-                void submit();
-              }
-            }}
-            placeholder="Tags (comma separated, optional)"
-          />
+          <div className="capture-meta-inputs">
+            <input
+              type="text"
+              className="capture-title-input"
+              value={title}
+              onChange={(e) => {
+                titleRef.current = e.target.value;
+                setTitle(e.target.value);
+              }}
+              onKeyDown={(e) => {
+                if (e.key === "Escape") {
+                  e.preventDefault();
+                  onClose();
+                } else if ((e.metaKey || e.ctrlKey) && e.key === "Enter") {
+                  e.preventDefault();
+                  void submit();
+                }
+              }}
+              placeholder="Title (optional)"
+              aria-label="Title (optional)"
+            />
+            <span className="capture-meta-sep" aria-hidden="true" />
+            <input
+              type="text"
+              className="capture-tags-input"
+              value={tagsText}
+              onChange={(e) => setTagsText(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Escape") {
+                  e.preventDefault();
+                  onClose();
+                } else if ((e.metaKey || e.ctrlKey) && e.key === "Enter") {
+                  e.preventDefault();
+                  void submit();
+                }
+              }}
+              placeholder="Tags (optional)"
+              aria-label="Tags (optional)"
+            />
+          </div>
           <div className="capture-actions">
             <button type="button" className="btn-ghost" onClick={onClose}>
               Cancel

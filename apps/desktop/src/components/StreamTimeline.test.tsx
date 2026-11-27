@@ -134,12 +134,14 @@ describe("StreamTimeline", () => {
     const pm = container.querySelector(".inline-capture-editor .quiet-prosemirror") as HTMLElement;
     expect(pm).toBeTruthy();
 
-    // Simulate typing into the WYSIWYG editor and submitting via Cmd+Enter
+    // Simulate typing optional title + body into WYSIWYG editor and submitting via Cmd+Enter
+    const titleInput = screen.getByLabelText("Title (optional)");
+    fireEvent.change(titleInput, { target: { value: "Quick Title" } });
     pm.innerHTML = "<p>Captured inline note.</p>";
     fireEvent.input(pm);
     await waitFor(() => {
       fireEvent.keyDown(pm, { key: "Enter", metaKey: true });
-      expect(onAddEntry).toHaveBeenCalledWith("Captured inline note.", []);
+      expect(onAddEntry).toHaveBeenCalledWith("Captured inline note.", [], "Quick Title");
     });
   });
 

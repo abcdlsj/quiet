@@ -173,8 +173,13 @@ export const api = {
     });
   },
 
-  addStreamEntry(content: string, tags: string[] = []): Promise<DocumentRecord> {
-    return invoke<DocumentRecord>("add_stream_entry", { content, tags });
+  addStreamEntry(
+    content: string,
+    tags: string[] = [],
+    title?: string
+  ): Promise<DocumentRecord> {
+    const cleanTitle = title?.trim() || null;
+    return invoke<DocumentRecord>("add_stream_entry", { content, tags, title: cleanTitle });
   },
 
   searchDocuments(query: string, limit = 30): Promise<SearchResponse> {
