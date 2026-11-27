@@ -75,7 +75,7 @@ const SHOTS = [
     name: "search",
     steps: [
       [key("k", "{ metaKey: true }"), 400],
-      [type(".search-input", "日食"), 700],
+      [type(".search-input", "孔乙己"), 700],
     ],
   },
   {

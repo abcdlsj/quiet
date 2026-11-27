@@ -3,8 +3,9 @@
  *
  * Injected by `shoot.mjs` through CDP `Page.addScriptToEvaluateOnNewDocument`
  * before the Vite dev bundle loads, so `@tauri-apps/api` `invoke()` calls resolve
- * against deterministic fixture data (mixed Chinese + English content) instead of
- * the Rust backend. Never bundled into the app.
+ * against deterministic fixture data instead of the Rust backend. Page bodies
+ * come from `fixture-texts.json` (public-domain books, see that file), which
+ * `cdp.mjs` injects as `window.__QUIET_MOCK_TEXTS__`. Never bundled into the app.
  */
 (() => {
   const DAY = 86_400_000;
@@ -19,25 +20,34 @@
   };
   const pick = (arr) => arr[Math.floor(rand() * arr.length)];
 
+  // Public-domain book texts (Lu Xun, Nahan 1923; Jane Austen, Pride and
+  // Prejudice 1813), injected by `cdp.mjs` from `fixture-texts.json`.
+  const TEXTS = window.__QUIET_MOCK_TEXTS__ ?? {
+    nahan: { preface: "", stories: [] },
+    pride: { title_page: "", chapters: [] },
+  };
+
+  // Journal-style stream notes about reading and writing. Quoted lines are
+  // verbatim from the two books.
   const SENTENCES = [
-    "清晨在观测站整理星图，发现日冕边缘有一道不规则的暗纹。",
-    "Rust 的所有权模型让并发写入变得可推理，但生命周期标注仍然需要耐心。",
-    "读完《看不见的城市》第三章，卡尔维诺把记忆写成了一座会呼吸的城。",
-    "Tauri v2 的 IPC 通道支持原始二进制负载，粘贴 50MB 原图也不需要 Base64。",
-    "周烬在旧城议会的发言比预想中更克制，伏笔应该埋在第十一章。",
-    "今天跑了 8 公里，配速 5'20\"，回来后写了两段关于潮汐锁定的设定。",
-    "SQLite FTS5 的 bm25() 权重调成 10:1:4 之后，标题命中终于排到了前面。",
-    "把 Notion 导出的 1,248 条随笔迁进本地目录，冷启动依旧不到 150ms。",
-    "想法：小说的第二卷可以用观测日志的形式推进，每章开头是一段仪器读数。",
-    "Weekly review: shipped the split pane, fixed IME composition flicker, read 2 papers.",
-    "晚饭后散步，桂花开了。想起去年这个时候也在写同一个章节。",
+    "重读《故乡》的结尾：「其实地上本没有路；走的人多了，也便成了路。」每次读到这里都要停一会。",
+    "孔乙己那句「多乎哉？不多也。」要念出声才知道有多好笑，也有多心酸。",
+    "Austen opens with \"It is a truth universally acknowledged\" and the whole novel is already inside that irony.",
+    "Mr. Bennet 的冷幽默几乎全靠对话完成，第一章没有一句多余的叙述。",
+    "抄了《呐喊·自序》的第一句：「我在年青时候也曾经做过许多梦」，当作这周的书签。",
+    "Elizabeth in chapter V: \"I could easily forgive his pride, if he had not mortified mine.\"",
+    "《药》分成四节，像四个镜头：后半夜的街、茶馆、闲谈、清明的坟地。",
+    "Writing: drafted 600 words this morning, then deleted half of them. That felt right.",
+    "晚饭后散步，桂花开了。想起去年这个时候也在读《社戏》，罗汉豆和八叔的航船。",
+    "Weekly review: finished Pride and Prejudice chapters 1-10, reread 孔乙己 twice, wrote three short essays.",
+    "《狂人日记》开头那段文言小序和后面的白话正文放在一起，像两种字体。",
     "A quiet tool should disappear while you write and reappear when you need to look back.",
-    "林测把望远镜对准北天极，记录下 23:47 的那次闪烁，持续约 0.8 秒。",
-    "整理了 TanStack Virtual 的测量逻辑：先估算高度，再用 ResizeObserver 回填真实值。",
-    "下午的会议很长，但关于同步协议的三路合并终于达成一致：按行合并，冲突保留双方。",
-    "Draft: the eclipse is not an event but a negotiation between two orbits.",
+    "Darcy at the Meryton ball: \"She is tolerable; but not handsome enough to tempt me.\" Chapter III, and the title already makes sense.",
+    "写作练习：模仿鲁迅的短句写家乡的冬天，三百字，不许用形容词堆砌。",
+    "「鲁镇的酒店的格局，是和别处不同的」，《孔乙己》的第一句先写地方，人物还没出场。",
+    "Mary Bennet: \"Pride relates more to our opinion of ourselves, vanity to what we would have others think of us.\"",
   ];
-  const TAGS = ["novel", "日食之影", "tech", "reading", "life", "idea", "weekly", "rust", "设定"];
+  const TAGS = ["reading", "writing", "鲁迅", "Austen", "摘抄", "weekly", "life", "idea"];
 
   const makeId = (prefix, n) => `${prefix}${String(n).padStart(8, "0")}`;
 
@@ -48,7 +58,10 @@
     const created = Math.round(NOW - ageDays * DAY - rand() * 3_600_000);
     const sentenceCount = 1 + Math.floor(Math.pow(rand(), 2) * 7);
     const parts = [];
-    for (let s = 0; s < sentenceCount; s += 1) parts.push(pick(SENTENCES));
+    for (let s = 0; s < sentenceCount; s += 1) {
+      const sentence = pick(SENTENCES);
+      if (!parts.includes(sentence)) parts.push(sentence);
+    }
     const body = parts.join(rand() > 0.6 ? "\n\n" : "");
     const excerpt = body.length > 300 ? body.slice(0, 300) : body;
     const tagCount = rand() > 0.55 ? 1 + Math.floor(rand() * 2) : 0;
@@ -67,7 +80,7 @@
       kind: "stream",
       parent_id: null,
       sort_order: 0,
-      title: rand() > 0.8 ? pick(["观测日志", "随手记", "Reading notes", "周记", "灵感"]) : "",
+      title: rand() > 0.8 ? pick(["读书笔记", "随手记", "Reading notes", "周记", "摘抄"]) : "",
       excerpt,
       is_truncated: body.length > 300 || body.split("\n").length > 8,
       char_count: body.length,
@@ -124,116 +137,118 @@
     return id;
   };
 
-  const novel = addPage("日食之影", null, {
-    tags: ["novel", "日食之影"],
-    extra: { status: "drafting", volume: 2, target_words: 300000, genre: "科幻 / Sci-fi" },
-    created: NOW - 400 * DAY,
-    updated: NOW - 2 * DAY,
-    body: `> 一场持续了三百年的日食，和一座只在阴影里运转的观测站。
+  const countOf = (text, word) => text.split(word).length - 1;
+  const nahanText = [TEXTS.nahan.preface, ...TEXTS.nahan.stories.map((st) => st.body)].join("\n");
+  const prideText = TEXTS.pride.chapters.map((c) => c.body).join("\n");
 
-## 故事梗概
-
-林测是观测站最后一位值守员。她在 2047 年的冬天发现，日冕边缘的暗纹并不是噪声，而是一段**有规律的信号**。周烬代表旧城议会前来交涉，两人围绕「是否公开数据」展开了长达三卷的拉锯。
-
-全书分为三卷，每卷约 10 万字：
-
-1. **第一卷 · 观测站**：发现信号，建立人物关系。
-2. **第二卷 · 潮汐锁定**：议会介入，信号开始改变城市的潮汐。
-3. **第三卷 · 复圆**：日食结束前的最后 72 小时。
-
-## 写作原则
-
-- 每章开头用一段仪器读数（例如 \`Hα 656.3nm · 23:47:12\`）代替环境描写。
-- 对话保持克制，信息密度留给观测日志。
-- 中英混排的术语保持一致：Corona、Umbra、Penumbra 首次出现时附中文。
-
-### 待办
-
-- [x] 完成第一卷大纲
-- [x] 人物设定表初稿
-- [ ] 第二卷第 3 章：潮汐数据的伏笔
-- [ ] 统一全书的时间线（UTC+8）
-
-## 参考
-
-| 术语 | 中文 | 首次出现 |
-| --- | --- | --- |
-| Corona | 日冕 | 第 1 章 |
-| Umbra | 本影 | 第 4 章 |
-| Tidal locking | 潮汐锁定 | 第 12 章 |
-
----
-
-写作时长统计见子页面，人物状态由 Agent 每周整理一次。`,
-  });
-  const vol1 = addPage("第一卷-观测站", novel, {
-    tags: ["日食之影"],
-    extra: { chapter_range: "1-12", status: "done" },
+  // 鲁迅《呐喊》: the preface as the parent body, one child page per story.
+  const novel = addPage("呐喊", null, {
+    tags: ["鲁迅", "reading"],
+    extra: { author: "鲁迅", published: 1923, publisher: "新潮社", stories: TEXTS.nahan.stories.length },
     created: NOW - 380 * DAY,
+    updated: NOW - 2 * DAY,
+    body: `## 自序\n\n${TEXTS.nahan.preface}`,
   });
-  for (let c = 1; c <= 12; c += 1) {
-    addPage(`第${c}章 ${pick(["日冕", "暗纹", "值守", "信号", "议会来人", "北天极", "复读", "潮汐"])}`, vol1, {
-      created: NOW - (370 - c * 18) * DAY,
-      updated: NOW - (300 - c * 20) * DAY,
-      tags: ["日食之影"],
-      extra: { word_count: 6000 + Math.floor(rand() * 4000), pov: pick(["林测", "周烬"]) },
+  TEXTS.nahan.stories.forEach((st, i) => {
+    addPage(st.title, novel, {
+      created: NOW - (370 - i * 25) * DAY,
+      updated: NOW - (340 - i * 23) * DAY,
+      tags: ["鲁迅"],
+      extra: { written: st.written ?? "一九二二年", excerpt: st.full ? "全文" : "开头" },
+      body: st.body,
     });
-  }
-  const vol2 = addPage("第二卷-潮汐锁定", novel, {
-    tags: ["日食之影"],
-    extra: { chapter_range: "13-24", status: "drafting" },
-    created: NOW - 120 * DAY,
   });
-  for (let c = 13; c <= 18; c += 1) {
-    addPage(`第${c}章 ${pick(["涨潮", "锁定", "旧城", "听证", "回声", "裂隙"])}`, vol2, {
-      created: NOW - (120 - (c - 12) * 16) * DAY,
-      updated: NOW - (100 - (c - 12) * 15) * DAY,
-      tags: ["日食之影"],
+
+  // Jane Austen, Pride and Prejudice (1813), Volume I chapters.
+  const austen = addPage("Pride and Prejudice", null, {
+    tags: ["Austen", "reading"],
+    extra: { author: "Jane Austen", published: 1813, volume: "I", chapters: TEXTS.pride.chapters.length },
+    created: NOW - 200 * DAY,
+    updated: NOW - 1 * DAY,
+    body: TEXTS.pride.title_page,
+  });
+  TEXTS.pride.chapters.forEach((ch, i) => {
+    addPage(ch.title, austen, {
+      created: NOW - (190 - i * 17) * DAY,
+      updated: NOW - (180 - i * 17) * DAY,
+      tags: ["Austen"],
+      extra: { words: ch.body.split(/\s+/).filter(Boolean).length },
+      body: ch.body,
     });
-  }
-  addPage("人物与伏笔设定表", novel, {
-    tags: ["设定"],
+  });
+
+  const notes = addPage("读书笔记", null, {
+    tags: ["reading"],
     created: NOW - 360 * DAY,
+    updated: NOW - 3 * DAY,
+    body: `> 一边读，一边把喜欢的句子抄进随笔流，周末再整理到这里。
+
+## 本年书单
+
+| 书名 | 作者 | 出版 | 进度 |
+| --- | --- | --- | --- |
+| 呐喊 | 鲁迅 | 1923 | ${TEXTS.nahan.stories.length} 篇 |
+| Pride and Prejudice | Jane Austen | 1813 | Chapters 1-${TEXTS.pride.chapters.length} |
+
+## 待办
+
+- [x] 读完《呐喊·自序》
+- [x] 重读《孔乙己》《故乡》
+- [ ] 《阿Q正传》第四章以后
+- [ ] Pride and Prejudice: Volume II
+
+## 摘抄
+
+- 「其实地上本没有路；走的人多了，也便成了路。」——《故乡》
+- "It is a truth universally acknowledged, that a single man in possession of a good fortune, must be in want of a wife." (Chapter I)
+`,
+  });
+  // Mention counts come from the included texts, so the table stays truthful.
+  const people = [
+    ["孔乙己", "孔乙己", "呐喊", "blue", nahanText],
+    ["阿Q", "阿Q正传", "呐喊", "blue", nahanText],
+    ["闰土", "故乡", "呐喊", "blue", nahanText],
+    ["华老栓", "药", "呐喊", "blue", nahanText],
+    ["Elizabeth", "Chapter I-X", "Pride and Prejudice", "amber", prideText],
+    ["Darcy", "Chapter III-X", "Pride and Prejudice", "amber", prideText],
+    ["Bingley", "Chapter I-X", "Pride and Prejudice", "amber", prideText],
+  ];
+  addPage("人物索引", notes, {
+    tags: ["reading"],
+    created: NOW - 300 * DAY,
     updated: NOW - 6 * DAY,
-    body: `核心角色与伏笔由外部 Agent 每周汇总。
+    body: `两本书里的主要人物，提及次数按示例工作区收录的正文统计。
 
 \`\`\`view
-id: character-status
-title: 核心登场角色当前状态
+id: character-index
+title: 人物索引
 layout: table
 updated_by: agent
 updated_at: 2026-11-24T09:00:00Z
 columns:
   - key: name
-    label: 角色
+    label: 人物
     type: text
-  - key: faction
-    label: 阵营
+  - key: book
+    label: 书
     type: badge
-  - key: chapter_appear
-    label: 最近出场
+  - key: chapter
+    label: 出处
     type: text
-  - key: word_mentions
-    label: 提及频次
+  - key: mentions
+    label: 提及次数
     type: number
 rows:
-  - { name: "林测", faction: { text: "观测站", color: "blue" }, chapter_appear: "第 12 章", word_mentions: 148 }
-  - { name: "周烬", faction: { text: "旧城议会", color: "amber" }, chapter_appear: "第 11 章", word_mentions: 63 }
-  - { name: "沈遥", faction: { text: "潮汐研究所", color: "green" }, chapter_appear: "第 9 章", word_mentions: 41 }
+${people
+  .map(
+    ([name, chapter, book, color, text]) =>
+      `  - { name: "${name}", book: { text: "${book}", color: "${color}" }, chapter: "${chapter}", mentions: ${countOf(text, name)} }`
+  )
+  .join("\n")}
 \`\`\`
 `,
   });
-  const tech = addPage("技术笔记", null, {
-    tags: ["tech"],
-    created: NOW - 500 * DAY,
-    updated: NOW - 1 * DAY,
-    extra: { owner: "abcdlsj" },
-  });
-  addPage("Rust 所有权与生命周期", tech, { tags: ["rust", "tech"], created: NOW - 300 * DAY });
-  addPage("SQLite FTS5 中文分词", tech, { tags: ["tech"], created: NOW - 200 * DAY });
-  addPage("Tauri v2 IPC 与资源协议", tech, { tags: ["tech"], created: NOW - 90 * DAY });
-  addPage("读书与影单 2026", null, { tags: ["reading"], created: NOW - 330 * DAY });
-  addPage("Weekly Review 周记", null, { tags: ["weekly"], created: NOW - 260 * DAY });
+  addPage("写作周记", null, { tags: ["writing", "weekly"], created: NOW - 260 * DAY });
 
   const allDocs = () => [...stream, ...pages];
 
@@ -363,9 +378,9 @@ rows:
             ? [
                 {
                   source_id: stream[3].id,
-                  source_title: "观测日志",
+                  source_title: "读书笔记",
                   source_rel_path: stream[3].rel_path,
-                  context_line: "重读 [[日食之影]] 的第一卷，节奏比记忆中更慢。",
+                  context_line: "重读 [[呐喊]] 的自序，比记忆中更安静。",
                 },
               ]
             : [],
@@ -376,14 +391,19 @@ rows:
       if (rec.kind === "stream") rec.__body = bodyMarkdown;
       else pageBodies[rec.id] = bodyMarkdown;
       if (title) rec.title = title;
-      rec.updated_ms = Date.now();
+      // The editor saves a normalized body on open; keep the fixed clock so
+      // "Updated" stays reproducible.
+      rec.updated_ms = NOW;
       return strip(rec);
     },
     query_view: () => [],
     search_documents: ({ query }) => {
       const q = String(query);
+      // Rough stand-in for the bm25 title weighting: title hits, then pages, then notes.
+      const rank = (d) => (d.title.includes(q) ? 0 : d.kind === "page" ? 1 : 2);
       const hits = allDocs()
         .filter((d) => d.title.includes(q) || (d.__body ?? pageBodies[d.id] ?? "").includes(q))
+        .sort((a, b) => rank(a) - rank(b))
         .slice(0, 30)
         .map((d) => {
           const text = d.__body ?? pageBodies[d.id] ?? d.excerpt;
@@ -442,5 +462,5 @@ rows:
     metadata: { currentWindow: { label: "main" }, currentWebview: { label: "main" } },
   };
   window.__TAURI_EVENT_PLUGIN_INTERNALS__ = { unregisterListener: () => {} };
-  window.__QUIET_MOCK__ = { NOW, stream, pages, novel, vol1, tech };
+  window.__QUIET_MOCK__ = { NOW, stream, pages, novel, austen, notes };
 })();

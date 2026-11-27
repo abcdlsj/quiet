@@ -103,7 +103,12 @@ export async function openApp(
   { url, scheme = "light", width = 1280, height = 820, reducedMotion = false, preamble = "" }
 ) {
   // `preamble` runs before the mock (e.g. `window.__QUIET_MOCK_STREAM_COUNT__ = 1500;`).
-  const mock = preamble + readFileSync(new URL("./mock-tauri.js", import.meta.url), "utf8");
+  // The book texts used as page bodies ship as JSON next to the mock.
+  const texts = readFileSync(new URL("./fixture-texts.json", import.meta.url), "utf8");
+  const mock =
+    preamble +
+    `window.__QUIET_MOCK_TEXTS__ = ${texts};\n` +
+    readFileSync(new URL("./mock-tauri.js", import.meta.url), "utf8");
   await client.send("Page.enable");
   await client.send("Runtime.enable");
   await client.send("Emulation.setDeviceMetricsOverride", {
