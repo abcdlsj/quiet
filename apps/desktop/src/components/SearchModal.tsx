@@ -12,6 +12,7 @@ import {
 import { ICON, ICON_STROKE } from "../ui/icons";
 import { MODAL_EXIT_MS } from "../state/motion";
 import { usePresence } from "../state/usePresence";
+import { useFocusOnOpen } from "../state/useFocusOnOpen";
 
 interface SearchModalProps {
   open: boolean;
@@ -63,10 +64,8 @@ export function SearchModal({
     setCompletion(null);
     setElapsedMs(null);
     setSelectedIndex(0);
-    requestAnimationFrame(() => {
-      inputRef.current?.focus();
-    });
   }, [open]);
+  useFocusOnOpen(inputRef, open, presence);
 
   useEffect(() => {
     if (!open) return;

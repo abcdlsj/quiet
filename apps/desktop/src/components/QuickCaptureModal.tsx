@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { MODAL_EXIT_MS } from "../state/motion";
 import { usePresence } from "../state/usePresence";
+import { useFocusOnOpen } from "../state/useFocusOnOpen";
 import { useFeedName } from "../settings/feedName";
 
 interface QuickCaptureModalProps {
@@ -25,8 +26,8 @@ export function QuickCaptureModal({
     if (!open) return;
     setContent("");
     setTagsText("");
-    requestAnimationFrame(() => textareaRef.current?.focus());
   }, [open]);
+  useFocusOnOpen(textareaRef, open, presence);
 
   if (presence === "unmounted") return null;
 

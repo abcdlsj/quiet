@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import type { DocumentRecord, PageTreeNode } from "../types";
 import { MODAL_EXIT_MS } from "../state/motion";
 import { usePresence } from "../state/usePresence";
+import { useFocusOnOpen } from "../state/useFocusOnOpen";
 import { useFeedName } from "../settings/feedName";
 
 interface PromoteModalProps {
@@ -56,11 +57,8 @@ export function PromoteModal({
       "Untitled Page";
     setTitle(defaultTitle);
     setParentId("");
-    requestAnimationFrame(() => {
-      inputRef.current?.focus();
-      inputRef.current?.select();
-    });
   }, [entry, open]);
+  useFocusOnOpen(inputRef, open && Boolean(entry), presence, { select: true });
 
   if (presence === "unmounted" || !entry) return null;
 

@@ -21,6 +21,7 @@ import {
 import { ICON, ICON_SM, ICON_STROKE } from "../ui/icons";
 import { MODAL_EXIT_MS } from "../state/motion";
 import { usePresence } from "../state/usePresence";
+import { useFocusOnOpen } from "../state/useFocusOnOpen";
 
 interface SettingsModalProps {
   open: boolean;
@@ -58,9 +59,7 @@ export function SettingsModal({
   const presence = usePresence(open, MODAL_EXIT_MS);
   const dialogRef = useRef<HTMLDivElement>(null);
 
-  useEffect(() => {
-    if (open) dialogRef.current?.focus();
-  }, [open]);
+  useFocusOnOpen(dialogRef, open, presence);
 
   if (presence === "unmounted") return null;
 
