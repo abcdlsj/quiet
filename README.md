@@ -5,8 +5,8 @@
 
 ![Quiet Memos timeline with the activity heatmap open](docs/screenshots/heatmap-light.jpg)
 
-> Screenshots are taken from a generated sample workspace (mixed Chinese and English fixtures) using the headless UI harness in `apps/desktop/scripts/ui-harness`, not from real user data.
-> 截图来自自动生成的示例工作区（中英混排的模拟数据），由 `apps/desktop/scripts/ui-harness` 中的无头浏览器脚本拍摄，不含任何真实数据。
+> Screenshots are taken from a sample workspace built from two public-domain books, Lu Xun's 《呐喊》 (1923) and Jane Austen's *Pride and Prejudice* (1813), plus generated reading notes, using the headless UI harness in `apps/desktop/scripts/ui-harness`. They contain no real user data.
+> 截图来自示例工作区：页面正文取自两部公有领域作品，鲁迅《呐喊》（1923）和简·奥斯汀《傲慢与偏见》（*Pride and Prejudice*，1813），随笔流是自动生成的读书笔记。由 `apps/desktop/scripts/ui-harness` 中的无头浏览器脚本拍摄，不含任何真实数据。
 
 ## Features
 
@@ -45,7 +45,7 @@
 | ![Memos heatmap (dark)](docs/screenshots/heatmap-dark.jpg) | ![Page subtree heatmap (dark)](docs/screenshots/heatmap-page-dark.jpg) |
 | Memos heatmap with tooltip / 随笔流热力图 | Heatmap for a page's subpages / 页面子树热力图 |
 
-Regenerate the screenshots (headless Chrome, mocked IPC; it never drives the real desktop):
+Regenerate the screenshots (headless Chrome, mocked IPC; it never drives the real desktop). The book texts live in `apps/desktop/scripts/ui-harness/fixture-texts.json`:
 
 ```bash
 pnpm --filter @quiet/desktop exec vite --port 1430 --strictPort &
