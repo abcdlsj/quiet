@@ -10,6 +10,8 @@ pub mod external;
 pub mod frontmatter;
 pub mod fs_atomic;
 pub mod fts_simple;
+pub mod history;
+pub mod inbox;
 pub mod index;
 pub mod model;
 pub mod watcher;
@@ -20,6 +22,8 @@ pub use error::{QuietError, Result};
 pub use external::{
     ExternalDocument, ExternalFileWatcher, OpenTarget, PathCompletion, PathCompletionResponse,
 };
+pub use history::{RecentViewEntry, RecentViewKind, RecordRecentViewInput, MAX_RECENT_VIEWS};
+pub use inbox::{FollowedExternalFile, INBOX_DIR_REL_PATH, INBOX_PAGE_REL_PATH};
 pub use model::{
     AssetUploadResult, DocumentDetail, DocumentKind, DocumentRecord, MonthBucket, PageTreeNode,
     ReviewMode, SearchResult, StreamListOptions, StreamListResult, UnprocessedItem, ViewQuerySpec,

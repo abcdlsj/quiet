@@ -54,6 +54,8 @@ pub struct Workspace {
     db_path: PathBuf,
     db: Mutex<IndexDb>,
     self_write_guard: Arc<SelfWriteGuard>,
+    /// Serializes read-modify-write updates to `.internal/*.json` state files.
+    internal_state_lock: Mutex<()>,
 }
 
 impl Workspace {
@@ -72,6 +74,7 @@ impl Workspace {
             db_path,
             db: Mutex::new(db),
             self_write_guard: Arc::new(SelfWriteGuard::new()),
+            internal_state_lock: Mutex::new(()),
         })
     }
 
@@ -88,6 +91,17 @@ impl Workspace {
 
     pub fn self_write_guard(&self) -> Arc<SelfWriteGuard> {
         Arc::clone(&self.self_write_guard)
+    }
+
+    pub(crate) fn lock_internal_state(&self) -> std::sync::MutexGuard<'_, ()> {
+        self.internal_state_lock
+            .lock()
+            .expect("internal state mutex poisoned")
+    }
+
+    pub(crate) fn record_by_id(&self, id: &str) -> Result<Option<DocumentRecord>> {
+        let db = self.db.lock().expect("index db mutex poisoned");
+        db.get_by_id(id)
     }
 
     /// Fully rebuilds `.internal/index.db` from `stream/` and `pages/` on disk.
@@ -802,7 +816,7 @@ impl Workspace {
         Ok(false)
     }
 
-    fn current_sibling_order(&self, dir_rel: &str) -> Vec<String> {
+    pub(crate) fn current_sibling_order(&self, dir_rel: &str) -> Vec<String> {
         let dir_abs = self.root.join(dir_rel);
         let existing = load_order_json(&dir_abs);
         let mut disk_md_files: Vec<String> = fs::read_dir(&dir_abs)
@@ -845,7 +859,7 @@ impl Workspace {
         ordered
     }
 
-    fn write_order_json(&self, dir_rel: &str, order: &[String]) -> Result<()> {
+    pub(crate) fn write_order_json(&self, dir_rel: &str, order: &[String]) -> Result<()> {
         let rel_path = format!("{dir_rel}/_order.json");
         let json = serde_json::to_string_pretty(order)?;
         let bytes = format!("{json}\n");
@@ -1389,7 +1403,7 @@ fn sanitize_extension(ext: &str) -> String {
     }
 }
 
-fn sanitize_filename_stem(title: &str) -> String {
+pub(crate) fn sanitize_filename_stem(title: &str) -> String {
     let cleaned: String = title
         .trim()
         .chars()
@@ -1406,7 +1420,7 @@ fn sanitize_filename_stem(title: &str) -> String {
     }
 }
 
-fn pick_unique_md_filename(dir: &Path, stem: &str) -> String {
+pub(crate) fn pick_unique_md_filename(dir: &Path, stem: &str) -> String {
     let first = format!("{stem}.md");
     if !dir.join(&first).exists() {
         return first;
