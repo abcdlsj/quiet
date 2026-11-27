@@ -1044,8 +1044,42 @@ kbd {
   pointer-events: none;
 }
 
+.side-peek--resizing {
+  user-select: none;
+}
+
+.side-peek-resizer {
+  position: absolute;
+  top: 0;
+  left: 0;
+  bottom: 0;
+  width: 6px;
+  cursor: col-resize;
+  z-index: 25;
+}
+
+.side-peek-resizer::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 2px;
+  background: transparent;
+  transition: background-color 120ms ease;
+}
+
+.side-peek-resizer:hover::after,
+.side-peek--resizing .side-peek-resizer::after {
+  background: var(--ink-muted);
+}
+
 .side-peek .canvas-scroll {
   padding: 12px 40px 72px;
+}
+
+.side-peek .doc-measure {
+  max-width: 820px;
 }
 
 .side-peek .doc-floating-count {

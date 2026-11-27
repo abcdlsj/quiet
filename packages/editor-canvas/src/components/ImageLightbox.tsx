@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { createPortal } from "react-dom";
 import { RotateCcw, X } from "lucide-react";
 
 interface ImageLightboxProps {
@@ -10,6 +11,10 @@ interface ImageLightboxProps {
 /**
  * Full-screen dark-backdrop original image viewer (`DESIGN.md` §6.4)
  * supporting smooth scroll-wheel zoom for inspecting high-res assets.
+ *
+ * Rendered via a portal to `document.body` so opening an image from inside a
+ * transformed container (such as the right-side SidePeek panel) always covers
+ * the full app window rather than being trapped inside the side panel.
  */
 export function ImageLightbox({ src, alt, onClose }: ImageLightboxProps) {
   const [scale, setScale] = useState(1);
@@ -23,18 +28,20 @@ export function ImageLightbox({ src, alt, onClose }: ImageLightboxProps) {
     const onKeyDown = (evt: KeyboardEvent) => {
       if (evt.key === "Escape") {
         evt.preventDefault();
+        evt.stopPropagation();
         onClose();
       }
     };
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
+    window.addEventListener("keydown", onKeyDown, true);
+    return () => window.removeEventListener("keydown", onKeyDown, true);
   }, [onClose, src]);
 
   if (!src) return null;
 
-  return (
+  return createPortal(
     <div
       className="quiet-lightbox"
+      onPointerDown={(e) => e.stopPropagation()}
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
@@ -77,6 +84,7 @@ export function ImageLightbox({ src, alt, onClose }: ImageLightboxProps) {
         className="quiet-lightbox-img"
         style={{ transform: `scale(${scale})` }}
       />
-    </div>
+    </div>,
+    document.body
   );
 }

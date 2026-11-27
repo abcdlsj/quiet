@@ -14,7 +14,13 @@ import { SearchModal } from "./components/SearchModal";
 import { SettingsModal } from "./components/SettingsModal";
 import { SidePeek } from "./components/SidePeek";
 import { TabBar } from "./components/TabBar";
-import { INITIAL_PEEK, computePeekLayout, peekReducer } from "./state/peek";
+import {
+  INITIAL_PEEK,
+  computePeekLayout,
+  loadPeekWidth,
+  peekReducer,
+  savePeekWidth,
+} from "./state/peek";
 import {
   closeTabInList,
   defaultTitleForRoute,
@@ -231,6 +237,7 @@ export function App() {
   const peekDocId = peek.docId;
   const [peekDoc, setPeekDoc] = useState<DocumentDetail | null>(null);
   const [peekLoading, setPeekLoading] = useState(false);
+  const [customPeekWidth, setCustomPeekWidth] = useState<number | null>(loadPeekWidth);
   const panesRef = useRef<HTMLDivElement>(null);
   const panesWidth = useElementWidth(panesRef);
   const primaryDisplay: PageDisplay | null =
@@ -254,7 +261,16 @@ export function App() {
     }
     return 680;
   })();
-  const peekLayout = computePeekLayout(panesWidth, primaryMeasure);
+  const peekLayout = computePeekLayout(panesWidth, primaryMeasure, customPeekWidth);
+  const handleResizePeekWidth = useCallback((nextWidth: number) => {
+    const rounded = Math.round(nextWidth);
+    setCustomPeekWidth(rounded);
+    savePeekWidth(rounded);
+  }, []);
+  const handleResetPeekWidth = useCallback(() => {
+    setCustomPeekWidth(null);
+    savePeekWidth(null);
+  }, []);
   const openPeek = useCallback((id: string) => dispatchPeek({ type: "open", docId: id }), []);
   const closePeek = useCallback(() => dispatchPeek({ type: "close" }), []);
 
@@ -1577,7 +1593,10 @@ export function App() {
               <SidePeek
                 phase={peek.phase}
                 width={peekLayout.width}
+                onClose={closePeek}
                 onClosed={() => dispatchPeek({ type: "closed" })}
+                onResizeWidth={handleResizePeekWidth}
+                onResetWidth={handleResetPeekWidth}
               >
                 <DocumentView
                   detail={peekDoc}

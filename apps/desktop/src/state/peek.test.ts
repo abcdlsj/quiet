@@ -67,4 +67,11 @@ describe("computePeekLayout", () => {
     // In a very wide window (1600px), a 1040px grid still keeps >= 48px left gutter.
     expect(computePeekLayout(1600, 1040).shift).toBe(232);
   });
+
+  it("honors a user-dragged custom width up to canvas minus left gap", () => {
+    expect(computePeekLayout(1400, 680, 960).width).toBe(960);
+    // Clamped to canvasWidth - 48 on the wide end and 360 on the narrow end.
+    expect(computePeekLayout(1000, 680, 1200).width).toBe(952);
+    expect(computePeekLayout(1000, 680, 200).width).toBe(360);
+  });
 });
