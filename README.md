@@ -3,7 +3,7 @@
 **A local-first writing and knowledge system for Markdown files on your own disk.**
 **一个本地优先的写作与知识系统：你的文字就是磁盘上的 Markdown 文件。**
 
-![Quiet stream timeline with the activity heatmap open](docs/screenshots/heatmap-light.jpg)
+![Quiet Memos timeline with the activity heatmap open](docs/screenshots/heatmap-light.jpg)
 
 > Screenshots are taken from a generated sample workspace (mixed Chinese and English fixtures) using the headless UI harness in `apps/desktop/scripts/ui-harness`, not from real user data.
 > 截图来自自动生成的示例工作区（中英混排的模拟数据），由 `apps/desktop/scripts/ui-harness` 中的无头浏览器脚本拍摄，不含任何真实数据。
@@ -11,19 +11,19 @@
 ## Features
 
 - **Plain files you own.** Every note and page is a Markdown file with YAML frontmatter. Quiet keeps a SQLite (WAL) index next to them, and that index can always be rebuilt from the files.
-- **Stream and pages.** Quick thoughts go into a time-ordered stream. Longer work lives in a tree of pages that nest without a depth limit and can be reordered by drag and drop. Any stream note can be promoted into a page.
+- **Memos and pages.** Quick thoughts go into Memos, a time-ordered feed of short notes (rename it to "Threads" or anything else in Settings; on disk it stays the `stream/` folder). Longer work lives in a tree of pages that nest without a depth limit and can be reordered by drag and drop. Any memo can be promoted into a page.
 - **Calm, Notion-style editor.** A Tiptap v3 WYSIWYG canvas with careful CJK typography, IME-safe input, image paste stored as content-addressed assets, and declarative `view` tables inside documents.
 - **Full page view and side peek.** Pages open with a breadcrumb trail and a properties area. Opt+Click opens any page in an editable side peek that slides in from the right.
-- **List or card grid.** The stream and every page's subpages can switch between a list and a virtualized masonry card grid. It stays smooth with 10,000 notes.
+- **List or card grid.** Memos and every page's subpages can switch between a list and a virtualized masonry card grid. It stays smooth with 10,000 notes.
 - **Instant search.** `Cmd+K` searches titles, bodies and tags through FTS5, with Chinese substring, Pinyin and initials matching.
-- **Activity heatmap.** A small activity icon in the Stream header, or in a page's Subpages header, opens a GitHub-style year grid of notes created and edited per day.
+- **Activity heatmap.** A small activity icon in the Memos header, or in a page's Subpages header, opens a GitHub-style year grid of notes created and edited per day.
 - **Adjustable typography.** Light and dark themes, plus the interface font, content font, size and line height, all applied live from Settings.
 - **CLI and agents.** The `quiet` CLI shares the same Rust core, so scripts and external AI agents can add, search and mark notes. The open editor picks up their changes live.
 
 ## 功能概览
 
 - **文件归你所有。** 每条随笔、每个页面都是带 YAML 头信息的 Markdown 文件。Quiet 在旁边维护一份 SQLite（WAL）索引，索引随时可以从文件重建。
-- **随笔流与页面树。** 零散想法记进按时间排列的随笔流；长篇写作放在页面树里，层级不限，可以拖拽排序。任何一条随笔都能一键升格为页面。
+- **随笔流与页面树。** 零散想法记进按时间排列的随笔流（界面名为 Memos，可在设置里改成 Threads 或自定义名称，磁盘上仍是 `stream/` 目录）；长篇写作放在页面树里，层级不限，可以拖拽排序。任何一条随笔都能一键升格为页面。
 - **安静的编辑器。** 基于 Tiptap v3 的所见即所得画布，为中文排版做了细致调校，输入法组字不会被打断。粘贴的图片按内容哈希存进本地资源目录，文档里还可以嵌入声明式的 `view` 表格。
 - **完整页面与侧边预览。** 页面带面包屑路径和属性区。按住 Option 点击任意页面，会从右侧滑出一个可直接编辑的预览面板。
 - **列表或卡片墙。** 随笔流和每个页面的子页面都可以在列表和瀑布流卡片之间切换，一万条随笔依然流畅滚动。
@@ -36,14 +36,14 @@
 
 | | |
 | :--- | :--- |
-| ![Stream timeline (light)](docs/screenshots/stream-light.jpg) | ![Stream timeline (dark)](docs/screenshots/stream-dark.jpg) |
-| Stream timeline, light / 随笔流（浅色） | Stream timeline, dark / 随笔流（深色） |
+| ![Memos timeline (light)](docs/screenshots/stream-light.jpg) | ![Memos timeline (dark)](docs/screenshots/stream-dark.jpg) |
+| Memos timeline, light / 随笔流（浅色） | Memos timeline, dark / 随笔流（深色） |
 | ![Page detail with side peek](docs/screenshots/page-peek-light.jpg) | ![Card grid (dark)](docs/screenshots/card-grid-dark.jpg) |
 | Full page with side peek / 完整页面与侧边预览 | Card grid / 卡片墙 |
 | ![Settings and typography](docs/screenshots/settings-light.jpg) | ![Cmd+K search](docs/screenshots/search-light.jpg) |
 | Settings and typography / 设置与排版 | `Cmd+K` search / 即时搜索 |
-| ![Stream heatmap (dark)](docs/screenshots/heatmap-dark.jpg) | ![Page subtree heatmap (dark)](docs/screenshots/heatmap-page-dark.jpg) |
-| Stream heatmap with tooltip / 随笔流热力图 | Heatmap for a page's subpages / 页面子树热力图 |
+| ![Memos heatmap (dark)](docs/screenshots/heatmap-dark.jpg) | ![Page subtree heatmap (dark)](docs/screenshots/heatmap-page-dark.jpg) |
+| Memos heatmap with tooltip / 随笔流热力图 | Heatmap for a page's subpages / 页面子树热力图 |
 
 Regenerate the screenshots (headless Chrome, mocked IPC; it never drives the real desktop):
 
@@ -163,10 +163,10 @@ On macOS, closing the window (`Cmd + W` or red close button) hides the window fo
 | `Opt + Click` (page) | Open a page in the editable side peek |
 | `Esc` / `Cmd + Shift + \` | Close the side peek |
 | `Cmd + \` | Collapse / expand sidebar (hover left edge to peek) |
-| `Cmd + J` / `N` | Floating Quick Capture from anywhere / expand inline Quick Capture on Stream |
+| `Cmd + J` / `N` | Floating Quick Capture from anywhere / expand inline Quick Capture on Memos |
 | `Cmd + [` / `Cmd + ]` | Navigate history back / forward |
 | `Cmd + ,` | Open Settings |
-| `Cmd + Shift + P` | Promote active stream entry into the `pages/` tree |
+| `Cmd + Shift + P` | Promote the active memo into the `pages/` tree |
 | `Cmd + Shift + ↑` / `↓` | Move current editor block up / down without drag handles |
 
 ## Quality Checks & Benchmarks

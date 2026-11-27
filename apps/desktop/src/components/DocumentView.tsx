@@ -16,6 +16,7 @@ import { findAncestorTrail } from "../utils/properties";
 import { prefersReducedMotion } from "../state/motion";
 import { PageProperties } from "./PageProperties";
 import { SubpagesSection } from "./SubpagesSection";
+import { useFeedName } from "../settings/feedName";
 
 interface DocumentViewProps {
   detail: DocumentDetail | null;
@@ -30,7 +31,7 @@ interface DocumentViewProps {
   onExpandPeek?: () => void;
   /** Page tree used to render the ancestor breadcrumb trail. */
   pageTree?: PageTreeNode[];
-  /** Navigates to the Stream & Notes timeline (breadcrumb root for stream notes). */
+  /** Navigates to the note feed timeline (breadcrumb root for stream notes). */
   onOpenStream?: () => void;
 }
 
@@ -67,6 +68,7 @@ export function DocumentView({
   pageTree,
   onOpenStream,
 }: DocumentViewProps) {
+  const feedName = useFeedName();
   const [wide, setWide] = useState(false);
   const [backlinksOpen, setBacklinksOpen] = useState(false);
   const [calmTyping, setCalmTyping] = useState(false);
@@ -186,7 +188,7 @@ export function DocumentView({
                 onClick={onOpenStream}
                 disabled={!onOpenStream}
               >
-                Stream &amp; Notes
+                {feedName}
               </button>
             ) : (
               trail.map((node) => (

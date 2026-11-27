@@ -1779,7 +1779,38 @@ kbd {
   outline: none;
 }
 
+.settings-row--stacked {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 8px;
+}
+
+.settings-row-main {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+}
+
+.settings-text-input {
+  height: var(--control-h);
+  padding: 0 10px;
+  border: 1px solid var(--hairline-subtle);
+  border-radius: var(--radius-item);
+  background: var(--bg-canvas);
+  font: inherit;
+  font-size: var(--text-ui);
+  line-height: var(--leading-ui);
+  color: var(--ink-primary);
+  outline: none;
+}
+
+.settings-text-input::placeholder {
+  color: var(--ink-muted);
+}
+
 .settings-select:focus-visible,
+.settings-text-input:focus-visible,
 .segmented-btn:focus-visible {
   box-shadow: 0 0 0 2px var(--selection-bg);
 }

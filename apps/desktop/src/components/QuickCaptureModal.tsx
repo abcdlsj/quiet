@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { MODAL_EXIT_MS } from "../state/motion";
 import { usePresence } from "../state/usePresence";
+import { useFeedName } from "../settings/feedName";
 
 interface QuickCaptureModalProps {
   open: boolean;
@@ -13,6 +14,7 @@ export function QuickCaptureModal({
   onClose,
   onSubmit,
 }: QuickCaptureModalProps) {
+  const feedName = useFeedName();
   const presence = usePresence(open, MODAL_EXIT_MS);
   const [content, setContent] = useState("");
   const [tagsText, setTagsText] = useState("");
@@ -61,7 +63,7 @@ export function QuickCaptureModal({
           className="capture-modal-textarea"
           value={content}
           onChange={(e) => setContent(e.target.value)}
-          placeholder="Write a note to stream..."
+          placeholder={`Write a note to ${feedName}...`}
           rows={5}
           onKeyDown={(e) => {
             if (e.key === "Escape") {

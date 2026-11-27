@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import type { DocumentRecord, PageTreeNode } from "../types";
 import { MODAL_EXIT_MS } from "../state/motion";
 import { usePresence } from "../state/usePresence";
+import { useFeedName } from "../settings/feedName";
 
 interface PromoteModalProps {
   open: boolean;
@@ -38,6 +39,7 @@ export function PromoteModal({
   onClose,
   onPromote,
 }: PromoteModalProps) {
+  const feedName = useFeedName();
   const presence = usePresence(open, MODAL_EXIT_MS);
   const [title, setTitle] = useState("");
   const [parentId, setParentId] = useState<string>("");
@@ -83,12 +85,12 @@ export function PromoteModal({
       }}
       role="dialog"
       aria-modal="true"
-      aria-label="Promote stream entry to page"
+      aria-label={`Promote entry from ${feedName} to page`}
     >
       <form className="promote-modal" onSubmit={(e) => void handleSubmit(e)}>
         <h2 className="promote-modal-title">Promote to Page Tree</h2>
         <p className="promote-modal-desc">
-          Moves this stream entry physically into <code>pages/</code> while preserving its immutable ID.
+          Moves this entry from {feedName} physically into <code>pages/</code> while preserving its immutable ID.
         </p>
 
         <label className="promote-field">

@@ -31,6 +31,7 @@ import {
   saveTypography,
   type TypographySettings,
 } from "./settings/typography";
+import { FeedNameContext, loadFeedName, saveFeedName } from "./settings/feedName";
 
 const FIRST_PAINT_STREAM_LIMIT = 60;
 const PAGE_STREAM_LIMIT = 500;
@@ -47,6 +48,7 @@ function loadSavedTheme(): ThemeMode {
 export function App() {
   const [theme, setTheme] = useState<ThemeMode>(loadSavedTheme);
   const [typography, setTypography] = useState<TypographySettings>(loadTypography);
+  const [feedName, setFeedName] = useState<string>(loadFeedName);
   const [sidebarWidth, setSidebarWidth] = useState(230);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [sidebarPeeking, setSidebarPeeking] = useState(false);
@@ -109,6 +111,11 @@ export function App() {
     applyTypography(typography);
     saveTypography(typography);
   }, [typography]);
+
+  // Persist the feed display name (Settings → Appearance); components read it from context.
+  useEffect(() => {
+    saveFeedName(feedName);
+  }, [feedName]);
 
   const refreshWorkspace = useCallback(async () => {
     // Phase 1: minimal payload for instant first screen.
@@ -672,158 +679,162 @@ export function App() {
   );
 
   return (
-    <div className="app-shell">
-      <div ref={themeFadeRef} className="theme-fade" aria-hidden="true" />
-      {/* Left edge hover trigger for Notion Peek Sidebar when collapsed */}
-      {sidebarCollapsed && !sidebarPeeking && (
-        <div
-          className="peek-hotzone"
-          onMouseEnter={() => setSidebarPeeking(true)}
-          aria-hidden="true"
+    <FeedNameContext.Provider value={feedName}>
+      <div className="app-shell">
+        <div ref={themeFadeRef} className="theme-fade" aria-hidden="true" />
+        {/* Left edge hover trigger for Notion Peek Sidebar when collapsed */}
+        {sidebarCollapsed && !sidebarPeeking && (
+          <div
+            className="peek-hotzone"
+            onMouseEnter={() => setSidebarPeeking(true)}
+            aria-hidden="true"
+          />
+        )}
+
+        <Sidebar
+          width={sidebarWidth}
+          collapsed={sidebarCollapsed}
+          peeking={sidebarPeeking}
+          streamCount={streamTotal}
+          pageTree={pageTree}
+          activeRoute={activeRoute}
+          peekDocId={peek.phase === "open" ? peekDocId : null}
+          theme={theme}
+          workspacePath={workspacePath}
+          onSelectStream={() => navigate({ view: "stream" })}
+          onSelectPage={openPage}
+          onCreatePage={(parentId) => void handleCreatePage(parentId)}
+          onMovePage={(pageId, newParentId, newIndex) =>
+            void handleMovePage(pageId, newParentId, newIndex)
+          }
+          onOpenSearch={() => setSearchOpen(true)}
+          onToggleCollapse={() => {
+            setSidebarCollapsed((c) => !c);
+            setSidebarPeeking(false);
+          }}
+          onCycleTheme={handleCycleTheme}
+          onOpenSettings={() => setSettingsOpen(true)}
+          onReindex={() => void handleReindex()}
+          onSwitchWorkspace={(path) => void handleSwitchWorkspace(path)}
+          onStartResize={handleStartResize}
+          onPeekLeave={() => setSidebarPeeking(false)}
         />
-      )}
 
-      <Sidebar
-        width={sidebarWidth}
-        collapsed={sidebarCollapsed}
-        peeking={sidebarPeeking}
-        streamCount={streamTotal}
-        pageTree={pageTree}
-        activeRoute={activeRoute}
-        peekDocId={peek.phase === "open" ? peekDocId : null}
-        theme={theme}
-        workspacePath={workspacePath}
-        onSelectStream={() => navigate({ view: "stream" })}
-        onSelectPage={openPage}
-        onCreatePage={(parentId) => void handleCreatePage(parentId)}
-        onMovePage={(pageId, newParentId, newIndex) =>
-          void handleMovePage(pageId, newParentId, newIndex)
-        }
-        onOpenSearch={() => setSearchOpen(true)}
-        onToggleCollapse={() => {
-          setSidebarCollapsed((c) => !c);
-          setSidebarPeeking(false);
-        }}
-        onCycleTheme={handleCycleTheme}
-        onOpenSettings={() => setSettingsOpen(true)}
-        onReindex={() => void handleReindex()}
-        onSwitchWorkspace={(path) => void handleSwitchWorkspace(path)}
-        onStartResize={handleStartResize}
-        onPeekLeave={() => setSidebarPeeking(false)}
-      />
-
-      <main className="main-canvas">
-        {/* Clean draggable overlay titlebar strip (zero tabs, zero toolbar) */}
-        <div className="canvas-titlebar" data-tauri-drag-region>
-          {sidebarCollapsed && (
-            <button
-              type="button"
-              className="icon-btn canvas-expand-sidebar-btn"
-              onClick={() => {
-                setSidebarCollapsed(false);
-                setSidebarPeeking(false);
-              }}
-              title="Show sidebar (⌘\)"
-              aria-label="Show sidebar"
-            >
-              <PanelLeftOpen size={ICON} strokeWidth={ICON_STROKE} />
-            </button>
-          )}
-        </div>
-
-        <div ref={panesRef} className="canvas-panes">
-          <section
-            className={`canvas-pane canvas-pane--primary ${
-              peek.phase === "open" && peekLayout.shift > 0 ? "canvas-pane--shifted" : ""
-            }`}
-            style={{ ["--peek-shift" as string]: `${-peekLayout.shift}px` }}
-          >
-            {activeRoute.view === "stream" ? (
-              <StreamTimeline
-                items={streamItems}
-                total={streamTotal}
-                hasMore={streamHasMore}
-                months={streamMonths}
-                focusId={activeRoute.focusId}
-                selectedStreamId={selectedStreamEntry?.id ?? null}
-                captureTrigger={inlineCaptureTrigger}
-                onLoadMore={() => void handleLoadMoreStream()}
-                onAddEntry={handleAddStreamEntry}
-                onSaveEntry={(id, md) => handleSaveDocument(id, md)}
-                onSelectEntry={(rec) => setSelectedStreamEntry(rec)}
-                onPromoteEntry={(rec) => {
-                  setSelectedStreamEntry(rec);
-                  setPromoteModalOpen(true);
+        <main className="main-canvas">
+          {/* Clean draggable overlay titlebar strip (zero tabs, zero toolbar) */}
+          <div className="canvas-titlebar" data-tauri-drag-region>
+            {sidebarCollapsed && (
+              <button
+                type="button"
+                className="icon-btn canvas-expand-sidebar-btn"
+                onClick={() => {
+                  setSidebarCollapsed(false);
+                  setSidebarPeeking(false);
                 }}
-                onOpenEntry={(rec, inPeek) => openPage(rec.id, inPeek)}
-              />
-            ) : (
-              <DocumentView
-                detail={activeDoc}
-                loading={docLoading}
-                onSelectPage={openPage}
-                onSaveDocument={handleSaveDocument}
-                onCreateSubpage={(pid) => handleCreatePage(pid)}
-                pageTree={pageTree}
-                onOpenStream={() => navigate({ view: "stream" })}
-              />
+                title="Show sidebar (⌘\)"
+                aria-label="Show sidebar"
+              >
+                <PanelLeftOpen size={ICON} strokeWidth={ICON_STROKE} />
+              </button>
             )}
-          </section>
+          </div>
 
-          {peekDocId && (
-            <SidePeek
-              phase={peek.phase}
-              width={peekLayout.width}
-              onClosed={() => dispatchPeek({ type: "closed" })}
+          <div ref={panesRef} className="canvas-panes">
+            <section
+              className={`canvas-pane canvas-pane--primary ${
+                peek.phase === "open" && peekLayout.shift > 0 ? "canvas-pane--shifted" : ""
+              }`}
+              style={{ ["--peek-shift" as string]: `${-peekLayout.shift}px` }}
             >
-              <DocumentView
-                detail={peekDoc}
-                loading={peekLoading}
-                isPeek
-                onSelectPage={openPage}
-                onSaveDocument={handleSaveDocument}
-                onCreateSubpage={(pid) => handleCreatePage(pid)}
-                onClosePeek={closePeek}
-                onExpandPeek={expandPeek}
-                pageTree={pageTree}
-                onOpenStream={() => {
-                  closePeek();
-                  navigate({ view: "stream" });
-                }}
-              />
-            </SidePeek>
-          )}
-        </div>
-      </main>
+              {activeRoute.view === "stream" ? (
+                <StreamTimeline
+                  items={streamItems}
+                  total={streamTotal}
+                  hasMore={streamHasMore}
+                  months={streamMonths}
+                  focusId={activeRoute.focusId}
+                  selectedStreamId={selectedStreamEntry?.id ?? null}
+                  captureTrigger={inlineCaptureTrigger}
+                  onLoadMore={() => void handleLoadMoreStream()}
+                  onAddEntry={handleAddStreamEntry}
+                  onSaveEntry={(id, md) => handleSaveDocument(id, md)}
+                  onSelectEntry={(rec) => setSelectedStreamEntry(rec)}
+                  onPromoteEntry={(rec) => {
+                    setSelectedStreamEntry(rec);
+                    setPromoteModalOpen(true);
+                  }}
+                  onOpenEntry={(rec, inPeek) => openPage(rec.id, inPeek)}
+                />
+              ) : (
+                <DocumentView
+                  detail={activeDoc}
+                  loading={docLoading}
+                  onSelectPage={openPage}
+                  onSaveDocument={handleSaveDocument}
+                  onCreateSubpage={(pid) => handleCreatePage(pid)}
+                  pageTree={pageTree}
+                  onOpenStream={() => navigate({ view: "stream" })}
+                />
+              )}
+            </section>
 
-      <SearchModal
-        open={searchOpen}
-        onClose={() => setSearchOpen(false)}
-        onSelectResult={handleSelectSearchResult}
-      />
+            {peekDocId && (
+              <SidePeek
+                phase={peek.phase}
+                width={peekLayout.width}
+                onClosed={() => dispatchPeek({ type: "closed" })}
+              >
+                <DocumentView
+                  detail={peekDoc}
+                  loading={peekLoading}
+                  isPeek
+                  onSelectPage={openPage}
+                  onSaveDocument={handleSaveDocument}
+                  onCreateSubpage={(pid) => handleCreatePage(pid)}
+                  onClosePeek={closePeek}
+                  onExpandPeek={expandPeek}
+                  pageTree={pageTree}
+                  onOpenStream={() => {
+                    closePeek();
+                    navigate({ view: "stream" });
+                  }}
+                />
+              </SidePeek>
+            )}
+          </div>
+        </main>
 
-      <QuickCaptureModal
-        open={captureModalOpen}
-        onClose={() => setCaptureModalOpen(false)}
-        onSubmit={handleAddStreamEntry}
-      />
+        <SearchModal
+          open={searchOpen}
+          onClose={() => setSearchOpen(false)}
+          onSelectResult={handleSelectSearchResult}
+        />
 
-      <SettingsModal
-        open={settingsOpen}
-        theme={theme}
-        typography={typography}
-        onChangeTheme={changeTheme}
-        onChangeTypography={setTypography}
-        onClose={() => setSettingsOpen(false)}
-      />
+        <QuickCaptureModal
+          open={captureModalOpen}
+          onClose={() => setCaptureModalOpen(false)}
+          onSubmit={handleAddStreamEntry}
+        />
 
-      <PromoteModal
-        open={promoteModalOpen}
-        entry={selectedStreamEntry}
-        pageTree={pageTree}
-        onClose={() => setPromoteModalOpen(false)}
-        onPromote={handlePromoteStream}
-      />
-    </div>
+        <SettingsModal
+          open={settingsOpen}
+          theme={theme}
+          typography={typography}
+          feedName={feedName}
+          onChangeTheme={changeTheme}
+          onChangeTypography={setTypography}
+          onChangeFeedName={setFeedName}
+          onClose={() => setSettingsOpen(false)}
+        />
+
+        <PromoteModal
+          open={promoteModalOpen}
+          entry={selectedStreamEntry}
+          pageTree={pageTree}
+          onClose={() => setPromoteModalOpen(false)}
+          onPromote={handlePromoteStream}
+        />
+      </div>
+    </FeedNameContext.Provider>
   );
 }

@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Monitor, Moon, RotateCcw, Sun, X } from "lucide-react";
 import type { ThemeMode } from "../types";
 import {
@@ -11,6 +11,13 @@ import {
   type FontPreset,
   type TypographySettings,
 } from "../settings/typography";
+import {
+  DEFAULT_FEED_NAME,
+  FEED_NAME_MAX_LENGTH,
+  FEED_NAME_PRESETS,
+  isFeedNamePreset,
+  sanitizeFeedName,
+} from "../settings/feedName";
 import { ICON, ICON_SM, ICON_STROKE } from "../ui/icons";
 import { MODAL_EXIT_MS } from "../state/motion";
 import { usePresence } from "../state/usePresence";
@@ -19,7 +26,10 @@ interface SettingsModalProps {
   open: boolean;
   theme: ThemeMode;
   typography: TypographySettings;
+  /** Display name of the short-note feed (sanitized). */
+  feedName: string;
   onChangeTheme: (theme: ThemeMode) => void;
+  onChangeFeedName: (name: string) => void;
   onChangeTypography: (next: TypographySettings) => void;
   onClose: () => void;
 }
@@ -39,8 +49,10 @@ export function SettingsModal({
   open,
   theme,
   typography,
+  feedName,
   onChangeTheme,
   onChangeTypography,
+  onChangeFeedName,
   onClose,
 }: SettingsModalProps) {
   const presence = usePresence(open, MODAL_EXIT_MS);
@@ -56,7 +68,9 @@ export function SettingsModal({
     onChangeTypography({ ...typography, ...patch });
 
   const isDefault =
-    JSON.stringify(typography) === JSON.stringify(DEFAULT_TYPOGRAPHY) && theme === "system";
+    JSON.stringify(typography) === JSON.stringify(DEFAULT_TYPOGRAPHY) &&
+    theme === "system" &&
+    feedName === DEFAULT_FEED_NAME;
 
   return (
     <div
@@ -120,6 +134,7 @@ export function SettingsModal({
                 ))}
               </div>
             </div>
+            <FeedNameRow value={feedName} onChange={onChangeFeedName} />
           </section>
 
           <section className="settings-section" aria-labelledby="settings-typography">
@@ -174,6 +189,7 @@ export function SettingsModal({
             onClick={() => {
               onChangeTheme("system");
               onChangeTypography({ ...DEFAULT_TYPOGRAPHY });
+              onChangeFeedName(DEFAULT_FEED_NAME);
             }}
           >
             <RotateCcw size={ICON_SM} strokeWidth={ICON_STROKE} />
@@ -182,6 +198,91 @@ export function SettingsModal({
           <span className="settings-footer-hint">Changes apply instantly · ⌘,</span>
         </footer>
       </div>
+    </div>
+  );
+}
+
+/**
+ * Feed name: two presets plus a custom name. The text field keeps the raw draft
+ * (so typing a space is not eaten) while the sanitized name applies live.
+ */
+function FeedNameRow({ value, onChange }: { value: string; onChange: (name: string) => void }) {
+  const [custom, setCustom] = useState(() => !isFeedNamePreset(value));
+  const [draft, setDraft] = useState(() => (isFeedNamePreset(value) ? "" : value));
+  const inputRef = useRef<HTMLInputElement>(null);
+
+  // Follow external changes (e.g. "Reset to defaults") unless the draft already maps to them.
+  useEffect(() => {
+    if (sanitizeFeedName(draft) === value) return;
+    if (isFeedNamePreset(value)) {
+      setCustom(false);
+      setDraft("");
+    } else {
+      setCustom(true);
+      setDraft(value);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [value]);
+
+  return (
+    <div className="settings-row settings-row--stacked">
+      <div className="settings-row-main">
+        <div className="settings-row-text">
+          <span className="settings-row-label" id="settings-feed-name-label">
+            Feed name
+          </span>
+          <span className="settings-row-hint">Shown in the sidebar and as the timeline title.</span>
+        </div>
+        <div className="segmented" role="radiogroup" aria-labelledby="settings-feed-name-label">
+          {FEED_NAME_PRESETS.map((preset) => {
+            const active = !custom && value === preset;
+            return (
+              <button
+                key={preset}
+                type="button"
+                role="radio"
+                aria-checked={active}
+                className={`segmented-btn ${active ? "segmented-btn--active" : ""}`}
+                onClick={() => {
+                  setCustom(false);
+                  setDraft("");
+                  onChange(preset);
+                }}
+              >
+                <span>{preset}</span>
+              </button>
+            );
+          })}
+          <button
+            type="button"
+            role="radio"
+            aria-checked={custom}
+            className={`segmented-btn ${custom ? "segmented-btn--active" : ""}`}
+            onClick={() => {
+              setCustom(true);
+              requestAnimationFrame(() => inputRef.current?.focus());
+            }}
+          >
+            <span>Custom</span>
+          </button>
+        </div>
+      </div>
+      {custom ? (
+        <input
+          ref={inputRef}
+          type="text"
+          className="settings-text-input"
+          aria-label="Custom feed name"
+          placeholder={DEFAULT_FEED_NAME}
+          maxLength={FEED_NAME_MAX_LENGTH * 2}
+          value={draft}
+          onChange={(e) => {
+            setDraft(e.target.value);
+            onChange(sanitizeFeedName(e.target.value));
+          }}
+          onBlur={() => setDraft(draft.trim() ? sanitizeFeedName(draft) : "")}
+        />
+      ) : null}
     </div>
   );
 }

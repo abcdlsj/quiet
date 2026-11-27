@@ -24,6 +24,7 @@ import { ViewModeToggle } from "./ViewModeToggle";
 import { ActivityHeatmap, HeatmapToggle, useHeatmapOpen } from "./ActivityHeatmap";
 import { loadViewMode, saveViewMode, type ListViewMode } from "../utils/viewMode";
 import { ICON_SM, ICON_STROKE } from "../ui/icons";
+import { useFeedName } from "../settings/feedName";
 
 const STREAM_SCOPE = { kind: "stream" } as const;
 
@@ -59,6 +60,7 @@ export function StreamTimeline({
   onPromoteEntry,
   onOpenEntry,
 }: StreamTimelineProps) {
+  const feedName = useFeedName();
   const scrollRef = useRef<HTMLDivElement>(null);
   const inlineInputRef = useRef<HTMLTextAreaElement>(null);
 
@@ -242,7 +244,7 @@ export function StreamTimeline({
           {/* Stream header with restrained review buttons */}
           <header className="stream-header">
             <div className="stream-header-row">
-              <h1 className="stream-heading">Stream &amp; Notes</h1>
+              <h1 className="stream-heading">{feedName}</h1>
 
               <div className="stream-header-actions">
                 <HeatmapToggle open={heatmapOpen} onToggle={toggleHeatmap} />
@@ -373,7 +375,7 @@ export function StreamTimeline({
             <CardGrid
               items={cardItems}
               scrollRef={scrollRef}
-              ariaLabel="Stream notes"
+              ariaLabel={feedName}
               onOpen={(id, fullPage) => {
                 const rec = recordsById.get(id);
                 if (rec) {

@@ -24,6 +24,7 @@ import { usePresence } from "../state/usePresence";
 import type { ActiveRoute, PageTreeNode, ThemeMode } from "../types";
 import { formatCount } from "../utils/format";
 import { ICON, ICON_SM, ICON_STROKE } from "../ui/icons";
+import { useFeedName } from "../settings/feedName";
 
 type DropPosition = "before" | "inside" | "after";
 
@@ -86,6 +87,7 @@ export function Sidebar({
   onStartResize,
   onPeekLeave,
 }: SidebarProps) {
+  const feedName = useFeedName();
   const [expandedIds, setExpandedIds] = useState<Record<string, boolean>>({});
   const [workspaceMenuOpen, setWorkspaceMenuOpen] = useState(false);
   const [switching, setSwitching] = useState(false);
@@ -222,7 +224,7 @@ export function Sidebar({
           onClick={onSelectStream}
         >
           <Clock size={ICON} strokeWidth={ICON_STROKE} className="nav-item-icon" />
-          <span className="nav-item-label">Stream &amp; Notes</span>
+          <span className="nav-item-label">{feedName}</span>
           <span className="nav-item-count tabular-nums">
             {formatCount(streamCount)}
           </span>

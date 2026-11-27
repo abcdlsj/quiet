@@ -1,6 +1,7 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { Sidebar } from "./Sidebar";
+import { FeedNameContext } from "../settings/feedName";
 import type { PageTreeNode } from "../types";
 
 afterEach(() => {
@@ -151,5 +152,41 @@ describe("Sidebar workspace switcher", () => {
     fireEvent.submit(input);
     expect(onSwitchWorkspace).toHaveBeenCalledWith("/tmp/other");
     expect(screen.queryByRole("dialog")).toBeNull();
+  });
+});
+
+describe("Sidebar feed label", () => {
+  const renderSidebar = () => (
+    <Sidebar
+      width={230}
+      collapsed={false}
+      peeking={false}
+      streamCount={42}
+      pageTree={tree}
+      activeRoute={{ view: "stream" }}
+      peekDocId={null}
+      theme="light"
+      workspacePath="/tmp/quiet"
+      onSelectStream={vi.fn()}
+      onSelectPage={vi.fn()}
+      onCreatePage={vi.fn()}
+      onMovePage={vi.fn()}
+      onOpenSearch={vi.fn()}
+      onToggleCollapse={vi.fn()}
+      onCycleTheme={vi.fn()}
+      onOpenSettings={vi.fn()}
+      onReindex={vi.fn()}
+      onSwitchWorkspace={vi.fn()}
+      onStartResize={vi.fn()}
+      onPeekLeave={vi.fn()}
+    />
+  );
+
+  it("shows Memos by default and the configured name from context", () => {
+    const { rerender } = render(renderSidebar());
+    expect(screen.getByText("Memos")).toBeTruthy();
+    rerender(<FeedNameContext.Provider value="Threads">{renderSidebar()}</FeedNameContext.Provider>);
+    expect(screen.getByText("Threads")).toBeTruthy();
+    expect(screen.queryByText("Memos")).toBeNull();
   });
 });
