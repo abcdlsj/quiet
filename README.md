@@ -157,25 +157,28 @@ On macOS, closing the window (`Cmd + W` or red close button) hides the window fo
 
 ## Opening Markdown Files
 
-Quiet can open any `.md` / `.markdown` file by path. Files under the workspace's `stream/` or `pages/` open as normal notes and pages. Any other file opens in place as an **external file**: you edit and save the original file (frontmatter kept as is), it is not copied or indexed, and a small "External file" line shows its full path. Outside edits to the open file reload automatically.
+Quiet can open any `.md` / `.markdown` file by path. Files under the workspace's `stream/` or `pages/` open as normal notes and pages. Any other file opens in a **temporary read-only view**: the original file is never modified or auto-indexed, a `Temporary · Read-only` badge shows its full path, and outside edits reload automatically. Click the top-right **Follow** button to either **Copy to Inbox** (copies into `pages/Inbox/` and indexes for search and editing) or **Pin in Inbox (read-only)** so it stays in the sidebar Inbox across restarts.
 
 - **CLI:** `quiet open notes/draft.md`, or the shorthand `quiet notes/draft.md` (when the argument is an existing file and not a subcommand). The path is resolved against the current directory and handed to the app with `open -a Quiet` (falls back to bundle id `app.quiet.desktop`). Set `QUIET_APP=/path/to/Quiet.app` to target a specific build.
-- **Finder:** right-click a Markdown file, then **Open With > Quiet**, or drop it on the Dock icon. This works on cold launch and while Quiet is running.
-- **`Cmd + K`:** type a path that starts with `/`, `~`, `./` or `../`, or ends with `.md`. An "Open file" row appears at the top with folder and Markdown completions (`Tab` completes, `Enter` on a folder descends, `Enter` on a file opens it). Relative paths resolve against the workspace root. Workspace-relative page paths such as `pages/novel/ch1` match existing pages. Normal search results stay below.
+- **Finder & Default App:** drag a Markdown file onto the Quiet window or Dock icon, right-click **Open With > Quiet**, or use **Settings → System → Default Markdown app** on macOS to register Quiet for double-clicking `.md` files.
+- **Open Dialog & `Cmd + K`:** press `Cmd + O` to pick a file from Finder, or type a path in `Cmd + K` starting with `/`, `~`, `./`, `../`, or ending with `.md`.
+- **Recently Viewed:** click the small history icon in the top-right titlebar to jump back to recently viewed pages and temporary files (persisted per workspace in `.internal/recent.json`).
 
 ### 打开任意 Markdown 文件
 
-Quiet 可以按路径打开任意 `.md` / `.markdown` 文件。位于工作区 `stream/` 或 `pages/` 下的文件按普通随笔、页面打开；其他文件作为**外部文件**原地打开：编辑后直接保存回原文件（头信息原样保留），不会复制，也不会进入索引，页面顶部有一行不起眼的「External file」提示完整路径。文件在外部被修改时会自动重新加载。
+Quiet 可以按路径打开任意 `.md` / `.markdown` 文件。位于工作区 `stream/` 或 `pages/` 下的文件按普通随笔、页面打开；其他文件进入**临时只读查看态**：不会写回原文件，也不会自动收进索引，顶部有清晰的「Temporary · Read-only」标记和完整路径，外部修改时仍会自动重载。点击右上角「Follow」按钮可决定**复制到 Inbox**（复制进 `pages/Inbox/` 并纳入全文检索与编辑）或**仅关注（只读）**以在侧边栏 Inbox 持久保留。
 
 - **命令行：** `quiet open notes/draft.md`，或简写 `quiet notes/draft.md`（参数是已存在的文件且不是子命令名时生效）。路径按当前目录解析，再通过 `open -a Quiet` 交给桌面端（找不到时改用 bundle id `app.quiet.desktop`）。设置 `QUIET_APP=/path/to/Quiet.app` 可指定某个构建。
-- **访达：** 右键 Markdown 文件选择「打开方式 > Quiet」，或拖到程序坞图标上。冷启动和运行中都可以。
-- **`Cmd + K`：** 输入以 `/`、`~`、`./`、`../` 开头或以 `.md` 结尾的路径，顶部会出现「Open file」一行，下面列出匹配的文件夹和 Markdown 文件（`Tab` 补全，文件夹上按 `Enter` 进入，文件上按 `Enter` 打开）。相对路径以工作区根目录为基准。`pages/novel/ch1` 这类工作区内路径会匹配已有页面。普通搜索结果仍显示在下方。
+- **访达与默认应用：** 将 Markdown 文件拖入 Quiet 窗口或程序坞图标、右键「打开方式 > Quiet」，或在 macOS **设置 → System → Default Markdown app** 中一键设为 `.md` 默认预览应用。
+- **打开对话框与 `Cmd + K`：** 按 `Cmd + O` 唤起系统文件选择框，或在 `Cmd + K` 中输入以 `/`、`~`、`./`、`../` 开头或以 `.md` 结尾的路径。
+- **最近查看历史：** 点击窗口右上角的轻量历史图标，可快速跳回当前工作区最近查看过的页面和临时文件（本地持久化在 `.internal/recent.json`）。
 
 ## Desktop Shortcuts
 
 | Shortcut | Action |
 | :--- | :--- |
 | `Cmd + K` | Global instant search (`Enter` opens in the main pane, `Opt + Enter` opens in the side peek) |
+| `Cmd + O` | Open a local Markdown file in temporary read-only view |
 | `Opt + Click` (page) | Open a page in the editable side peek |
 | `Esc` / `Cmd + Shift + \` | Close the side peek |
 | `Cmd + \` | Collapse / expand sidebar (hover left edge to peek) |

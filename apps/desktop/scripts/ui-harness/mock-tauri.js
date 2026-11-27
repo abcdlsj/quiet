@@ -419,6 +419,34 @@ ${people
     return path;
   };
 
+  // -------------------------------------- recent views, inbox & default app
+  let recentViews = Array.isArray(window.__QUIET_MOCK_RECENT__)
+    ? structuredClone(window.__QUIET_MOCK_RECENT__)
+    : [];
+  let followedFiles = Array.isArray(window.__QUIET_MOCK_FOLLOWED__)
+    ? structuredClone(window.__QUIET_MOCK_FOLLOWED__)
+    : [];
+  let defaultMdStatus = {
+    supported: true,
+    is_default: false,
+    current_handler: "com.apple.TextEdit",
+    bundle_id: "app.quiet.desktop",
+    primary_uti: "net.daringfireball.markdown",
+    ...(window.__QUIET_MOCK_DEFAULT_MD__ ?? {}),
+  };
+
+  const ensureInboxPage = () => {
+    const existing = pages.find((p) => p.rel_path === "pages/Inbox.md");
+    if (existing) return existing.id;
+    const id = addPage("Inbox", null, { created: NOW, updated: NOW, body: "" });
+    const rec = pages.find((p) => p.id === id);
+    if (rec) {
+      rec.rel_path = "pages/Inbox.md";
+      rec.sort_order = -1;
+    }
+    return id;
+  };
+
   const handlers = {
     complete_path: ({ query, limit = 40 }) => {
       const typed = query.trimStart();
@@ -453,6 +481,63 @@ ${people
     },
     close_external_file: () => null,
     take_pending_open_paths: () => window.__QUIET_MOCK_PENDING_OPEN__?.splice(0) ?? [],
+    list_recent_views: () => recentViews,
+    record_recent_view: ({ entry }) => {
+      recentViews = recentViews.filter((r) => r.key !== entry.key);
+      recentViews.unshift({
+        ...entry,
+        viewed_ms: Date.now(),
+        workspace_path: WS_ROOT,
+      });
+      recentViews = recentViews.slice(0, 30);
+      return recentViews;
+    },
+    clear_recent_views: () => {
+      recentViews = [];
+      return null;
+    },
+    list_followed_files: () => followedFiles,
+    follow_external_file: ({ path }) => {
+      const abs = validate(path);
+      const doc = externalDoc(abs);
+      followedFiles = followedFiles.filter((f) => f.path !== abs);
+      followedFiles.unshift({ path: abs, title: doc.title, added_ms: NOW });
+      return followedFiles;
+    },
+    unfollow_external_file: ({ path }) => {
+      followedFiles = followedFiles.filter((f) => f.path !== path);
+      return followedFiles;
+    },
+    import_external_to_inbox: ({ path }) => {
+      const abs = validate(path);
+      const doc = externalDoc(abs);
+      const inboxId = ensureInboxPage();
+      const newId = addPage(doc.title, inboxId, {
+        created: NOW,
+        updated: NOW,
+        body: doc.body_markdown,
+        extra: { source_path: abs },
+      });
+      followedFiles = followedFiles.filter((f) => f.path !== abs);
+      return strip(pages.find((p) => p.id === newId));
+    },
+    pick_markdown_file: () => window.__QUIET_MOCK_PICKED_FILE__ ?? null,
+    get_default_markdown_status: () => defaultMdStatus,
+    set_default_markdown_handler: () => {
+      if (window.__QUIET_MOCK_DEFAULT_MD_ERROR__) {
+        throw new Error(window.__QUIET_MOCK_DEFAULT_MD_ERROR__);
+      }
+      defaultMdStatus = {
+        ...defaultMdStatus,
+        is_default: true,
+        current_handler: defaultMdStatus.bundle_id,
+      };
+      return defaultMdStatus;
+    },
+    open_default_app_settings: () => {
+      (window.__QUIET_MOCK_OPENED_SETTINGS__ ??= []).push("system-settings");
+      return null;
+    },
     get_workspace_info: () => ({
       stats: {
         workspace_path: "/Users/demo/Documents/Quiet",
