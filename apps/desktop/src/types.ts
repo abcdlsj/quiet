@@ -145,4 +145,35 @@ export type ThemeMode = "system" | "light" | "dark";
 
 export type ActiveRoute =
   | { view: "stream"; focusId?: string }
-  | { view: "page"; id: string };
+  | { view: "page"; id: string }
+  /** A Markdown file outside the workspace, edited in place (absolute path). */
+  | { view: "external"; path: string };
+
+/** Where a validated path opens (mirrors `quiet_core::OpenTarget`). */
+export type OpenTarget =
+  | { kind: "workspace"; path: string; record: DocumentRecord }
+  | { kind: "external"; path: string };
+
+/** Out-of-workspace Markdown file (mirrors `quiet_core::ExternalDocument`). */
+export interface ExternalDocument {
+  path: string;
+  file_name: string;
+  title: string;
+  body_markdown: string;
+  content_hash: string;
+  modified_ms: number;
+  char_count: number;
+}
+
+export interface PathCompletion {
+  /** Replacement for the typed query (keeps `~/`, `./`). */
+  display: string;
+  path: string;
+  is_dir: boolean;
+}
+
+export interface PathCompletionResponse {
+  resolved: string;
+  is_markdown_file: boolean;
+  entries: PathCompletion[];
+}

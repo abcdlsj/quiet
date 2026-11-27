@@ -6,7 +6,10 @@ import type {
   AssetUploadResult,
   DocumentDetail,
   DocumentRecord,
+  ExternalDocument,
   MonthBucket,
+  OpenTarget,
+  PathCompletionResponse,
   PageTreeNode,
   ReviewMode,
   SearchResponse,
@@ -136,6 +139,42 @@ export const api = {
 
   switchWorkspace(path: string): Promise<WorkspaceStats> {
     return invoke<WorkspaceStats>("switch_workspace", { path });
+  },
+
+  /** Validates a Markdown path (relative = workspace root) and says where it opens. */
+  resolveOpenPath(path: string): Promise<OpenTarget> {
+    return invoke<OpenTarget>("resolve_open_path", { path });
+  },
+
+  readExternalFile(path: string): Promise<ExternalDocument> {
+    return invoke<ExternalDocument>("read_external_file", { path });
+  },
+
+  saveExternalFile(path: string, bodyMarkdown: string): Promise<ExternalDocument> {
+    return invoke<ExternalDocument>("save_external_file", { path, bodyMarkdown });
+  },
+
+  closeExternalFile(): Promise<void> {
+    return invoke<void>("close_external_file");
+  },
+
+  completePath(query: string, limit = 40): Promise<PathCompletionResponse> {
+    return invoke<PathCompletionResponse>("complete_path", { query, limit });
+  },
+
+  /** Paths from argv / Finder "Open With" not yet handled by the UI (drained). */
+  takePendingOpenPaths(): Promise<string[]> {
+    return invoke<string[]>("take_pending_open_paths");
+  },
+
+  onOpenPathsPending(handler: () => void): Promise<UnlistenFn> {
+    return listen("open-paths-pending", () => handler());
+  },
+
+  onExternalFileChanged(handler: (path: string) => void): Promise<UnlistenFn> {
+    return listen<{ path: string }>("external-file-changed", (evt) => {
+      handler(evt.payload.path);
+    });
   },
 
   onWorkspaceChanged(

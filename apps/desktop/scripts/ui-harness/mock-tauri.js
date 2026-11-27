@@ -333,7 +333,104 @@ ${people
     };
   };
 
+  // ------------------------------------------------- open-by-path (Cmd+K)
+  // A tiny fake filesystem for `complete_path` / external files. Paths under
+  // the workspace root resolve to indexed pages, like the Rust side does.
+  const HOME = "/Users/demo";
+  const WS_ROOT = `${HOME}/Documents/Quiet`;
+  const fsFiles = {
+    [`${HOME}/notes/reading-list.md`]:
+      "---\ntitle: Reading List\n---\n\n# 2026 书单\n\n- 《看不见的城市》\n- *The Dispossessed*\n",
+    [`${HOME}/notes/research.md`]: "# Research\n\nNotes kept outside the workspace.\n",
+    [`${HOME}/notes/todo.markdown`]: "- [ ] write\n",
+    [`${HOME}/notes/drafts/opening.md`]: "Opening scene draft.\n",
+    [`${HOME}/notes/.secret/hidden.md`]: "hidden\n",
+    [`${HOME}/notes/photo.png`]: "",
+  };
+  for (const p of pages) fsFiles[`${WS_ROOT}/${p.rel_path}`] = pageBodies[p.id];
+  const isMd = (p) => /\.(md|markdown)$/i.test(p);
+  const isDir = (dir) => {
+    const prefix = dir.replace(/\/+$/, "") + "/";
+    return Object.keys(fsFiles).some((f) => f.startsWith(prefix));
+  };
+  const expand = (q) => {
+    const t = q.trim();
+    if (t === "~") return HOME;
+    if (t.startsWith("~/")) return `${HOME}/${t.slice(2)}`;
+    if (t.startsWith("/")) return t;
+    return `${WS_ROOT}/${t.replace(/^\.\//, "")}`;
+  };
+  const listDir = (dir) => {
+    const prefix = dir.replace(/\/+$/, "") + "/";
+    const out = new Map();
+    for (const f of Object.keys(fsFiles)) {
+      if (!f.startsWith(prefix)) continue;
+      const rest = f.slice(prefix.length);
+      const slash = rest.indexOf("/");
+      if (slash >= 0) out.set(rest.slice(0, slash), true);
+      else if (!out.has(rest)) out.set(rest, false);
+    }
+    return out;
+  };
+  const externalDoc = (path) => {
+    const raw = fsFiles[path];
+    const fm = raw.match(/^---\n([\s\S]*?)\n---\n+/);
+    const title = fm?.[1].match(/^title:\s*(.+)$/m)?.[1];
+    const name = path.slice(path.lastIndexOf("/") + 1);
+    const body = fm ? raw.slice(fm[0].length) : raw;
+    return {
+      path,
+      file_name: name,
+      title: title ?? name.replace(/\.(md|markdown)$/i, ""),
+      body_markdown: body,
+      content_hash: `h${raw.length}`,
+      modified_ms: NOW,
+      char_count: body.replace(/\s/g, "").length,
+    };
+  };
+  const validate = (q) => {
+    const path = expand(q);
+    if (!(path in fsFiles)) {
+      throw isDir(path) ? `not a regular file: ${path}` : `file not found: ${path}`;
+    }
+    if (!isMd(path)) throw `not a Markdown file (expected .md or .markdown): ${path}`;
+    return path;
+  };
+
   const handlers = {
+    complete_path: ({ query, limit = 40 }) => {
+      const typed = query.trimStart();
+      const resolved = expand(typed);
+      const idx = typed === "~" ? -1 : typed.lastIndexOf("/");
+      const dirDisplay = typed === "~" ? "~/" : idx >= 0 ? typed.slice(0, idx + 1) : "";
+      const prefix = typed === "~" ? "" : typed.slice(idx + 1);
+      const dir = dirDisplay ? expand(dirDisplay) : WS_ROOT;
+      const entries = [...listDir(dir)]
+        .filter(([name, dirFlag]) => (dirFlag || isMd(name)) && name.toLowerCase().startsWith(prefix.toLowerCase()))
+        .filter(([name]) => !name.startsWith(".") || prefix.startsWith("."))
+        .sort((a, b) => Number(b[1]) - Number(a[1]) || a[0].localeCompare(b[0]))
+        .slice(0, limit)
+        .map(([name, dirFlag]) => ({
+          display: `${dirDisplay}${name}${dirFlag ? "/" : ""}`,
+          path: `${dir.replace(/\/+$/, "")}/${name}`,
+          is_dir: dirFlag,
+        }));
+      return { resolved, is_markdown_file: resolved in fsFiles && isMd(resolved), entries };
+    },
+    resolve_open_path: ({ path }) => {
+      const abs = validate(path);
+      const page = pages.find((p) => `${WS_ROOT}/${p.rel_path}` === abs);
+      return page ? { kind: "workspace", path: abs, record: strip(page) } : { kind: "external", path: abs };
+    },
+    read_external_file: ({ path }) => externalDoc(validate(path)),
+    save_external_file: ({ path, bodyMarkdown }) => {
+      const abs = validate(path);
+      const fm = fsFiles[abs].match(/^---\n[\s\S]*?\n---\n+/);
+      fsFiles[abs] = (fm ? fm[0] : "") + bodyMarkdown;
+      return externalDoc(abs);
+    },
+    close_external_file: () => null,
+    take_pending_open_paths: () => window.__QUIET_MOCK_PENDING_OPEN__?.splice(0) ?? [],
     get_workspace_info: () => ({
       stats: {
         workspace_path: "/Users/demo/Documents/Quiet",
@@ -469,5 +566,5 @@ ${people
     metadata: { currentWindow: { label: "main" }, currentWebview: { label: "main" } },
   };
   window.__TAURI_EVENT_PLUGIN_INTERNALS__ = { unregisterListener: () => {} };
-  window.__QUIET_MOCK__ = { NOW, stream, pages, novel, austen, notes };
+  window.__QUIET_MOCK__ = { NOW, stream, pages, novel, austen, notes, fsFiles };
 })();

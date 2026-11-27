@@ -155,6 +155,22 @@ QUIET_WORKSPACE=~/Documents/Quiet open -n target/release/bundle/macos/Quiet.app
 
 On macOS, closing the window (`Cmd + W` or red close button) hides the window for instant warm wake on Dock click; `Cmd + Q` quits normally.
 
+## Opening Markdown Files
+
+Quiet can open any `.md` / `.markdown` file by path. Files under the workspace's `stream/` or `pages/` open as normal notes and pages. Any other file opens in place as an **external file**: you edit and save the original file (frontmatter kept as is), it is not copied or indexed, and a small "External file" line shows its full path. Outside edits to the open file reload automatically.
+
+- **CLI:** `quiet open notes/draft.md`, or the shorthand `quiet notes/draft.md` (when the argument is an existing file and not a subcommand). The path is resolved against the current directory and handed to the app with `open -a Quiet` (falls back to bundle id `app.quiet.desktop`). Set `QUIET_APP=/path/to/Quiet.app` to target a specific build.
+- **Finder:** right-click a Markdown file, then **Open With > Quiet**, or drop it on the Dock icon. This works on cold launch and while Quiet is running.
+- **`Cmd + K`:** type a path that starts with `/`, `~`, `./` or `../`, or ends with `.md`. An "Open file" row appears at the top with folder and Markdown completions (`Tab` completes, `Enter` on a folder descends, `Enter` on a file opens it). Relative paths resolve against the workspace root. Workspace-relative page paths such as `pages/novel/ch1` match existing pages. Normal search results stay below.
+
+### 打开任意 Markdown 文件
+
+Quiet 可以按路径打开任意 `.md` / `.markdown` 文件。位于工作区 `stream/` 或 `pages/` 下的文件按普通随笔、页面打开；其他文件作为**外部文件**原地打开：编辑后直接保存回原文件（头信息原样保留），不会复制，也不会进入索引，页面顶部有一行不起眼的「External file」提示完整路径。文件在外部被修改时会自动重新加载。
+
+- **命令行：** `quiet open notes/draft.md`，或简写 `quiet notes/draft.md`（参数是已存在的文件且不是子命令名时生效）。路径按当前目录解析，再通过 `open -a Quiet` 交给桌面端（找不到时改用 bundle id `app.quiet.desktop`）。设置 `QUIET_APP=/path/to/Quiet.app` 可指定某个构建。
+- **访达：** 右键 Markdown 文件选择「打开方式 > Quiet」，或拖到程序坞图标上。冷启动和运行中都可以。
+- **`Cmd + K`：** 输入以 `/`、`~`、`./`、`../` 开头或以 `.md` 结尾的路径，顶部会出现「Open file」一行，下面列出匹配的文件夹和 Markdown 文件（`Tab` 补全，文件夹上按 `Enter` 进入，文件上按 `Enter` 打开）。相对路径以工作区根目录为基准。`pages/novel/ch1` 这类工作区内路径会匹配已有页面。普通搜索结果仍显示在下方。
+
 ## Desktop Shortcuts
 
 | Shortcut | Action |

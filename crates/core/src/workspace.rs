@@ -265,6 +265,12 @@ impl Workspace {
             .ok_or_else(|| QuietError::NotFound(rel_path))
     }
 
+    /// Looks up the indexed record for a workspace-relative path.
+    pub fn record_by_rel_path(&self, rel_path: &str) -> Result<Option<DocumentRecord>> {
+        let db = self.db.lock().expect("index db mutex poisoned");
+        db.get_by_rel_path(rel_path)
+    }
+
     /// Reads the full document detail from disk on demand (never used for list scrolling).
     pub fn read_document(&self, id_or_path: &str) -> Result<DocumentDetail> {
         let record = {
