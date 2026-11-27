@@ -3,6 +3,7 @@ import { flushSync } from "react-dom";
 import { PanelLeftOpen } from "lucide-react";
 import { api } from "./api";
 import { DocumentView } from "./components/DocumentView";
+import { ContextMenu } from "./components/ContextMenu";
 import { ExternalFileView } from "./components/ExternalFileView";
 import { PromoteModal } from "./components/PromoteModal";
 import { QuickCaptureModal } from "./components/QuickCaptureModal";
@@ -905,6 +906,8 @@ export function App() {
           onClose={() => setPromoteModalOpen(false)}
           onPromote={handlePromoteStream}
         />
+
+        <ContextMenu />
 
         {toast && (
           <div key={toast.id} className="toast" role="alert" onClick={() => setToast(null)}>

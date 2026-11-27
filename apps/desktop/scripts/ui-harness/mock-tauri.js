@@ -573,6 +573,11 @@ ${people
       (window.__QUIET_MOCK_OPENED__ ??= []).push(url);
       return null;
     },
+    "plugin:clipboard-manager|read_text": () => window.__QUIET_MOCK_CLIPBOARD__ ?? "",
+    "plugin:clipboard-manager|write_text": ({ text }) => {
+      window.__QUIET_MOCK_CLIPBOARD__ = text;
+      return null;
+    },
     "plugin:event|listen": () => 1,
     "plugin:event|unlisten": () => null,
   };

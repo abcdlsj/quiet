@@ -1,5 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
+import { readText, writeText } from "@tauri-apps/plugin-clipboard-manager";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { toOpenableUrl } from "@quiet/editor-canvas";
 import type {
@@ -172,6 +173,15 @@ export const api = {
     const url = toOpenableUrl(href);
     if (!url) return Promise.reject(new Error(`refusing to open ${href}`));
     return openUrl(url);
+  },
+
+  /** Plain-text clipboard (context menu Paste); the webview cannot read it unprompted. */
+  readClipboardText(): Promise<string> {
+    return readText();
+  },
+
+  writeClipboardText(text: string): Promise<void> {
+    return writeText(text);
   },
 
   /** Paths from argv / Finder "Open With" not yet handled by the UI (drained). */

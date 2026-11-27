@@ -765,6 +765,77 @@ kbd {
   margin-top: 8px;
 }
 
+/* App context menu (replaces the webview menu; see ContextMenu.tsx). */
+.context-menu {
+  position: fixed;
+  z-index: 70;
+  min-width: 200px;
+  padding: 4px;
+  display: flex;
+  flex-direction: column;
+  border-radius: var(--radius-card);
+  background: var(--bg-elevated);
+  box-shadow: var(--shadow-popover);
+  user-select: none;
+  animation: quiet-context-menu-in 120ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+
+.context-menu[data-state="closing"] {
+  animation: quiet-context-menu-out 100ms ease-in both;
+  pointer-events: none;
+}
+
+@keyframes quiet-context-menu-in {
+  from {
+    opacity: 0;
+    transform: scale(0.98);
+  }
+}
+
+@keyframes quiet-context-menu-out {
+  to {
+    opacity: 0;
+  }
+}
+
+.context-menu-item {
+  height: var(--row-h);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 24px;
+  padding: 0 8px;
+  border: none;
+  border-radius: var(--radius-item);
+  background: transparent;
+  color: var(--ink-primary);
+  font-family: var(--font-ui);
+  font-size: var(--text-ui);
+  line-height: var(--leading-ui);
+  text-align: left;
+  cursor: default;
+}
+
+.context-menu-item--active {
+  background: var(--bg-hover);
+}
+
+.context-menu-item:disabled {
+  color: var(--ink-muted);
+}
+
+.context-menu-shortcut {
+  font-family: inherit;
+  font-size: var(--text-meta);
+  color: var(--ink-muted);
+}
+
+.context-menu-separator {
+  height: 1px;
+  margin: 4px 6px;
+  background: var(--hairline-subtle);
+}
+
 /* ============================================================================
  * Shared Quiet Controls
  * ========================================================================== */

@@ -715,6 +715,8 @@ pub fn run() {
         // Cmd/Ctrl+click on editor links; `capabilities/default.json` limits
         // the scope to http(s) and mailto URLs.
         .plugin(tauri_plugin_opener::init())
+        // Paste / Copy Link in the custom context menu (text read/write only).
+        .plugin(tauri_plugin_clipboard_manager::init())
         .manage(AppState {
             workspace: RwLock::new(Arc::clone(&workspace)),
             watcher: Mutex::new(None),
