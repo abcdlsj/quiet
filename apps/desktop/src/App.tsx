@@ -33,6 +33,7 @@ import {
   saveTypography,
   type TypographySettings,
 } from "./settings/typography";
+import { pageDisplayToFields, type PageDisplay } from "./settings/pageDisplay";
 import { FeedNameContext, loadFeedName, saveFeedName } from "./settings/feedName";
 
 const FIRST_PAINT_STREAM_LIMIT = 60;
@@ -617,6 +618,22 @@ export function App() {
     []
   );
 
+  const handleSetPageDisplay = useCallback(
+    async (id: string, display: PageDisplay) => {
+      try {
+        const updated = await api.setDocumentProperties(id, pageDisplayToFields(display));
+        const apply = (prev: DocumentDetail | null) =>
+          prev && prev.record.id === id ? { ...prev, record: updated } : prev;
+        setActiveDoc(apply);
+        setPeekDoc(apply);
+      } catch (err) {
+        showToast(`Couldn't save page options: ${String(err)}`);
+        throw err;
+      }
+    },
+    [showToast]
+  );
+
   const handleCreatePage = useCallback(
     async (parentId: string | null) => {
       const created = await api.createPage("Untitled", parentId);
@@ -840,6 +857,7 @@ export function App() {
                   loading={docLoading}
                   onSelectPage={openPage}
                   onSaveDocument={handleSaveDocument}
+                  onSetPageDisplay={handleSetPageDisplay}
                   onCreateSubpage={(pid) => handleCreatePage(pid)}
                   pageTree={pageTree}
                   onOpenStream={() => navigate({ view: "stream" })}
@@ -859,6 +877,7 @@ export function App() {
                   isPeek
                   onSelectPage={openPage}
                   onSaveDocument={handleSaveDocument}
+                  onSetPageDisplay={handleSetPageDisplay}
                   onCreateSubpage={(pid) => handleCreatePage(pid)}
                   onClosePeek={closePeek}
                   onExpandPeek={expandPeek}

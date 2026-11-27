@@ -75,6 +75,14 @@ export const api = {
     });
   },
 
+  /** Sets (or clears with `null`) extra frontmatter properties; body and `updated_at` stay. */
+  setDocumentProperties(
+    idOrPath: string,
+    fields: Record<string, unknown>
+  ): Promise<DocumentRecord> {
+    return invoke<DocumentRecord>("set_document_properties", { idOrPath, fields });
+  },
+
   uploadImageAsset(
     bytes: Uint8Array,
     extension: string

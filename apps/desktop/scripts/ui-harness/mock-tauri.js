@@ -515,6 +515,16 @@ ${people
       rec.updated_ms = NOW;
       return strip(rec);
     },
+    set_document_properties: ({ idOrPath, fields }) => {
+      const rec = findDoc(idOrPath);
+      const meta = JSON.parse(rec.meta_json || "{}");
+      for (const [k, v] of Object.entries(fields)) {
+        if (v === null) delete meta[k];
+        else meta[k] = v;
+      }
+      rec.meta_json = JSON.stringify(meta);
+      return strip(rec);
+    },
     query_view: () => [],
     search_documents: ({ query }) => {
       const q = String(query);

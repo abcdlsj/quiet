@@ -1,3 +1,4 @@
+import { PAGE_DISPLAY_KEYS } from "../settings/pageDisplay";
 import type { DocumentRecord, PageTreeNode } from "../types";
 
 /** Frontmatter keys the core models explicitly (`DESIGN.md` §3.2); rendered as built-in rows. */
@@ -91,7 +92,8 @@ export function buildPageProperties(record: DocumentRecord): PageProperty[] {
   }
   if (meta && typeof meta === "object" && !Array.isArray(meta)) {
     for (const [key, raw] of Object.entries(meta as Record<string, unknown>)) {
-      if (RESERVED_KEYS.has(key)) continue;
+      // Display options are edited in the page "⋯" menu, not shown as rows.
+      if (RESERVED_KEYS.has(key) || PAGE_DISPLAY_KEYS.includes(key)) continue;
       const value = toPropertyValue(raw);
       if (value) props.push({ key: `fm:${key}`, label: humanizeKey(key), value, custom: true });
     }

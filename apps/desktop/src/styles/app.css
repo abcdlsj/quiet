@@ -765,6 +765,125 @@ kbd {
   margin-top: 8px;
 }
 
+/* Page options ("⋯" in the page top bar). */
+.page-options {
+  position: relative;
+}
+
+.icon-btn--active {
+  background: var(--bg-hover);
+  color: var(--ink-primary);
+}
+
+.page-options-popover {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 6px);
+  width: 264px;
+  padding: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  border-radius: var(--radius-card);
+  background: var(--bg-elevated);
+  box-shadow: var(--shadow-popover);
+  z-index: 50;
+  transform-origin: top right;
+  animation: quiet-page-options-in 140ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+
+.page-options-popover[data-state="closing"] {
+  animation: quiet-page-options-out 110ms ease-in both;
+  pointer-events: none;
+}
+
+@keyframes quiet-page-options-in {
+  from {
+    opacity: 0;
+    transform: translateY(-4px) scale(0.98);
+  }
+}
+
+@keyframes quiet-page-options-out {
+  to {
+    opacity: 0;
+    transform: translateY(-2px) scale(0.99);
+  }
+}
+
+.page-options-label {
+  color: var(--ink-muted);
+  font-size: var(--text-meta);
+  line-height: var(--leading-meta);
+}
+
+.page-font-tiles {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 4px;
+}
+
+.page-font-tile {
+  height: 56px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  padding: 0;
+  border: none;
+  border-radius: var(--radius-item);
+  background: transparent;
+  color: var(--ink-secondary);
+  cursor: pointer;
+  outline: none;
+  transition: background-color 110ms ease, color 110ms ease;
+}
+
+.page-font-tile:hover {
+  background: var(--bg-hover);
+  color: var(--ink-primary);
+}
+
+.page-font-tile:focus-visible {
+  box-shadow: 0 0 0 2px var(--selection-bg);
+}
+
+.page-font-tile--active {
+  color: var(--ink-primary);
+  background: var(--bg-hover);
+  box-shadow: inset 0 0 0 1px var(--hairline-subtle);
+}
+
+.page-font-sample {
+  font-size: 20px;
+  line-height: 26px;
+  font-weight: 500;
+}
+
+.page-font-name {
+  font-size: var(--text-micro);
+  line-height: var(--leading-micro);
+}
+
+.page-width-segmented {
+  display: flex;
+}
+
+.page-width-segmented .segmented-btn {
+  flex: 1;
+  justify-content: center;
+  padding: 0 6px;
+}
+
+.page-options-hint {
+  padding-top: 8px;
+  border-top: 1px solid var(--hairline-subtle);
+  color: var(--ink-muted);
+  font-size: var(--text-micro);
+  line-height: var(--leading-micro);
+}
+
 /* App context menu (replaces the webview menu; see ContextMenu.tsx). */
 .context-menu {
   position: fixed;
@@ -1250,8 +1369,17 @@ kbd {
   margin: 0 auto;
 }
 
-.doc-measure--wide {
+/* Per-page width (page "⋯" menu). max-width eases between the measures. */
+.doc-measure {
+  transition: max-width 240ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.doc-measure[data-width="wide"] {
   max-width: var(--measure-wide);
+}
+
+.doc-measure[data-width="full"] {
+  max-width: 100%;
 }
 
 .doc-loading {

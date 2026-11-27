@@ -25,6 +25,8 @@ const base: DocumentRecord = {
     published: false,
     empty: "",
     nested: { a: 1 },
+    page_font: "serif",
+    page_width: "wide",
   }),
   content_hash: "h",
   created_ms: 1_700_000_000_000,
@@ -57,6 +59,9 @@ describe("buildPageProperties", () => {
     expect(byKey["fm:nested"].value).toEqual({ type: "text", value: '{"a":1}' });
     expect(byKey["fm:empty"]).toBeUndefined();
     expect(byKey["fm:title"]).toBeUndefined();
+    // Per-page display options belong to the page "⋯" menu, not the list.
+    expect(byKey["fm:page_font"]).toBeUndefined();
+    expect(byKey["fm:page_width"]).toBeUndefined();
     expect(byKey["fm:status"].custom).toBe(true);
     expect(byKey.created.custom).toBe(false);
   });

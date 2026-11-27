@@ -1,11 +1,17 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type CSSProperties,
+} from "react";
 import { EditorCanvas } from "@quiet/editor-canvas";
 import {
   ChevronDown,
   ChevronRight,
   Link2,
   Maximize2,
-  Minimize2,
   X,
 } from "lucide-react";
 import { api } from "../api";
@@ -15,7 +21,9 @@ import { ICON, ICON_SM, ICON_STROKE } from "../ui/icons";
 import { formatCount, formatTimestamp } from "../utils/format";
 import { findAncestorTrail } from "../utils/properties";
 import { prefersReducedMotion } from "../state/motion";
+import { PageOptionsMenu } from "./PageOptionsMenu";
 import { PageProperties } from "./PageProperties";
+import { pageDisplayFromMeta, pageFontStack, type PageDisplay } from "../settings/pageDisplay";
 import { SubpagesSection } from "./SubpagesSection";
 import { useFeedName } from "../settings/feedName";
 
@@ -27,6 +35,8 @@ interface DocumentViewProps {
   isPeek?: boolean;
   onSelectPage: (id: string, openInPeek?: boolean) => void;
   onSaveDocument?: (id: string, bodyMarkdown: string, title?: string) => Promise<void>;
+  /** Persists per-page display options (page "⋯" menu) into the page's frontmatter. */
+  onSetPageDisplay?: (id: string, display: PageDisplay) => Promise<void>;
   onCreateSubpage?: (parentId: string) => Promise<void>;
   onClosePeek?: () => void;
   onExpandPeek?: () => void;
@@ -63,6 +73,7 @@ export function DocumentView({
   isPeek = false,
   onSelectPage,
   onSaveDocument,
+  onSetPageDisplay,
   onCreateSubpage,
   onClosePeek,
   onExpandPeek,
@@ -70,7 +81,10 @@ export function DocumentView({
   onOpenStream,
 }: DocumentViewProps) {
   const feedName = useFeedName();
-  const [wide, setWide] = useState(false);
+  // Shown immediately while the frontmatter write is in flight.
+  const [pendingDisplay, setPendingDisplay] = useState<{ id: string; display: PageDisplay } | null>(
+    null
+  );
   const [backlinksOpen, setBacklinksOpen] = useState(false);
   const [calmTyping, setCalmTyping] = useState(false);
   const [titleDraft, setTitleDraft] = useState("");
@@ -160,6 +174,23 @@ export function DocumentView({
   }
 
   const { record, children, backlinks } = detail;
+  const display =
+    pendingDisplay?.id === record.id ? pendingDisplay.display : pageDisplayFromMeta(record.meta_json);
+  const fontStack = pageFontStack(display.font);
+  const measureStyle = fontStack ? ({ "--font-content": fontStack } as CSSProperties) : undefined;
+
+  const changeDisplay = (next: PageDisplay) => {
+    if (!onSetPageDisplay) return;
+    const id = record.id;
+    setPendingDisplay({ id, display: next });
+    void onSetPageDisplay(id, next)
+      .catch(() => {
+        // The caller reports the error; fall back to what is on disk.
+      })
+      .finally(() => {
+        setPendingDisplay((prev) => (prev?.id === id && prev.display === next ? null : prev));
+      });
+  };
   const trail = record.kind === "page" && pageTree ? findAncestorTrail(pageTree, record.id) : [];
 
   const commitTitleIfChanged = () => {
@@ -178,7 +209,10 @@ export function DocumentView({
     >
       <div
         ref={measureRef}
-        className={`doc-measure ${wide && !isPeek ? "doc-measure--wide" : ""}`}
+        className="doc-measure"
+        data-width={isPeek ? undefined : display.width}
+        data-font={display.font}
+        style={measureStyle}
       >
         <div className="doc-topbar">
           <nav className="doc-breadcrumb" aria-label="Breadcrumb">
@@ -210,22 +244,8 @@ export function DocumentView({
           </nav>
 
           <div className="doc-topbar-actions">
-            {!isPeek && (
-              <button
-                type="button"
-                className="pill-btn"
-                onClick={() => setWide((w) => !w)}
-                title={
-                  wide ? "Switch to standard width (680px)" : "Switch to wide width (960px)"
-                }
-              >
-                {wide ? (
-                  <Minimize2 size={ICON_SM} strokeWidth={ICON_STROKE} />
-                ) : (
-                  <Maximize2 size={ICON_SM} strokeWidth={ICON_STROKE} />
-                )}
-                <span>{wide ? "Standard" : "Wide"}</span>
-              </button>
+            {!readOnly && onSetPageDisplay && (
+              <PageOptionsMenu display={display} onChange={changeDisplay} showWidth={!isPeek} />
             )}
             {isPeek && onExpandPeek && (
               <button

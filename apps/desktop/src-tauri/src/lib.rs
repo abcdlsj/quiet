@@ -352,6 +352,23 @@ async fn save_document(
     .map_err(|e| e.to_string())?
 }
 
+/// Sets or clears (`null`) extra frontmatter properties, e.g. per-page display
+/// settings from the page options menu. The body and `updated_at` are kept.
+#[tauri::command]
+async fn set_document_properties(
+    state: State<'_, AppState>,
+    id_or_path: String,
+    fields: serde_json::Map<String, serde_json::Value>,
+) -> Result<DocumentRecord, String> {
+    let ws = state.current_workspace();
+    tauri::async_runtime::spawn_blocking(move || {
+        ws.set_document_properties(&id_or_path, &fields)
+            .map_err(|e| e.to_string())
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
 /// Zero-base64 binary image upload over Tauri v2 raw IPC (`DESIGN.md` §8.1).
 /// Computes BLAKE3 and writes to `assets/<shard>/<hash>.<ext>` on a background thread.
 #[tauri::command]
@@ -786,6 +803,7 @@ pub fn run() {
             get_page_tree,
             read_document,
             save_document,
+            set_document_properties,
             upload_image_asset,
             create_page,
             move_page,

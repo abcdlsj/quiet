@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type CSSProperties } from "react";
 import { EditorCanvas } from "@quiet/editor-canvas";
 import { FileSymlink } from "lucide-react";
 import { api } from "../api";
@@ -6,6 +6,13 @@ import { openLink } from "../utils/links";
 import type { ExternalDocument } from "../types";
 import { ICON_SM, ICON_STROKE } from "../ui/icons";
 import { formatCount } from "../utils/format";
+import {
+  loadExternalPageDisplay,
+  pageFontStack,
+  saveExternalPageDisplay,
+  type PageDisplay,
+} from "../settings/pageDisplay";
+import { PageOptionsMenu } from "./PageOptionsMenu";
 
 interface ExternalFileViewProps {
   /** Absolute path of a Markdown file outside the workspace. */
@@ -21,8 +28,25 @@ interface ExternalFileViewProps {
 export function ExternalFileView({ path, onError }: ExternalFileViewProps) {
   const [doc, setDoc] = useState<ExternalDocument | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
+  // App-local (never written into the user's file); see settings/pageDisplay.ts.
+  const [display, setDisplay] = useState<PageDisplay>(() => loadExternalPageDisplay(path));
   const onErrorRef = useRef(onError);
   onErrorRef.current = onError;
+
+  useEffect(() => {
+    setDisplay(loadExternalPageDisplay(path));
+  }, [path]);
+
+  const changeDisplay = useCallback(
+    (next: PageDisplay) => {
+      setDisplay(next);
+      saveExternalPageDisplay(path, next);
+    },
+    [path]
+  );
+
+  const fontStack = pageFontStack(display.font);
+  const measureStyle = fontStack ? ({ "--font-content": fontStack } as CSSProperties) : undefined;
 
   useEffect(() => {
     let active = true;
@@ -75,13 +99,21 @@ export function ExternalFileView({ path, onError }: ExternalFileViewProps) {
 
   return (
     <div className="canvas-scroll">
-      <div className="doc-measure">
+      <div
+        className="doc-measure"
+        data-width={display.width}
+        data-font={display.font}
+        style={measureStyle}
+      >
         <div className="doc-topbar">
           <div className="doc-external-badge" title={path}>
             <FileSymlink size={ICON_SM} strokeWidth={ICON_STROKE} />
             <span className="doc-external-label">External file</span>
             {/* LRM marks keep the path's own LTR order inside the RTL truncation box. */}
             <span className="doc-external-path">{`\u200E${path}\u200E`}</span>
+          </div>
+          <div className="doc-topbar-actions">
+            <PageOptionsMenu display={display} onChange={changeDisplay} />
           </div>
         </div>
 
