@@ -20,6 +20,7 @@ apps/desktop/src-tauri/gen/schemas/*.json
 *.db-shm
 .quiet-bench*
 bench-workspace/
+*.local.md
 
 # OS & editor files
 .DS_Store

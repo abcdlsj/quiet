@@ -2266,6 +2266,16 @@ kbd {
   max-width: 240px;
 }
 
+.settings-about-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.settings-about-link {
+  flex-shrink: 0;
+}
+
 /* Per-page width (page "⋯" menu). max-width eases between the measures. */
 .doc-measure {
   transition: max-width 240ms cubic-bezier(0.2, 0.8, 0.2, 1);

@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import { Check, ExternalLink, Monitor, Moon, RotateCcw, Sun, X } from "lucide-react";
 import { api } from "../api";
+import { APP_NAME, APP_VERSION, GITHUB_REPO_LABEL, GITHUB_REPO_URL } from "../appMeta";
+import { openLink } from "../utils/links";
 import type { DefaultMarkdownStatus, PageTreeNode, ThemeMode } from "../types";
 import {
   CONTENT_FONT_PRESETS,
@@ -350,6 +352,32 @@ export function SettingsModal({
               System
             </h3>
             <DefaultMarkdownRow open={open} />
+          </section>
+
+          <section className="settings-section" aria-labelledby="settings-about">
+            <h3 id="settings-about" className="settings-section-title">
+              About
+            </h3>
+            <div className="settings-row settings-row--last">
+              <div className="settings-row-text">
+                <div className="settings-about-title">
+                  <span className="settings-row-label">{APP_NAME}</span>
+                  <span className="quiet-badge tabular-nums">v{APP_VERSION}</span>
+                </div>
+                <span className="settings-row-hint">
+                  Local-first personal writing &amp; knowledge system.
+                </span>
+              </div>
+              <button
+                type="button"
+                className="pill-btn settings-about-link"
+                onClick={() => openLink(GITHUB_REPO_URL)}
+                title={GITHUB_REPO_URL}
+              >
+                <span>GitHub · {GITHUB_REPO_LABEL}</span>
+                <ExternalLink size={ICON_SM} strokeWidth={ICON_STROKE} />
+              </button>
+            </div>
           </section>
         </div>
 

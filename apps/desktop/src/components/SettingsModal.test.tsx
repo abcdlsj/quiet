@@ -7,12 +7,14 @@ import { DEFAULT_TYPOGRAPHY } from "../settings/typography";
 const mockGetDefaultMarkdownStatus = vi.fn();
 const mockSetDefaultMarkdownHandler = vi.fn();
 const mockOpenDefaultAppSettings = vi.fn();
+const mockOpenExternalUrl = vi.fn();
 
 vi.mock("../api", () => ({
   api: {
     getDefaultMarkdownStatus: (...args: unknown[]) => mockGetDefaultMarkdownStatus(...args),
     setDefaultMarkdownHandler: (...args: unknown[]) => mockSetDefaultMarkdownHandler(...args),
     openDefaultAppSettings: (...args: unknown[]) => mockOpenDefaultAppSettings(...args),
+    openExternalUrl: (...args: unknown[]) => mockOpenExternalUrl(...args),
   },
 }));
 
@@ -32,6 +34,7 @@ beforeEach(() => {
     primary_uti: "net.daringfireball.markdown",
   });
   mockOpenDefaultAppSettings.mockResolvedValue(undefined);
+  mockOpenExternalUrl.mockResolvedValue(undefined);
 });
 
 afterEach(() => {
@@ -39,6 +42,7 @@ afterEach(() => {
   mockGetDefaultMarkdownStatus.mockReset();
   mockSetDefaultMarkdownHandler.mockReset();
   mockOpenDefaultAppSettings.mockReset();
+  mockOpenExternalUrl.mockReset();
 });
 
 function renderSettings(feedName: string, onChangeFeedName = vi.fn()) {
@@ -211,5 +215,15 @@ describe("Settings workspace startup page & tabs", () => {
     expect(tabsSwitch.getAttribute("aria-checked")).toBe("false");
     fireEvent.click(tabsSwitch);
     expect(onChangeTabsEnabled).toHaveBeenCalledWith(true);
+  });
+});
+
+describe("Settings about section", () => {
+  it("displays app version and opens the GitHub repository externally", () => {
+    renderSettings("Thread");
+    expect(screen.getByText(/^v0\.1\.0$/)).toBeTruthy();
+    const ghBtn = screen.getByRole("button", { name: /GitHub · abcdlsj\/quiet/ });
+    fireEvent.click(ghBtn);
+    expect(mockOpenExternalUrl).toHaveBeenCalledWith("https://github.com/abcdlsj/quiet");
   });
 });
