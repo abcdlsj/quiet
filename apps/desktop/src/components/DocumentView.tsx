@@ -281,7 +281,7 @@ export function DocumentView({
                           )
                       : undefined
                   }
-                  deleteLabel={record.kind === "stream" ? `Delete ${feedName.toLowerCase()}` : "Delete page"}
+                  deleteLabel={record.kind === "stream" ? "Delete" : "Delete page"}
                   childCount={children.length}
                 />
               )}

@@ -3803,8 +3803,13 @@ button.doc-crumb:hover:not(:disabled) {
 }
 
 .heatmap {
+  width: 100%;
   container-type: inline-size;
   margin: 4px 0 24px;
+  padding: 14px 16px 12px;
+  border: 1px solid var(--hairline-subtle);
+  border-radius: var(--radius-item);
+  background: var(--bg-canvas);
   font-size: var(--text-micro);
   line-height: var(--leading-micro);
   color: var(--ink-muted);
@@ -3812,18 +3817,20 @@ button.doc-crumb:hover:not(:disabled) {
 }
 
 .heatmap--loading {
-  min-height: 132px;
+  min-height: 146px;
 }
 
 .heatmap--empty {
-  padding: 12px 0;
+  padding: 14px 16px;
 }
 
 .heatmap-body {
   --heat-gap: 3px;
-  --heat-label: 26px;
-  --heat-cell: clamp(4px, calc((100cqw - var(--heat-label) - 52 * var(--heat-gap)) / 53), 10px);
+  --heat-label: 28px;
+  --heat-cell: clamp(6px, calc((100cqw - var(--heat-label) - 52 * var(--heat-gap)) / 53), 15px);
   display: flex;
+  align-items: flex-start;
+  width: 100%;
   gap: 0;
 }
 
@@ -3834,26 +3841,32 @@ button.doc-crumb:hover:not(:disabled) {
   grid-template-rows: repeat(7, var(--heat-cell));
   row-gap: var(--heat-gap);
   /* Align with the grid below the month row. */
-  margin-top: calc(var(--leading-micro) + 4px);
+  margin-top: calc(var(--leading-micro) + 5px);
 }
 
 .heatmap-weekdays span {
+  display: flex;
+  align-items: center;
   font-size: 10px;
-  line-height: var(--heat-cell);
+  line-height: 1;
   overflow: visible;
   white-space: nowrap;
 }
 
 .heatmap-main {
+  flex: 1;
   min-width: 0;
+  width: 100%;
 }
 
 .heatmap-months {
+  width: 100%;
   display: grid;
   grid-template-columns: repeat(53, var(--heat-cell));
+  justify-content: space-between;
   column-gap: var(--heat-gap);
   height: var(--leading-micro);
-  margin-bottom: 4px;
+  margin-bottom: 5px;
 }
 
 .heatmap-months span {
@@ -3863,11 +3876,14 @@ button.doc-crumb:hover:not(:disabled) {
 
 .heatmap-grid {
   position: relative;
+  width: 100%;
   display: grid;
   grid-auto-flow: column;
   grid-template-rows: repeat(7, var(--heat-cell));
-  grid-auto-columns: var(--heat-cell);
-  gap: var(--heat-gap);
+  grid-template-columns: repeat(53, var(--heat-cell));
+  justify-content: space-between;
+  row-gap: var(--heat-gap);
+  column-gap: var(--heat-gap);
 }
 
 .heatmap-cell {
@@ -3876,6 +3892,11 @@ button.doc-crumb:hover:not(:disabled) {
   height: var(--heat-cell);
   border-radius: 2px;
   background: var(--heat-0);
+}
+
+.heatmap-legend .heatmap-cell {
+  width: 10px;
+  height: 10px;
 }
 
 .heatmap-cell[data-level="1"] {
@@ -3949,8 +3970,8 @@ button.doc-crumb:hover:not(:disabled) {
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  margin-top: 8px;
-  padding-left: var(--heat-label, 26px);
+  margin-top: 10px;
+  padding-left: 28px;
 }
 
 .heatmap-legend {

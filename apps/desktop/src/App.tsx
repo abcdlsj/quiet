@@ -1492,9 +1492,7 @@ export function App() {
                     )
                   }
                   deleteLabel={
-                    activeDoc.record.kind === "stream"
-                      ? `Delete ${feedName.toLowerCase()}`
-                      : "Delete page"
+                    activeDoc.record.kind === "stream" ? "Delete" : "Delete page"
                   }
                   childCount={activeDoc.children.length}
                   buttonClassName="titlebar-subtle-btn"
