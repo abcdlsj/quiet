@@ -1,12 +1,16 @@
 import { useEffect, useRef, useState } from "react";
+import { EditorCanvas } from "@quiet/editor-canvas";
 import { MODAL_EXIT_MS } from "../state/motion";
 import { usePresence } from "../state/usePresence";
-import { useFocusOnOpen } from "../state/useFocusOnOpen";
 import { useFeedName } from "../settings/feedName";
 import {
-  handleTextareaImagePaste,
-  spliceMarkdownImages,
+  openWorkspaceAttachment,
+  readNativeClipboardFiles,
+  readNativeClipboardImage,
+  uploadWorkspaceAsset,
 } from "../utils/clipboardImage";
+import { openLink } from "../utils/links";
+import { resolveDesktopAssetUrl } from "./DocumentView";
 
 interface QuickCaptureModalProps {
   open: boolean;
@@ -21,22 +25,24 @@ export function QuickCaptureModal({
 }: QuickCaptureModalProps) {
   const feedName = useFeedName();
   const presence = usePresence(open, MODAL_EXIT_MS);
+  const [sessionId, setSessionId] = useState(0);
   const [content, setContent] = useState("");
+  const contentRef = useRef("");
   const [tagsText, setTagsText] = useState("");
   const [saving, setSaving] = useState(false);
-  const textareaRef = useRef<HTMLTextAreaElement>(null);
 
   useEffect(() => {
     if (!open) return;
+    contentRef.current = "";
     setContent("");
     setTagsText("");
+    setSessionId((n) => n + 1);
   }, [open]);
-  useFocusOnOpen(textareaRef, open, presence);
 
   if (presence === "unmounted") return null;
 
-  const submit = async () => {
-    const trimmed = content.trim();
+  const submit = async (overrideMarkdown?: string) => {
+    const trimmed = (overrideMarkdown ?? contentRef.current).trim();
     if (!trimmed || saving) return;
     setSaving(true);
     try {
@@ -63,43 +69,46 @@ export function QuickCaptureModal({
       aria-label="Quick Capture"
     >
       <div className="capture-modal">
-        <textarea
-          ref={textareaRef}
-          className="capture-modal-textarea"
-          value={content}
-          onChange={(e) => setContent(e.target.value)}
-          placeholder={`Write a note to ${feedName}...`}
-          rows={5}
-          onPaste={(e) => {
-            const el = e.currentTarget;
-            const start = el.selectionStart ?? content.length;
-            const end = el.selectionEnd ?? start;
-            handleTextareaImagePaste(e, (relPaths) => {
-              setContent((prev) => {
-                const { nextValue, nextCaret } = spliceMarkdownImages(prev, start, end, relPaths);
-                requestAnimationFrame(() => {
-                  el.setSelectionRange(nextCaret, nextCaret);
-                });
-                return nextValue;
-              });
-            });
-          }}
-          onKeyDown={(e) => {
-            if (e.key === "Escape") {
-              e.preventDefault();
-              onClose();
-            } else if ((e.metaKey || e.ctrlKey) && e.key === "Enter") {
-              e.preventDefault();
-              void submit();
-            }
-          }}
-        />
+        <div className="capture-modal-editor">
+          <EditorCanvas
+            documentId={`quick-capture-${sessionId}`}
+            markdown=""
+            compact
+            autoFocus
+            placeholder={`Write a note to ${feedName}...`}
+            onChange={(nextMd) => {
+              contentRef.current = nextMd;
+              setContent(nextMd);
+            }}
+            onUploadImage={uploadWorkspaceAsset}
+            onReadClipboardImage={readNativeClipboardImage}
+            onReadClipboardFiles={readNativeClipboardFiles}
+            onOpenAttachment={openWorkspaceAttachment}
+            resolveAssetUrl={resolveDesktopAssetUrl}
+            onOpenLink={openLink}
+            onSubmitShortcut={(latestMd) => {
+              contentRef.current = latestMd;
+              setContent(latestMd);
+              void submit(latestMd);
+            }}
+            onEscape={onClose}
+          />
+        </div>
         <div className="capture-modal-footer">
           <input
             type="text"
             className="capture-tags-input"
             value={tagsText}
             onChange={(e) => setTagsText(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Escape") {
+                e.preventDefault();
+                onClose();
+              } else if ((e.metaKey || e.ctrlKey) && e.key === "Enter") {
+                e.preventDefault();
+                void submit();
+              }
+            }}
             placeholder="Tags (comma separated, optional)"
           />
           <div className="capture-actions">

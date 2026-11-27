@@ -15,7 +15,12 @@ import {
   X,
 } from "lucide-react";
 import { api } from "../api";
-import { readNativeClipboardImage } from "../utils/clipboardImage";
+import {
+  openWorkspaceAttachment,
+  readNativeClipboardFiles,
+  readNativeClipboardImage,
+  uploadWorkspaceAsset,
+} from "../utils/clipboardImage";
 import { openLink } from "../utils/links";
 import type { DocumentDetail, PageTreeNode } from "../types";
 import { ICON, ICON_SM, ICON_STROKE } from "../ui/icons";
@@ -41,6 +46,8 @@ interface DocumentViewProps {
   onSaveDocument?: (id: string, bodyMarkdown: string, title?: string) => Promise<void>;
   /** Persists per-page display options (page "⋯" menu) into the page's frontmatter. */
   onSetPageDisplay?: (id: string, display: PageDisplay) => Promise<void>;
+  /** Optional controlled display state (when PageOptionsMenu is hoisted to the fixed titlebar). */
+  displayOverride?: PageDisplay;
   /** Updates created_at / updated_at timestamps for this document. */
   onUpdateTimestamp?: (id: string, field: "created" | "updated", nextMs: number) => Promise<void>;
   /** Deletes this page (and any nested child pages) or thread. */
@@ -84,6 +91,7 @@ export function DocumentView({
   onSelectPage,
   onSaveDocument,
   onSetPageDisplay,
+  displayOverride,
   onUpdateTimestamp,
   onDeleteDocument,
   onOpenInternalLink,
@@ -158,11 +166,6 @@ export function DocumentView({
     };
   }, []);
 
-  const handleUploadImage = useCallback(async (bytes: Uint8Array, ext: string) => {
-    const res = await api.uploadImageAsset(bytes, ext);
-    return res.rel_path;
-  }, []);
-
   const handleQueryView = useCallback(
     async (spec: Parameters<typeof api.queryView>[0]) => api.queryView(spec),
     []
@@ -190,7 +193,10 @@ export function DocumentView({
 
   const { record, children, backlinks } = detail;
   const display =
-    pendingDisplay?.id === record.id ? pendingDisplay.display : pageDisplayFromMeta(record.meta_json);
+    displayOverride ??
+    (pendingDisplay?.id === record.id
+      ? pendingDisplay.display
+      : pageDisplayFromMeta(record.meta_json));
   const fontStack = pageFontStack(display.font);
   const measureStyle = fontStack ? ({ "--font-content": fontStack } as CSSProperties) : undefined;
 
@@ -225,87 +231,85 @@ export function DocumentView({
       >
       <div
         ref={measureRef}
-        className="doc-measure"
+        className={`doc-measure ${!isPeek ? "doc-measure--compact-top" : ""}`}
         data-width={isPeek ? undefined : display.width}
         data-font={display.font}
         style={measureStyle}
       >
-        <div className="doc-topbar">
-          <nav className="doc-breadcrumb" aria-label="Breadcrumb">
-            {record.kind === "stream" ? (
-              <button
-                type="button"
-                className="doc-crumb"
-                onClick={onOpenStream}
-                disabled={!onOpenStream}
-              >
-                {feedName}
-              </button>
-            ) : (
-              trail.map((node) => (
+        {isPeek && (
+          <div className="doc-topbar doc-topbar--peek">
+            <nav className="doc-breadcrumb" aria-label="Breadcrumb">
+              {record.kind === "stream" ? (
                 <button
-                  key={node.id}
                   type="button"
                   className="doc-crumb"
-                  onClick={(e) => onSelectPage(node.id, e.altKey)}
-                  title={node.title}
+                  onClick={onOpenStream}
+                  disabled={!onOpenStream}
                 >
-                  {node.title}
+                  {feedName}
                 </button>
-              ))
-            )}
-            <span className="doc-crumb doc-crumb--current" aria-current="page">
-              {record.title ||
-                (record.kind === "stream" ? formatTimestamp(record.created_ms, dateFormat) : "Untitled")}
-            </span>
-          </nav>
+              ) : (
+                trail.map((node) => (
+                  <button
+                    key={node.id}
+                    type="button"
+                    className="doc-crumb"
+                    onClick={(e) => onSelectPage(node.id, e.altKey)}
+                    title={node.title}
+                  >
+                    {node.title}
+                  </button>
+                ))
+              )}
+            </nav>
 
-          <div className="doc-topbar-actions">
-            {!readOnly && onSetPageDisplay && (
-              <PageOptionsMenu
-                display={display}
-                onChange={changeDisplay}
-                showWidth={!isPeek}
-                showSubpagesToggle={record.kind === "page" && children.length > 0}
-                showOutlineToggle={!isPeek}
-                onDelete={
-                  onDeleteDocument
-                    ? () =>
-                        void onDeleteDocument(
-                          record.id,
-                          record.title || record.rel_path,
-                          children.length
-                        )
-                    : undefined
-                }
-                deleteLabel={record.kind === "stream" ? `Delete ${feedName.toLowerCase()}` : "Delete page"}
-                childCount={children.length}
-              />
-            )}
-            {isPeek && onExpandPeek && (
-              <button
-                type="button"
-                className="icon-btn"
-                onClick={onExpandPeek}
-                title="Open as full page"
-                aria-label="Open as full page"
-              >
-                <Maximize2 size={ICON_SM} strokeWidth={ICON_STROKE} />
-              </button>
-            )}
-            {isPeek && onClosePeek && (
-              <button
-                type="button"
-                className="icon-btn"
-                onClick={onClosePeek}
-                title="Close side peek (Esc)"
-                aria-label="Close side peek"
-              >
-                <X size={ICON} strokeWidth={ICON_STROKE} />
-              </button>
-            )}
+            <div className="doc-topbar-actions">
+              {!readOnly && onSetPageDisplay && (
+                <PageOptionsMenu
+                  display={display}
+                  onChange={changeDisplay}
+                  showWidth={false}
+                  showSubpagesToggle={record.kind === "page" && children.length > 0}
+                  showOutlineToggle={false}
+                  onDelete={
+                    onDeleteDocument
+                      ? () =>
+                          void onDeleteDocument(
+                            record.id,
+                            record.title || record.rel_path,
+                            children.length
+                          )
+                      : undefined
+                  }
+                  deleteLabel={record.kind === "stream" ? `Delete ${feedName.toLowerCase()}` : "Delete page"}
+                  childCount={children.length}
+                />
+              )}
+              {onExpandPeek && (
+                <button
+                  type="button"
+                  className="icon-btn"
+                  onClick={onExpandPeek}
+                  title="Open as full page"
+                  aria-label="Open as full page"
+                >
+                  <Maximize2 size={ICON_SM} strokeWidth={ICON_STROKE} />
+                </button>
+              )}
+              {onClosePeek && (
+                <button
+                  type="button"
+                  className="icon-btn"
+                  onClick={onClosePeek}
+                  title="Close side peek (Esc)"
+                  aria-label="Close side peek"
+                >
+                  <X size={ICON} strokeWidth={ICON_STROKE} />
+                </button>
+              )}
+            </div>
           </div>
-        </div>
+        )}
 
         <header className="doc-header">
           {readOnly ? (
@@ -349,8 +353,10 @@ export function DocumentView({
               ? undefined
               : (nextMd) => onSaveDocument(record.id, nextMd)
           }
-          onUploadImage={readOnly ? undefined : handleUploadImage}
+          onUploadImage={readOnly ? undefined : uploadWorkspaceAsset}
           onReadClipboardImage={readOnly ? undefined : readNativeClipboardImage}
+          onReadClipboardFiles={readOnly ? undefined : readNativeClipboardFiles}
+          onOpenAttachment={openWorkspaceAttachment}
           onQueryView={handleQueryView}
           resolveAssetUrl={resolveDesktopAssetUrl}
           onTypingActivity={handleTypingActivity}

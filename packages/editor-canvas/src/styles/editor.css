@@ -926,3 +926,170 @@
   transition: transform 90ms ease-out;
   user-select: none;
 }
+
+/* ============================================================================
+ * Compact WYSIWYG Mode (Quick Capture inline & modal)
+ * ========================================================================== */
+
+.quiet-editor-root--compact .quiet-prosemirror {
+  min-height: 84px;
+}
+
+.quiet-editor-root--compact .quiet-prosemirror p:last-child {
+  margin-bottom: 0;
+}
+
+.quiet-editor-root--compact .quiet-prosemirror .quiet-editor-image {
+  max-height: 260px;
+  width: auto;
+  margin: 8px 0;
+}
+
+/* ============================================================================
+ * File Attachment Card (non-image pasted/dropped files)
+ * ========================================================================== */
+
+.quiet-attachment-wrap {
+  margin: 10px 0;
+  user-select: none;
+}
+
+.quiet-attachment-card {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 12px;
+  border-radius: var(--radius-item);
+  background: var(--bg-sidebar);
+  border: 1px solid var(--hairline-subtle);
+  font-family: var(--font-ui, var(--font-sans));
+  transition: background-color 120ms ease, border-color 120ms ease, box-shadow 120ms ease;
+}
+
+.quiet-attachment-card:hover {
+  background: var(--bg-hover);
+}
+
+.quiet-attachment-card--clickable {
+  cursor: pointer;
+}
+
+.quiet-attachment-wrap.is-selected .quiet-attachment-card,
+.ProseMirror-selectednode .quiet-attachment-card {
+  border-color: var(--callout-note-bar);
+  box-shadow: 0 0 0 2px var(--selection-bg);
+}
+
+.quiet-attachment-icon {
+  width: 36px;
+  height: 36px;
+  flex-shrink: 0;
+  border-radius: var(--radius-item);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--badge-gray-bg);
+  color: var(--badge-gray-ink);
+}
+
+.quiet-attachment-icon[data-tone="blue"] {
+  background: var(--badge-blue-bg);
+  color: var(--badge-blue-ink);
+}
+
+.quiet-attachment-icon[data-tone="green"] {
+  background: var(--badge-green-bg);
+  color: var(--badge-green-ink);
+}
+
+.quiet-attachment-icon[data-tone="amber"] {
+  background: var(--badge-amber-bg);
+  color: var(--badge-amber-ink);
+}
+
+.quiet-attachment-icon[data-tone="purple"] {
+  background: var(--badge-purple-bg);
+  color: var(--badge-purple-ink);
+}
+
+.quiet-attachment-icon[data-tone="rose"] {
+  background: var(--badge-rose-bg);
+  color: var(--badge-rose-ink);
+}
+
+.quiet-attachment-info {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.quiet-attachment-name {
+  font-size: var(--text-ui);
+  line-height: var(--leading-ui);
+  font-weight: 500;
+  color: var(--ink-primary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.quiet-attachment-meta {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: var(--text-micro);
+  line-height: var(--leading-micro);
+  color: var(--ink-muted);
+}
+
+.quiet-attachment-ext {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 5px;
+  border-radius: 3px;
+  background: var(--bg-canvas);
+  border: 1px solid var(--hairline-subtle);
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.03em;
+  color: var(--ink-secondary);
+}
+
+.quiet-attachment-dot {
+  opacity: 0.65;
+}
+
+.quiet-attachment-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  flex-shrink: 0;
+  opacity: 0.65;
+  transition: opacity 120ms ease;
+}
+
+.quiet-attachment-card:hover .quiet-attachment-actions,
+.quiet-attachment-wrap.is-selected .quiet-attachment-actions {
+  opacity: 1;
+}
+
+.quiet-attachment-btn {
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: none;
+  border-radius: var(--radius-badge);
+  background: transparent;
+  color: var(--ink-secondary);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+.quiet-attachment-btn:hover {
+  background: var(--bg-active);
+  color: var(--ink-primary);
+}

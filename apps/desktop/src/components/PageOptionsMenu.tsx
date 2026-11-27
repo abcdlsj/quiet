@@ -28,6 +28,8 @@ interface PageOptionsMenuProps {
   onDelete?: () => void;
   deleteLabel?: string;
   childCount?: number;
+  /** Optional extra class name on the trigger button (e.g. subtle titlebar styling). */
+  buttonClassName?: string;
 }
 
 /**
@@ -43,6 +45,7 @@ export function PageOptionsMenu({
   onDelete,
   deleteLabel = "Delete page",
   childCount = 0,
+  buttonClassName = "",
 }: PageOptionsMenuProps) {
   const [open, setOpen] = useState(false);
   const [confirmingDelete, setConfirmingDelete] = useState(false);
@@ -85,7 +88,7 @@ export function PageOptionsMenu({
     <div className="page-options" ref={rootRef}>
       <button
         type="button"
-        className={`icon-btn ${open ? "icon-btn--active" : ""}`}
+        className={`icon-btn ${buttonClassName} ${open ? "icon-btn--active" : ""}`.trim()}
         onClick={() => setOpen((o) => !o)}
         aria-haspopup="dialog"
         aria-expanded={open}

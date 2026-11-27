@@ -284,4 +284,51 @@ query:
     fireEvent.mouseMove(screen.getByText("Bad"), mod);
     expect(document.querySelector(".quiet-editor-root--link-armed")).toBeNull();
   });
+
+  it("renders workspace file attachments as cards and supports pasting non-image files", async () => {
+    const onOpenAttachment = vi.fn();
+    const onUploadImage = vi.fn().mockResolvedValue("assets/ab/123456.pdf");
+
+    render(
+      <EditorCanvas
+        documentId="doc-attach"
+        markdown={'[Spec.pdf](assets/01/spec.pdf "420 KB")\n'}
+        onUploadImage={onUploadImage}
+        onOpenAttachment={onOpenAttachment}
+      />
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText("Spec.pdf")).toBeTruthy();
+      expect(screen.getByText("420 KB")).toBeTruthy();
+      expect(screen.getByText("Attachment")).toBeTruthy();
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: "Open Spec.pdf" }));
+    expect(onOpenAttachment).toHaveBeenCalledWith("assets/01/spec.pdf", false);
+
+    fireEvent.click(screen.getByRole("button", { name: "Reveal Spec.pdf in Finder" }));
+    expect(onOpenAttachment).toHaveBeenCalledWith("assets/01/spec.pdf", true);
+
+    // Paste a non-image PDF file directly into the editor
+    const pdfFile = new File([new Uint8Array([37, 80, 68, 70])], "invoice.pdf", {
+      type: "application/pdf",
+    });
+    const pm = document.querySelector(".quiet-prosemirror") as HTMLElement;
+    const pasteEvent = new Event("paste", { bubbles: true, cancelable: true });
+    Object.defineProperty(pasteEvent, "clipboardData", {
+      value: {
+        getData: () => "",
+        types: ["Files"],
+        items: [{ kind: "file", getAsFile: () => pdfFile }],
+        files: [pdfFile],
+      },
+    });
+    pm.dispatchEvent(pasteEvent);
+
+    await waitFor(() => {
+      expect(onUploadImage).toHaveBeenCalledTimes(1);
+      expect(screen.getByText("invoice.pdf")).toBeTruthy();
+    });
+  });
 });

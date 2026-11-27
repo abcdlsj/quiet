@@ -108,6 +108,17 @@ function parseBlocks(
       continue;
     }
 
+    // Standalone workspace attachment block `[name](assets/... "optional size")`
+    const attachmentMatch = matchAttachmentBlockLine(trimmed);
+    if (attachmentMatch) {
+      nodes.push({
+        type: "attachment",
+        attrs: attachmentMatch,
+      });
+      i += 1;
+      continue;
+    }
+
     // GFM Table: header line with `|` followed by separator `| --- |`
     if (
       line.includes("|") &&
@@ -206,6 +217,7 @@ function parseBlocks(
         /^(-{3,}|\*{3,}|_{3,})$/.test(curTrimmed) ||
         /^(#{1,6})\s+/.test(curTrimmed) ||
         /^!\[([^\]]*)\]\(([^)]+)\)$/.test(curTrimmed) ||
+        matchAttachmentBlockLine(curTrimmed) !== null ||
         curTrimmed.startsWith(">") ||
         isListLine(cur) ||
         (cur.includes("|") &&
@@ -233,6 +245,20 @@ function parseBlocks(
   }
 
   return nodes;
+}
+
+/** Matches a standalone workspace attachment line `[file.pdf](assets/xx/hash.pdf "1.2 MB")`. */
+function matchAttachmentBlockLine(
+  trimmed: string
+): { src: string; name: string; size: string; ext: string } | null {
+  const m = /^\[([^\]]+)\]\((assets\/[^)\s]+)(?:\s+"([^"]*)")?\)$/.exec(trimmed);
+  if (!m) return null;
+  const name = m[1].trim();
+  const src = m[2].trim();
+  const size = (m[3] ?? "").trim();
+  const extMatch = /\.([A-Za-z0-9]{1,8})$/.exec(name) ?? /\.([A-Za-z0-9]{1,8})$/.exec(src);
+  const ext = extMatch ? extMatch[1].toLowerCase() : "";
+  return { src, name, size, ext };
 }
 
 /** GitHub alert types, in GitHub's documented order. */
@@ -557,6 +583,15 @@ function serializeBlock(node: JSONContent, indentLevel: number): string | null {
         node.attrs?.canonicalSrc || normalizeCanonicalAssetSrc(String(node.attrs?.src ?? ""))
       );
       return `![${alt}](${src})`;
+    }
+    case "attachment": {
+      const src = normalizeCanonicalAssetSrc(String(node.attrs?.src ?? ""));
+      const rawName = String(node.attrs?.name ?? "").trim() || src.split("/").pop() || "attachment";
+      const safeName = rawName.replace(/[[\]\r\n]/g, "");
+      const size = String(node.attrs?.size ?? "")
+        .replace(/["\r\n]/g, "")
+        .trim();
+      return size ? `[${safeName}](${src} "${size}")` : `[${safeName}](${src})`;
     }
     case "bulletList": {
       return serializeList(node.content ?? [], "bullet", indentLevel);

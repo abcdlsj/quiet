@@ -13,9 +13,10 @@ import {
 } from "lucide-react";
 import { api } from "../api";
 import {
-  handleTextareaImagePaste,
+  openWorkspaceAttachment,
+  readNativeClipboardFiles,
   readNativeClipboardImage,
-  spliceMarkdownImages,
+  uploadWorkspaceAsset,
 } from "../utils/clipboardImage";
 import { openLink } from "../utils/links";
 import type { DocumentRecord, MonthBucket, ReviewMode } from "../types";
@@ -91,11 +92,12 @@ export function StreamTimeline({
   const [metaMenuOpen, setMetaMenuOpen] = useState(false);
   const metaMenuRef = useRef<HTMLDivElement>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
-  const inlineInputRef = useRef<HTMLTextAreaElement>(null);
 
   // Quick capture bar stays collapsed to 1 line and NEVER steals focus on startup (DESIGN.md §7.1).
   const [captureExpanded, setCaptureExpanded] = useState(false);
+  const [captureSessionId, setCaptureSessionId] = useState(0);
   const [draft, setDraft] = useState("");
+  const draftRef = useRef("");
   const [submitting, setSubmitting] = useState(false);
 
   // Review mode (Random Walk / On This Day)
@@ -179,7 +181,6 @@ export function StreamTimeline({
   useEffect(() => {
     if (captureTrigger === 0) return;
     setCaptureExpanded(true);
-    requestAnimationFrame(() => inlineInputRef.current?.focus());
   }, [captureTrigger]);
 
   // Focus & scroll to a specific stream entry when selected from Cmd+K search.
@@ -262,18 +263,15 @@ export function StreamTimeline({
     [editingId, ensureBodyLoaded, onSaveEntry, onSelectEntry]
   );
 
-  const handleUploadImage = useCallback(async (bytes: Uint8Array, ext: string) => {
-    const res = await api.uploadImageAsset(bytes, ext);
-    return res.rel_path;
-  }, []);
-
-  const handleInlineSubmit = async () => {
-    const trimmed = draft.trim();
+  const handleInlineSubmit = async (overrideMarkdown?: string) => {
+    const trimmed = (overrideMarkdown ?? draftRef.current).trim();
     if (!trimmed || submitting) return;
     setSubmitting(true);
     try {
       await onAddEntry(trimmed, []);
+      draftRef.current = "";
       setDraft("");
+      setCaptureSessionId((n) => n + 1);
       setCaptureExpanded(false);
       scrollRef.current?.scrollTo({ top: 0, behavior: "smooth" });
     } finally {
@@ -422,45 +420,34 @@ export function StreamTimeline({
             >
               {captureExpanded ? (
                 <>
-                  <textarea
-                    ref={inlineInputRef}
-                    className="inline-capture-textarea"
-                    rows={4}
-                    value={draft}
-                    onChange={(e) => setDraft(e.target.value)}
-                    placeholder="Write a thought..."
-                    onPaste={(e) => {
-                      const el = e.currentTarget;
-                      const start = el.selectionStart ?? draft.length;
-                      const end = el.selectionEnd ?? start;
-                      handleTextareaImagePaste(e, (relPaths) => {
-                        setDraft((prev) => {
-                          const { nextValue, nextCaret } = spliceMarkdownImages(
-                            prev,
-                            start,
-                            end,
-                            relPaths
-                          );
-                          requestAnimationFrame(() => {
-                            el.setSelectionRange(nextCaret, nextCaret);
-                          });
-                          return nextValue;
-                        });
-                      });
-                    }}
-                    onKeyDown={(e) => {
-                      if ((e.metaKey || e.ctrlKey) && e.key === "Enter") {
-                        e.preventDefault();
-                        void handleInlineSubmit();
-                      } else if (e.key === "Escape") {
-                        e.preventDefault();
-                        setCaptureExpanded(false);
-                      }
-                    }}
-                  />
+                  <div className="inline-capture-editor">
+                    <EditorCanvas
+                      documentId={`inline-capture-${captureSessionId}`}
+                      markdown=""
+                      compact
+                      autoFocus
+                      placeholder="Write a thought..."
+                      onChange={(nextMd) => {
+                        draftRef.current = nextMd;
+                        setDraft(nextMd);
+                      }}
+                      onUploadImage={uploadWorkspaceAsset}
+                      onReadClipboardImage={readNativeClipboardImage}
+                      onReadClipboardFiles={readNativeClipboardFiles}
+                      onOpenAttachment={openWorkspaceAttachment}
+                      resolveAssetUrl={resolveDesktopAssetUrl}
+                      onOpenLink={openLink}
+                      onSubmitShortcut={(latestMd) => {
+                        draftRef.current = latestMd;
+                        setDraft(latestMd);
+                        void handleInlineSubmit(latestMd);
+                      }}
+                      onEscape={() => setCaptureExpanded(false)}
+                    />
+                  </div>
                   <div className="inline-capture-bar">
                     <span className="inline-capture-hint">
-                      ⌘↵ to save · Esc to fold
+                      ⌘↵ to save · Paste images or files · Esc to fold
                     </span>
                     <div className="inline-capture-buttons">
                       <button
@@ -487,7 +474,6 @@ export function StreamTimeline({
                   className="inline-capture-trigger"
                   onClick={() => {
                     setCaptureExpanded(true);
-                    requestAnimationFrame(() => inlineInputRef.current?.focus());
                   }}
                 >
                   <span>Write a thought...</span>
@@ -696,8 +682,10 @@ export function StreamTimeline({
                             }));
                             await onSaveEntry?.(record.id, nextMd);
                           }}
-                          onUploadImage={handleUploadImage}
+                          onUploadImage={uploadWorkspaceAsset}
                           onReadClipboardImage={readNativeClipboardImage}
+                          onReadClipboardFiles={readNativeClipboardFiles}
+                          onOpenAttachment={openWorkspaceAttachment}
                           resolveAssetUrl={resolveDesktopAssetUrl}
                           onBlur={() => setEditingId(null)}
                           onOpenLink={openLink}
@@ -713,7 +701,7 @@ export function StreamTimeline({
                         className="stream-entry-expanded"
                         onClick={(e) => {
                           if (!onSaveEntry) return;
-                          if ((e.target as HTMLElement).closest("img, a, button")) return;
+                          if ((e.target as HTMLElement).closest("img, a, button, .quiet-attachment-card")) return;
                           e.stopPropagation();
                           void handleEnterInlineEdit(record);
                         }}
@@ -722,6 +710,7 @@ export function StreamTimeline({
                           documentId={record.id}
                           markdown={expandedBody}
                           readOnly
+                          onOpenAttachment={openWorkspaceAttachment}
                           resolveAssetUrl={resolveDesktopAssetUrl}
                           onOpenLink={openLink}
                           onOpenInternalLink={

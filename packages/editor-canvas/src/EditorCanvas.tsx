@@ -13,6 +13,11 @@ import { common, createLowlight } from "lowlight";
 
 import { ImageLightbox } from "./components/ImageLightbox";
 import { SelectionBubbleMenu } from "./components/SelectionBubbleMenu";
+import {
+  AttachmentExtension,
+  formatByteSize,
+  inferAttachmentExt,
+} from "./extensions/AttachmentExtension";
 import { BlockMoveExtension } from "./extensions/BlockMoveExtension";
 import { CalloutExtension } from "./extensions/CalloutExtension";
 import { HeadingIndicatorExtension } from "./extensions/HeadingIndicatorExtension";
@@ -31,7 +36,7 @@ import {
   mergeExternalViewUpdates,
   tiptapToMarkdown,
 } from "./markdown";
-import type { EditorCanvasProps } from "./types";
+import type { EditorCanvasProps, PastedFileAsset } from "./types";
 
 const defaultResolveAssetUrl = (src: string) => src;
 
@@ -62,7 +67,7 @@ function linkAt(root: HTMLElement, target: EventTarget | null): HTMLAnchorElemen
   return link instanceof HTMLAnchorElement && root.contains(link) ? link : null;
 }
 
-const IMAGE_EXT_RE = /\.(png|jpe?g|webp|gif|svg|avif|bmp|tiff?)$/i;
+const IMAGE_EXT_RE = /\.(png|jpe?g|webp|gif|svg|avif|bmp|tiff?|ico)$/i;
 
 function isImageFile(file: File): boolean {
   return file.type.startsWith("image/") || IMAGE_EXT_RE.test(file.name);
@@ -72,12 +77,12 @@ function isTiffFile(file: File): boolean {
   return file.type === "image/tiff" || /\.tiff?$/i.test(file.name);
 }
 
-function extractPastedImageFiles(data: DataTransfer | null | undefined): File[] {
+function extractPastedFiles(data: DataTransfer | null | undefined): File[] {
   if (!data) return [];
   const files: File[] = [];
   const seen = new Set<string>();
   const push = (f: File | null) => {
-    if (!f || !isImageFile(f)) return;
+    if (!f) return;
     const key = `${f.name}:${f.size}:${f.type}`;
     if (seen.has(key)) return;
     seen.add(key);
@@ -96,7 +101,7 @@ function extractPastedImageFiles(data: DataTransfer | null | undefined): File[] 
 
 function inferImageExt(file: File): string {
   const fromName = file.name.split(".").pop()?.toLowerCase();
-  if (fromName && /^(png|jpe?g|webp|gif|svg|avif|bmp|tiff?)$/.test(fromName)) {
+  if (fromName && /^(png|jpe?g|webp|gif|svg|avif|bmp|tiff?|ico)$/.test(fromName)) {
     return fromName === "jpeg" ? "jpg" : fromName;
   }
   switch (file.type) {
@@ -112,6 +117,11 @@ function inferImageExt(file: File): string {
       return "svg";
     case "image/avif":
       return "avif";
+    case "image/bmp":
+      return "bmp";
+    case "image/x-icon":
+    case "image/vnd.microsoft.icon":
+      return "ico";
     case "image/tiff":
       return "tiff";
     default:
@@ -119,21 +129,36 @@ function inferImageExt(file: File): string {
   }
 }
 
+function inferAnyFileExt(file: File): string {
+  const ext = inferAttachmentExt(file.name, "");
+  if (ext) return ext;
+  const sub = file.type.split("/")[1]?.split("+")[0]?.toLowerCase();
+  if (sub && /^[a-z0-9]{1,8}$/.test(sub)) return sub;
+  return "bin";
+}
+
 export function EditorCanvas({
   documentId,
   markdown,
   readOnly = false,
+  compact = false,
   placeholder = "Start writing...",
   saveDebounceMs = 450,
+  onChange,
   onSave,
   onUploadImage,
+  onUploadAsset,
   onReadClipboardImage,
+  onReadClipboardFiles,
+  onOpenAttachment,
   onQueryView,
   resolveAssetUrl = defaultResolveAssetUrl,
   onTypingActivity,
   onBlur,
   onOpenLink,
   onOpenInternalLink,
+  onSubmitShortcut,
+  onEscape,
   autoFocus = false,
 }: EditorCanvasProps) {
   const [lightbox, setLightbox] = useState<{ src: string; alt: string } | null>(
@@ -145,12 +170,20 @@ export function EditorCanvas({
   const rootRef = useRef<HTMLDivElement>(null);
 
   // Refs to keep ProseMirror handlers fresh without recreating the editor.
+  const onChangeRef = useRef(onChange);
+  onChangeRef.current = onChange;
   const onSaveRef = useRef(onSave);
   onSaveRef.current = onSave;
   const onUploadImageRef = useRef(onUploadImage);
   onUploadImageRef.current = onUploadImage;
+  const onUploadAssetRef = useRef(onUploadAsset ?? onUploadImage);
+  onUploadAssetRef.current = onUploadAsset ?? onUploadImage;
   const onReadClipboardImageRef = useRef(onReadClipboardImage);
   onReadClipboardImageRef.current = onReadClipboardImage;
+  const onReadClipboardFilesRef = useRef(onReadClipboardFiles);
+  onReadClipboardFilesRef.current = onReadClipboardFiles;
+  const onOpenAttachmentRef = useRef(onOpenAttachment);
+  onOpenAttachmentRef.current = onOpenAttachment;
   const resolveAssetUrlRef = useRef(resolveAssetUrl);
   resolveAssetUrlRef.current = resolveAssetUrl;
   const onTypingActivityRef = useRef(onTypingActivity);
@@ -161,6 +194,10 @@ export function EditorCanvas({
   onOpenLinkRef.current = onOpenLink;
   const onOpenInternalLinkRef = useRef(onOpenInternalLink);
   onOpenInternalLinkRef.current = onOpenInternalLink;
+  const onSubmitShortcutRef = useRef(onSubmitShortcut);
+  onSubmitShortcutRef.current = onSubmitShortcut;
+  const onEscapeRef = useRef(onEscape);
+  onEscapeRef.current = onEscape;
   const readOnlyRef = useRef(readOnly);
   readOnlyRef.current = readOnly;
 
@@ -245,50 +282,124 @@ export function EditorCanvas({
       .run();
   }, []);
 
-  // Zero-base64 binary image ingestion pipeline (DESIGN.md §8.1)
-  const ingestImageFiles = useCallback(
-    async (files: File[]) => {
-      const handler = onUploadImageRef.current;
+  const insertAttachmentNode = useCallback(
+    (canonicalSrc: string, name: string, byteSize = 0, ext = "") => {
       const ed = editorRef.current;
-      if (!handler || !ed || ed.isDestroyed || files.length === 0) return;
-
-      setUploadingCount((c) => c + files.length);
-      try {
-        for (const file of files) {
-          const buffer = await file.arrayBuffer();
-          const bytes = new Uint8Array(buffer);
-          const ext = inferImageExt(file);
-          const canonicalSrc = await handler(bytes, ext, file.type || "image/png");
-          const rawAlt = file.name.replace(/\.[^.]+$/, "");
-          const alt = /^image$/i.test(rawAlt) ? "" : rawAlt;
-          insertCanonicalImage(canonicalSrc, alt);
-        }
-      } catch (err) {
-        console.error("Failed to ingest image:", err);
-      } finally {
-        setUploadingCount((c) => Math.max(0, c - files.length));
-      }
+      if (!ed || ed.isDestroyed) return;
+      const cleanExt = ext || inferAttachmentExt(name, canonicalSrc);
+      ed.chain()
+        .focus()
+        .insertContent({
+          type: "attachment",
+          attrs: {
+            src: canonicalSrc,
+            name: name || canonicalSrc.split("/").pop() || "attachment",
+            size: formatByteSize(byteSize),
+            ext: cleanExt,
+          },
+        })
+        .run();
     },
-    [insertCanonicalImage]
+    []
   );
 
-  const ingestNativeClipboardImage = useCallback(async () => {
-    const reader = onReadClipboardImageRef.current;
-    const ed = editorRef.current;
-    if (!reader || !ed || ed.isDestroyed) return;
-
-    setUploadingCount((c) => c + 1);
-    try {
-      const canonicalSrc = await reader();
-      if (canonicalSrc) {
-        insertCanonicalImage(canonicalSrc, "");
+  const insertPastedFileAssets = useCallback(
+    (items: PastedFileAsset[]) => {
+      for (const item of items) {
+        if (item.isImage) {
+          const rawAlt = item.name.replace(/\.[^.]+$/, "");
+          const alt = /^image$/i.test(rawAlt) ? "" : rawAlt;
+          insertCanonicalImage(item.relPath, alt);
+        } else {
+          insertAttachmentNode(item.relPath, item.name, item.byteSize, item.ext);
+        }
       }
-    } catch (err) {
-      console.error("Failed to read clipboard image:", err);
-    } finally {
-      setUploadingCount((c) => Math.max(0, c - 1));
-    }
-  }, [insertCanonicalImage]);
+    },
+    [insertAttachmentNode, insertCanonicalImage]
+  );
+
+  // Zero-base64 binary image & file attachment ingestion pipeline (DESIGN.md §8.1)
+  const ingestFiles = useCallback(
+    async (files: File[]) => {
+      const ed = editorRef.current;
+      if (!ed || ed.isDestroyed || files.length === 0) return;
+
+      const eligible = files.filter((f) =>
+        isImageFile(f) ? Boolean(onUploadImageRef.current) : Boolean(onUploadAssetRef.current)
+      );
+      if (eligible.length === 0) return;
+
+      setUploadingCount((c) => c + eligible.length);
+      try {
+        for (const file of eligible) {
+          const buffer = await file.arrayBuffer();
+          const bytes = new Uint8Array(buffer);
+          if (bytes.byteLength === 0) continue;
+          if (isImageFile(file)) {
+            const handler = onUploadImageRef.current;
+            if (!handler) continue;
+            const ext = inferImageExt(file);
+            const canonicalSrc = await handler(bytes, ext, file.type || "image/png");
+            const rawAlt = file.name.replace(/\.[^.]+$/, "");
+            const alt = /^image$/i.test(rawAlt) ? "" : rawAlt;
+            insertCanonicalImage(canonicalSrc, alt);
+          } else {
+            const handler = onUploadAssetRef.current;
+            if (!handler) continue;
+            const ext = inferAnyFileExt(file);
+            const canonicalSrc = await handler(
+              bytes,
+              ext,
+              file.type || "application/octet-stream"
+            );
+            insertAttachmentNode(canonicalSrc, file.name || `attachment.${ext}`, bytes.byteLength, ext);
+          }
+        }
+      } catch (err) {
+        console.error("Failed to ingest file:", err);
+      } finally {
+        setUploadingCount((c) => Math.max(0, c - eligible.length));
+      }
+    },
+    [insertAttachmentNode, insertCanonicalImage]
+  );
+
+  const ingestNativeClipboard = useCallback(
+    async (fallbackPlainText?: string) => {
+      const fileReader = onReadClipboardFilesRef.current;
+      const imageReader = onReadClipboardImageRef.current;
+      const ed = editorRef.current;
+      if ((!fileReader && !imageReader) || !ed || ed.isDestroyed) return;
+
+      setUploadingCount((c) => c + 1);
+      try {
+        // Prefer Finder / OS file URLs first so copying a PDF/PNG/ICO file pastes
+        // the real file instead of macOS's TIFF file-icon preview.
+        if (fileReader) {
+          const files = await fileReader();
+          if (files.length > 0) {
+            insertPastedFileAssets(files);
+            return;
+          }
+        }
+        if (imageReader) {
+          const canonicalSrc = await imageReader();
+          if (canonicalSrc) {
+            insertCanonicalImage(canonicalSrc, "");
+            return;
+          }
+        }
+        if (fallbackPlainText && !ed.isDestroyed) {
+          ed.chain().focus().insertContent(fallbackPlainText).run();
+        }
+      } catch (err) {
+        console.error("Failed to read clipboard asset:", err);
+      } finally {
+        setUploadingCount((c) => Math.max(0, c - 1));
+      }
+    },
+    [insertCanonicalImage, insertPastedFileAssets]
+  );
 
   const extensions = useMemo(
     () => [
@@ -320,6 +431,9 @@ export function EditorCanvas({
       CalloutExtension,
       TaskItem.configure({ nested: true }),
       QuietImageExtension,
+      AttachmentExtension.configure({
+        onOpenAttachment: (src, reveal) => onOpenAttachmentRef.current?.(src, reveal),
+      }),
       ViewBlockExtension.configure({
         onQueryView,
       }),
@@ -383,6 +497,18 @@ export function EditorCanvas({
         keydown: (_view, evt) => {
           // Typing hides the status pill until the pointer moves again.
           if (evt.key !== linkModifierKey()) setLinkHover(null);
+          if ((evt.metaKey || evt.ctrlKey) && evt.key === "Enter" && onSubmitShortcutRef.current) {
+            evt.preventDefault();
+            const ed = editorRef.current;
+            const latestMd = ed && !ed.isDestroyed ? tiptapToMarkdown(ed.getJSON()) : "";
+            onSubmitShortcutRef.current(latestMd);
+            return true;
+          }
+          if (evt.key === "Escape" && onEscapeRef.current) {
+            evt.preventDefault();
+            onEscapeRef.current();
+            return true;
+          }
           return false;
         },
         mousedown: (view, evt) => {
@@ -443,34 +569,45 @@ export function EditorCanvas({
       },
       handlePaste: (_view, evt) => {
         if (readOnlyRef.current) return false;
-        const canUpload = Boolean(onUploadImageRef.current);
-        const canReadNative = Boolean(onReadClipboardImageRef.current);
-        if (!canUpload && !canReadNative) return false;
+        const canUpload = Boolean(onUploadImageRef.current || onUploadAssetRef.current);
+        const canReadNativeImage = Boolean(onReadClipboardImageRef.current);
+        const canReadNativeFiles = Boolean(onReadClipboardFilesRef.current);
+        if (!canUpload && !canReadNativeImage && !canReadNativeFiles) return false;
 
-        const imageFiles = extractPastedImageFiles(evt.clipboardData);
-        if (imageFiles.length > 0) {
-          // macOS WKWebView often exposes screenshots as TIFF; prefer native reader to save clean PNG.
-          if (canReadNative && imageFiles.every(isTiffFile)) {
+        const pastedFiles = extractPastedFiles(evt.clipboardData);
+        const plainText = evt.clipboardData?.getData("text/plain") ?? "";
+        const htmlText = evt.clipboardData?.getData("text/html") ?? "";
+
+        if (pastedFiles.length > 0) {
+          // macOS WKWebView exposes both screenshots AND Finder-copied files as TIFF previews.
+          // Check native Finder file URLs first, then fall back to native screenshot PNG.
+          if ((canReadNativeFiles || canReadNativeImage) && pastedFiles.every(isTiffFile)) {
             evt.preventDefault();
-            void ingestNativeClipboardImage();
+            void ingestNativeClipboard();
             return true;
           }
           if (canUpload) {
             evt.preventDefault();
-            void ingestImageFiles(imageFiles);
+            void ingestFiles(pastedFiles);
             return true;
           }
         }
 
-        // macOS WKWebView often omits raw screenshot / Preview image bytes from DOM clipboardData.
-        // Fall back to the native OS clipboard reader when there is no plain text being pasted.
-        if (canReadNative) {
-          const plainText = evt.clipboardData?.getData("text/plain") ?? "";
-          const htmlText = evt.clipboardData?.getData("text/html") ?? "";
+        // macOS WKWebView often exposes Finder Cmd+C files with `Files` in clipboardData.types
+        // alongside the filename in `text/plain`, or omits bytes entirely for screenshots.
+        const types = Array.from(evt.clipboardData?.types ?? []);
+        const hasFilesType = types.includes("Files");
+        if (canReadNativeFiles && hasFilesType) {
+          evt.preventDefault();
+          void ingestNativeClipboard(plainText || undefined);
+          return true;
+        }
+
+        if (canReadNativeImage || canReadNativeFiles) {
           const hasOnlyImageHtml = Boolean(htmlText) && /<img\b/i.test(htmlText);
           if (!plainText && (!htmlText || hasOnlyImageHtml)) {
             evt.preventDefault();
-            void ingestNativeClipboardImage();
+            void ingestNativeClipboard();
             return true;
           }
         }
@@ -478,12 +615,14 @@ export function EditorCanvas({
         return false;
       },
       handleDrop: (_view, evt) => {
-        if (readOnlyRef.current || !onUploadImageRef.current) return false;
-        const files = Array.from(evt.dataTransfer?.files ?? []).filter(isImageFile);
+        if (readOnlyRef.current) return false;
+        const canUpload = Boolean(onUploadImageRef.current || onUploadAssetRef.current);
+        if (!canUpload) return false;
+        const files = Array.from(evt.dataTransfer?.files ?? []);
         if (files.length === 0) return false;
 
         evt.preventDefault();
-        void ingestImageFiles(files);
+        void ingestFiles(files);
         return true;
       },
     },
@@ -491,6 +630,7 @@ export function EditorCanvas({
       if (suppressNextUpdateRef.current || readOnly) return;
       onTypingActivityRef.current?.();
       const serialized = tiptapToMarkdown(ed.getJSON());
+      onChangeRef.current?.(serialized);
       imeController.onLocalEdit(serialized);
     },
     onBlur: () => {
@@ -569,12 +709,12 @@ export function EditorCanvas({
     <div
       ref={rootRef}
       className={`quiet-editor-root ${readOnly ? "quiet-editor-root--readonly" : ""} ${
-        linkArmed ? "quiet-editor-root--link-armed" : ""
-      }`}
+        compact ? "quiet-editor-root--compact" : ""
+      } ${linkArmed ? "quiet-editor-root--link-armed" : ""}`}
     >
       {uploadingCount > 0 && (
         <div className="quiet-upload-pill tabular-nums">
-          Saving {uploadingCount} {uploadingCount === 1 ? "image" : "images"} to assets/…
+          Saving {uploadingCount} {uploadingCount === 1 ? "file" : "files"} to assets/…
         </div>
       )}
 

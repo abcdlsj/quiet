@@ -167,3 +167,49 @@ describe("Settings metadata visibility", () => {
     });
   });
 });
+
+describe("Settings workspace startup page & tabs", () => {
+  it("changes startup page and toggles multi-tab mode, and resets both to defaults", () => {
+    const onChangeStartupPage = vi.fn();
+    const onChangeTabsEnabled = vi.fn();
+
+    render(
+      <SettingsModal
+        open
+        theme="system"
+        typography={{ ...DEFAULT_TYPOGRAPHY }}
+        feedName="Memos"
+        tabsEnabled={false}
+        startupPage={{ kind: "stream" }}
+        pageTree={[
+          {
+            id: "PAGE_HOME",
+            rel_path: "pages/Dashboard.md",
+            title: "Dashboard",
+            excerpt: "",
+            sort_order: 0,
+            char_count: 100,
+            total_char_count: 100,
+            children: [],
+          },
+        ]}
+        onChangeTheme={vi.fn()}
+        onChangeTypography={vi.fn()}
+        onChangeFeedName={vi.fn()}
+        onChangeTabsEnabled={onChangeTabsEnabled}
+        onChangeStartupPage={onChangeStartupPage}
+        onClose={vi.fn()}
+      />
+    );
+
+    const select = screen.getByLabelText("Startup page") as HTMLSelectElement;
+    expect(select.value).toBe("stream");
+    fireEvent.change(select, { target: { value: "page:PAGE_HOME" } });
+    expect(onChangeStartupPage).toHaveBeenCalledWith({ kind: "page", id: "PAGE_HOME" });
+
+    const tabsSwitch = screen.getByRole("switch", { name: "Open files in tabs" });
+    expect(tabsSwitch.getAttribute("aria-checked")).toBe("false");
+    fireEvent.click(tabsSwitch);
+    expect(onChangeTabsEnabled).toHaveBeenCalledWith(true);
+  });
+});

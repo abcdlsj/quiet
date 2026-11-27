@@ -565,7 +565,104 @@ kbd {
 
 .canvas-titlebar-spacer {
   flex: 1;
+  min-width: 24px;
   height: 100%;
+}
+
+/* Obsidian-style top file tabs (Settings → Workspace → Open files in tabs) */
+.canvas-tabs {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  min-width: 0;
+  max-width: calc(100% - 140px);
+  height: 100%;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
+}
+
+.canvas-tabs::-webkit-scrollbar {
+  display: none;
+}
+
+.canvas-tab {
+  height: 28px;
+  max-width: 180px;
+  min-width: 72px;
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 6px 0 9px;
+  border-radius: var(--radius-item);
+  color: var(--ink-secondary);
+  font-size: var(--text-meta);
+  line-height: var(--leading-meta);
+  cursor: pointer;
+  user-select: none;
+  transition: background-color 110ms ease, color 110ms ease;
+}
+
+.canvas-tab:hover {
+  background: var(--bg-hover);
+  color: var(--ink-primary);
+}
+
+.canvas-tab--active {
+  background: var(--bg-sidebar);
+  color: var(--ink-primary);
+  font-weight: 500;
+  box-shadow: inset 0 0 0 1px var(--hairline-subtle);
+}
+
+.canvas-tab--active:hover {
+  background: var(--bg-sidebar);
+}
+
+.canvas-tab-icon {
+  flex-shrink: 0;
+  color: var(--ink-muted);
+}
+
+.canvas-tab--active .canvas-tab-icon {
+  color: var(--ink-secondary);
+}
+
+.canvas-tab-title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.canvas-tab-close {
+  width: 18px;
+  height: 18px;
+  flex-shrink: 0;
+  padding: 0;
+  border: none;
+  border-radius: var(--radius-badge);
+  background: transparent;
+  color: var(--ink-muted);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  opacity: 0;
+  transition: opacity 100ms ease, background-color 100ms ease, color 100ms ease;
+}
+
+.canvas-tab:hover .canvas-tab-close,
+.canvas-tab--active .canvas-tab-close,
+.canvas-tab:focus-within .canvas-tab-close {
+  opacity: 1;
+}
+
+.canvas-tab-close:hover {
+  background: var(--bg-active);
+  color: var(--ink-primary);
 }
 
 .canvas-titlebar-actions {
@@ -1511,6 +1608,11 @@ kbd {
   line-height: var(--leading-micro);
 }
 
+.inline-capture-editor {
+  max-height: 50vh;
+  overflow-y: auto;
+}
+
 .inline-capture-textarea {
   width: 100%;
   border: none;
@@ -2151,6 +2253,19 @@ kbd {
   margin: 0 auto;
 }
 
+.doc-measure--compact-top {
+  padding-top: 2px;
+}
+
+.doc-topbar--peek {
+  margin-bottom: 12px;
+}
+
+.settings-select--wide {
+  min-width: 180px;
+  max-width: 240px;
+}
+
 /* Per-page width (page "⋯" menu). max-width eases between the measures. */
 .doc-measure {
   transition: max-width 240ms cubic-bezier(0.2, 0.8, 0.2, 1);
@@ -2630,6 +2745,15 @@ kbd {
   background: var(--bg-elevated);
   box-shadow: var(--shadow-modal);
   padding: 16px;
+}
+
+.capture-modal-editor {
+  max-height: 52vh;
+  overflow-y: auto;
+}
+
+.capture-modal-editor .quiet-prosemirror {
+  min-height: 112px;
 }
 
 .capture-modal-textarea {

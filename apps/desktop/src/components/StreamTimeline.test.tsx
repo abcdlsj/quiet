@@ -115,10 +115,10 @@ describe("StreamTimeline", () => {
     });
   });
 
-  it("expands inline quick capture and submits on Cmd+Enter", async () => {
+  it("expands WYSIWYG inline quick capture and submits on Cmd+Enter", async () => {
     const onAddEntry = vi.fn().mockResolvedValue(undefined);
 
-    render(
+    const { container } = render(
       <StreamTimeline
         items={items}
         total={2}
@@ -131,11 +131,14 @@ describe("StreamTimeline", () => {
     );
 
     fireEvent.click(screen.getByRole("button", { name: /Write a thought/i }));
-    const textarea = screen.getByPlaceholderText("Write a thought...");
-    fireEvent.change(textarea, { target: { value: "Captured inline note." } });
-    fireEvent.keyDown(textarea, { key: "Enter", metaKey: true });
+    const pm = container.querySelector(".inline-capture-editor .quiet-prosemirror") as HTMLElement;
+    expect(pm).toBeTruthy();
 
+    // Simulate typing into the WYSIWYG editor and submitting via Cmd+Enter
+    pm.innerHTML = "<p>Captured inline note.</p>";
+    fireEvent.input(pm);
     await waitFor(() => {
+      fireEvent.keyDown(pm, { key: "Enter", metaKey: true });
       expect(onAddEntry).toHaveBeenCalledWith("Captured inline note.", []);
     });
   });

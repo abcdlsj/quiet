@@ -1,4 +1,9 @@
 export { EditorCanvas } from "./EditorCanvas";
+export {
+  AttachmentExtension,
+  formatByteSize,
+  inferAttachmentExt,
+} from "./extensions/AttachmentExtension";
 export { ImageLightbox } from "./components/ImageLightbox";
 export { ImeSyncController } from "./imeGuard";
 export {
@@ -20,6 +25,7 @@ export type {
   AssetUploadHandler,
   AssetUrlResolver,
   EditorCanvasProps,
+  PastedFileAsset,
   ViewBadgeColor,
   ViewBadgeValue,
   ViewBlockSpec,

@@ -217,4 +217,33 @@ describe("GitHub-style callouts", () => {
     expect(matchCalloutMarker("[NOTE]")).toBeNull();
     expect(matchCalloutMarker(undefined)).toBeNull();
   });
+
+  it("round-trips standalone workspace file attachments cleanly", () => {
+    const md = [
+      "See the attached report:",
+      "",
+      '[Q4 Report.pdf](assets/7f/abcd1234.pdf "1.2 MB")',
+      "",
+      "[notes.zip](assets/9a/ef567890.zip)",
+      "",
+    ].join("\n");
+
+    const doc = markdownToTiptap(md);
+    const blocks = doc.content ?? [];
+    expect(blocks.map((b) => b.type)).toEqual(["paragraph", "attachment", "attachment"]);
+    expect(blocks[1].attrs).toEqual({
+      src: "assets/7f/abcd1234.pdf",
+      name: "Q4 Report.pdf",
+      size: "1.2 MB",
+      ext: "pdf",
+    });
+    expect(blocks[2].attrs).toEqual({
+      src: "assets/9a/ef567890.zip",
+      name: "notes.zip",
+      size: "",
+      ext: "zip",
+    });
+
+    expect(tiptapToMarkdown(doc)).toBe(md);
+  });
 });

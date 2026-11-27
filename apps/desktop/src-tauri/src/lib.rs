@@ -62,6 +62,15 @@ struct SearchResponse {
     elapsed_ms: f64,
 }
 
+#[derive(Serialize)]
+struct ClipboardFileAsset {
+    rel_path: String,
+    name: String,
+    byte_size: u64,
+    ext: String,
+    is_image: bool,
+}
+
 #[tauri::command]
 async fn get_workspace_info(state: State<'_, AppState>) -> Result<WorkspaceInfoResponse, String> {
     let ws = state.current_workspace();
@@ -436,6 +445,135 @@ fn encode_rgba_to_png(rgba: &[u8], width: u32, height: u32) -> Result<Vec<u8>, S
             .map_err(|e| format!("failed to write png data: {e}"))?;
     }
     Ok(out)
+}
+
+fn is_image_extension(ext: &str) -> bool {
+    matches!(
+        ext.to_ascii_lowercase().as_str(),
+        "png" | "jpg" | "jpeg" | "webp" | "gif" | "svg" | "avif" | "bmp" | "tif" | "tiff" | "ico"
+    )
+}
+
+#[cfg(target_os = "macos")]
+fn read_macos_clipboard_file_paths() -> Vec<PathBuf> {
+    use std::process::Command;
+
+    // Reads file URLs copied in Finder (supports single or multi-file selection).
+    // Returns empty when the clipboard holds plain text, screenshots, etc.
+    let swift_script = r#"import AppKit
+let pb = NSPasteboard.general
+if let urls = pb.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL] {
+    for u in urls where u.isFileURL {
+        print(u.path)
+    }
+}"#;
+    let Ok(output) = Command::new("swift").args(["-e", swift_script]).output() else {
+        return Vec::new();
+    };
+    if !output.status.success() {
+        return Vec::new();
+    }
+    String::from_utf8_lossy(&output.stdout)
+        .lines()
+        .map(str::trim)
+        .filter(|line| !line.is_empty())
+        .map(PathBuf::from)
+        .collect()
+}
+
+#[cfg(not(target_os = "macos"))]
+fn read_macos_clipboard_file_paths() -> Vec<PathBuf> {
+    Vec::new()
+}
+
+/// Reads file URLs from the native OS clipboard (e.g. Finder Cmd+C on files),
+/// persists regular files into `assets/`, and returns metadata for WYSIWYG insertion.
+#[tauri::command]
+async fn paste_clipboard_files(
+    state: State<'_, AppState>,
+) -> Result<Vec<ClipboardFileAsset>, String> {
+    let ws = state.current_workspace();
+    tauri::async_runtime::spawn_blocking(move || {
+        let paths = read_macos_clipboard_file_paths();
+        let mut results = Vec::new();
+        for path in paths {
+            let Ok(meta) = fs::metadata(&path) else {
+                continue;
+            };
+            if !meta.is_file() || meta.len() == 0 {
+                continue;
+            }
+            // Guard against accidentally copying multi-hundred-MB archives into notes.
+            if meta.len() > 200 * 1024 * 1024 {
+                return Err(format!(
+                    "File '{}' exceeds 200 MB attachment limit",
+                    path.file_name().and_then(|n| n.to_str()).unwrap_or("file")
+                ));
+            }
+            let Ok(bytes) = fs::read(&path) else {
+                continue;
+            };
+            let name = path
+                .file_name()
+                .and_then(|n| n.to_str())
+                .unwrap_or("attachment")
+                .to_string();
+            let ext = path
+                .extension()
+                .and_then(|e| e.to_str())
+                .unwrap_or("bin")
+                .to_ascii_lowercase();
+            let uploaded = ws.save_binary_asset(&bytes, &ext).map_err(|e| e.to_string())?;
+            results.push(ClipboardFileAsset {
+                rel_path: uploaded.rel_path,
+                name,
+                byte_size: uploaded.byte_size,
+                is_image: is_image_extension(&ext),
+                ext,
+            });
+        }
+        Ok(results)
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+/// Opens a stored workspace asset (`assets/...`) in the OS default app, or
+/// reveals it in Finder when `reveal` is true.
+#[tauri::command]
+async fn open_asset_file(
+    state: State<'_, AppState>,
+    rel_path: String,
+    reveal: Option<bool>,
+) -> Result<(), String> {
+    let ws = state.current_workspace();
+    let should_reveal = reveal.unwrap_or(false);
+    tauri::async_runtime::spawn_blocking(move || {
+        let abs = ws.resolve_asset_path(&rel_path).map_err(|e| e.to_string())?;
+        if !abs.is_file() {
+            return Err(format!("Attachment not found: {rel_path}"));
+        }
+        #[cfg(target_os = "macos")]
+        {
+            use std::process::Command;
+            let mut cmd = Command::new("open");
+            if should_reveal {
+                cmd.arg("-R");
+            }
+            let status = cmd.arg(&abs).status().map_err(|e| e.to_string())?;
+            if !status.success() {
+                return Err(format!("Failed to open attachment: {rel_path}"));
+            }
+            Ok(())
+        }
+        #[cfg(not(target_os = "macos"))]
+        {
+            let _ = should_reveal;
+            Err("Opening local attachments is currently supported on macOS".to_string())
+        }
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 /// Reads an image directly from the native OS clipboard (handling macOS screenshots,
@@ -970,8 +1108,17 @@ fn mime_for_path(path: &Path) -> &'static str {
         Some("gif") => "image/gif",
         Some("svg") => "image/svg+xml",
         Some("avif") => "image/avif",
+        Some("bmp") => "image/bmp",
+        Some("ico") => "image/x-icon",
         Some("tiff" | "tif") => "image/tiff",
         Some("pdf") => "application/pdf",
+        Some("txt" | "md" | "markdown" | "log") => "text/plain; charset=utf-8",
+        Some("json") => "application/json",
+        Some("csv") => "text/csv; charset=utf-8",
+        Some("zip") => "application/zip",
+        Some("mp3") => "audio/mpeg",
+        Some("wav") => "audio/wav",
+        Some("mp4") => "video/mp4",
         _ => "application/octet-stream",
     }
 }
@@ -1086,6 +1233,8 @@ pub fn run() {
             set_document_properties,
             upload_image_asset,
             paste_clipboard_image,
+            paste_clipboard_files,
+            open_asset_file,
             create_page,
             move_page,
             promote_stream_to_page,

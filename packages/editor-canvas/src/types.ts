@@ -39,6 +39,14 @@ export type AssetUploadHandler = (
   mimeType: string
 ) => Promise<string>;
 
+export interface PastedFileAsset {
+  relPath: string;
+  name: string;
+  byteSize: number;
+  ext: string;
+  isImage: boolean;
+}
+
 export type ViewQueryHandler = (
   spec: ViewQuerySpec
 ) => Promise<Record<string, unknown>[]>;
@@ -52,20 +60,37 @@ export interface EditorCanvasProps {
   markdown: string;
   /** Read-only mode (e.g., right-side split reference pane). */
   readOnly?: boolean;
+  /** Compact height/spacing preset for inline & modal quick capture inputs. */
+  compact?: boolean;
   /** Optional placeholder shown when the document is empty. */
   placeholder?: string;
   /** Debounce interval in ms before calling `onSave`. Defaults to 450ms. */
   saveDebounceMs?: number;
+  /** Called immediately on every local edit with the latest serialized Markdown. */
+  onChange?: (markdown: string) => void;
   /** Called with clean serialized Markdown when the user edits the document. */
   onSave?: (markdown: string) => Promise<void> | void;
-  /** Called on image paste/drop with raw binary bytes (never base64). */
+  /** Called on image/file paste or drop with raw binary bytes (never base64). */
   onUploadImage?: AssetUploadHandler;
+  /** Optional explicit handler for non-image attachment uploads (defaults to `onUploadImage`). */
+  onUploadAsset?: AssetUploadHandler;
   /**
    * Optional native clipboard fallback (e.g. Tauri Rust clipboard reader) used when
    * WebView `clipboardData` omits OS screenshot / TIFF image bytes. Returns the
    * canonical `assets/...` path if an image was read and saved, or `null`.
    */
   onReadClipboardImage?: () => Promise<string | null>;
+  /**
+   * Optional native clipboard file reader (e.g. macOS Finder Cmd+C on files).
+   * Returns persisted `assets/...` entries with filename, size, and image flag.
+   */
+  onReadClipboardFiles?: () => Promise<PastedFileAsset[]>;
+  /** Called when the user opens or reveals a file attachment card. */
+  onOpenAttachment?: (canonicalSrc: string, reveal?: boolean) => void;
+  /** Called when the user presses Cmd/Ctrl+Enter inside the editor. */
+  onSubmitShortcut?: (markdown: string) => void;
+  /** Called when the user presses Escape inside the editor. */
+  onEscape?: () => void;
   /** Called for `mode: query` declarative view blocks. */
   onQueryView?: ViewQueryHandler;
   /** Converts canonical `assets/<shard>/<hash>.<ext>` into display URL (e.g. `quiet-asset://localhost/...`). */

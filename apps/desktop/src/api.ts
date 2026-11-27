@@ -7,6 +7,7 @@ import type {
   ActivityHeatmap,
   ActivityScope,
   AssetUploadResult,
+  ClipboardFileAsset,
   DefaultMarkdownStatus,
   DeleteDocumentResult,
   DocumentDetail,
@@ -100,6 +101,16 @@ export const api = {
   /** Reads an image directly from the native OS clipboard and saves it into `assets/`. */
   pasteClipboardImage(): Promise<AssetUploadResult | null> {
     return invoke<AssetUploadResult | null>("paste_clipboard_image");
+  },
+
+  /** Reads files copied in Finder/OS clipboard and saves them into `assets/`. */
+  pasteClipboardFiles(): Promise<ClipboardFileAsset[]> {
+    return invoke<ClipboardFileAsset[]>("paste_clipboard_files");
+  },
+
+  /** Opens a stored workspace attachment (`assets/...`) in the OS default app or reveals it in Finder. */
+  openAssetFile(relPath: string, reveal = false): Promise<void> {
+    return invoke<void>("open_asset_file", { relPath, reveal });
   },
 
   createPage(title: string, parentId?: string | null): Promise<DocumentRecord> {

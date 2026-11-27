@@ -1,6 +1,7 @@
+import type { PastedFileAsset } from "@quiet/editor-canvas";
 import { api } from "../api";
 
-const IMAGE_EXT_RE = /\.(png|jpe?g|webp|gif|svg|avif|bmp|tiff?)$/i;
+const IMAGE_EXT_RE = /\.(png|jpe?g|webp|gif|svg|avif|bmp|tiff?|ico)$/i;
 
 export function isImageFile(file: File): boolean {
   return file.type.startsWith("image/") || IMAGE_EXT_RE.test(file.name);
@@ -89,6 +90,34 @@ export function spliceMarkdownImages(
 export async function readNativeClipboardImage(): Promise<string | null> {
   const res = await api.pasteClipboardImage();
   return res?.rel_path ?? null;
+}
+
+/**
+ * Reads files from the native OS clipboard (e.g. macOS Finder Cmd+C) and saves
+ * them into `assets/`. Returns an empty list if no file URLs are on the clipboard.
+ */
+export async function readNativeClipboardFiles(): Promise<PastedFileAsset[]> {
+  const items = await api.pasteClipboardFiles();
+  return items.map((item) => ({
+    relPath: item.rel_path,
+    name: item.name,
+    byteSize: item.byte_size,
+    ext: item.ext,
+    isImage: item.is_image,
+  }));
+}
+
+/** Uploads any binary image or attachment file into workspace `assets/`. */
+export async function uploadWorkspaceAsset(bytes: Uint8Array, ext: string): Promise<string> {
+  const res = await api.uploadImageAsset(bytes, ext);
+  return res.rel_path;
+}
+
+/** Opens a stored workspace attachment (`assets/...`) in the OS default app or Finder. */
+export function openWorkspaceAttachment(relPath: string, reveal = false): void {
+  void api.openAssetFile(relPath, reveal).catch((err) => {
+    console.error("Failed to open attachment:", err);
+  });
 }
 
 /**

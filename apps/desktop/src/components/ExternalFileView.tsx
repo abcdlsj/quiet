@@ -20,6 +20,9 @@ interface ExternalFileViewProps {
   onError: (message: string) => void;
   /** Called once the external document finishes loading (used for recent history). */
   onLoaded?: (doc: ExternalDocument) => void;
+  /** Controlled display state when PageOptionsMenu is rendered in the fixed titlebar. */
+  display?: PageDisplay;
+  onChangeDisplay?: (next: PageDisplay) => void;
 }
 
 /**
@@ -30,26 +33,39 @@ interface ExternalFileViewProps {
  * the sidebar Inbox (either by copying into the workspace or pinning a link),
  * the user uses the top-right Follow action.
  */
-export function ExternalFileView({ path, onError, onLoaded }: ExternalFileViewProps) {
+export function ExternalFileView({
+  path,
+  onError,
+  onLoaded,
+  display: controlledDisplay,
+  onChangeDisplay,
+}: ExternalFileViewProps) {
   const [doc, setDoc] = useState<ExternalDocument | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   // App-local (never written into the user's file); see settings/pageDisplay.ts.
-  const [display, setDisplay] = useState<PageDisplay>(() => loadExternalPageDisplay(path));
+  const [localDisplay, setLocalDisplay] = useState<PageDisplay>(() =>
+    loadExternalPageDisplay(path)
+  );
+  const display = controlledDisplay ?? localDisplay;
   const onErrorRef = useRef(onError);
   onErrorRef.current = onError;
   const onLoadedRef = useRef(onLoaded);
   onLoadedRef.current = onLoaded;
 
   useEffect(() => {
-    setDisplay(loadExternalPageDisplay(path));
+    setLocalDisplay(loadExternalPageDisplay(path));
   }, [path]);
 
   const changeDisplay = useCallback(
     (next: PageDisplay) => {
-      setDisplay(next);
-      saveExternalPageDisplay(path, next);
+      if (onChangeDisplay) {
+        onChangeDisplay(next);
+      } else {
+        setLocalDisplay(next);
+        saveExternalPageDisplay(path, next);
+      }
     },
-    [path]
+    [onChangeDisplay, path]
   );
 
   const fontStack = pageFontStack(display.font);
@@ -109,9 +125,11 @@ export function ExternalFileView({ path, onError, onLoaded }: ExternalFileViewPr
             {/* LRM marks keep the path's own LTR order inside the RTL truncation box. */}
             <span className="doc-external-path">{`\u200E${path}\u200E`}</span>
           </div>
-          <div className="doc-topbar-actions">
-            <PageOptionsMenu display={display} onChange={changeDisplay} />
-          </div>
+          {!controlledDisplay && (
+            <div className="doc-topbar-actions">
+              <PageOptionsMenu display={display} onChange={changeDisplay} />
+            </div>
+          )}
         </div>
 
         {loadError ? (

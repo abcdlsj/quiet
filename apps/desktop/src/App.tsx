@@ -6,13 +6,24 @@ import { DocumentView } from "./components/DocumentView";
 import { ContextMenu } from "./components/ContextMenu";
 import { ExternalFileView } from "./components/ExternalFileView";
 import { FollowExternalMenu } from "./components/FollowExternalMenu";
+import { PageOptionsMenu } from "./components/PageOptionsMenu";
 import { PromoteModal } from "./components/PromoteModal";
 import { QuickCaptureModal } from "./components/QuickCaptureModal";
 import { RecentHistoryMenu } from "./components/RecentHistoryMenu";
 import { SearchModal } from "./components/SearchModal";
 import { SettingsModal } from "./components/SettingsModal";
 import { SidePeek } from "./components/SidePeek";
+import { TabBar } from "./components/TabBar";
 import { INITIAL_PEEK, computePeekLayout, peekReducer } from "./state/peek";
+import {
+  closeTabInList,
+  defaultTitleForRoute,
+  openRouteInTabs,
+  removeDeletedDocTabs,
+  syncTabTitles,
+  tabKeyForRoute,
+  type WorkspaceTab,
+} from "./state/tabs";
 import { useElementWidth } from "./state/useElementWidth";
 import { prefersReducedMotion } from "./state/motion";
 import { Sidebar } from "./components/Sidebar";
@@ -41,8 +52,10 @@ import {
   type TypographySettings,
 } from "./settings/typography";
 import {
+  loadExternalPageDisplay,
   pageDisplayFromMeta,
   pageDisplayToFields,
+  saveExternalPageDisplay,
   type PageDisplay,
 } from "./settings/pageDisplay";
 import { FeedNameContext, loadFeedName, saveFeedName } from "./settings/feedName";
@@ -57,6 +70,15 @@ import {
   saveMetadataVisibility,
   type MetadataVisibility,
 } from "./settings/metadataVisibility";
+import {
+  loadLastStartupPage,
+  loadStartupPage,
+  pageExistsInTree,
+  saveStartupPage,
+  startupPageToRoute,
+  type StartupPageSetting,
+} from "./settings/startupPage";
+import { loadTabsEnabled, saveTabsEnabled } from "./settings/tabs";
 import { loadViewMode, type ListViewMode } from "./utils/viewMode";
 
 const FIRST_PAINT_STREAM_LIMIT = 60;
@@ -143,6 +165,8 @@ export function App() {
   const [metadataVisibility, setMetadataVisibility] = useState<MetadataVisibility>(
     loadMetadataVisibility
   );
+  const [tabsEnabled, setTabsEnabled] = useState<boolean>(loadTabsEnabled);
+  const [startupPage, setStartupPage] = useState<StartupPageSetting>(loadLastStartupPage);
   const [streamViewMode, setStreamViewMode] = useState<ListViewMode>(() => loadViewMode("stream"));
   const [pendingDelete, setPendingDelete] = useState<{
     id: string;
@@ -153,10 +177,40 @@ export function App() {
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [sidebarPeeking, setSidebarPeeking] = useState(false);
 
-  // Navigation history stack (Cmd+[ / Cmd+])
-  const [history, setHistory] = useState<ActiveRoute[]>([{ view: "stream" }]);
+  // Navigation history stack (Cmd+[ / Cmd+]) initialized from last saved startup page
+  const initialRouteRef = useRef<ActiveRoute | null>(null);
+  if (initialRouteRef.current === null) {
+    initialRouteRef.current = startupPageToRoute(startupPage);
+  }
+  const [history, setHistory] = useState<ActiveRoute[]>(() => [initialRouteRef.current!]);
   const [historyIndex, setHistoryIndex] = useState(0);
   const activeRoute = history[historyIndex] ?? { view: "stream" };
+
+  // Multi-tab strip state (active when Settings → Workspace → Open files in tabs is on)
+  const [tabs, setTabs] = useState<WorkspaceTab[]>(() => {
+    const r = initialRouteRef.current!;
+    return [
+      {
+        key: tabKeyForRoute(r),
+        route: r,
+        title: r.view === "stream" ? feedName : "Untitled",
+      },
+    ];
+  });
+  const [activeTabKey, setActiveTabKey] = useState<string>(() =>
+    tabKeyForRoute(initialRouteRef.current!)
+  );
+  const hasUserNavigatedRef = useRef(false);
+  const startupAppliedForWorkspaceRef = useRef<string | null>(null);
+
+  // Hoisted page display state so the titlebar "⋯" menu updates DocumentView & ExternalFileView instantly
+  const [pendingPrimaryDisplay, setPendingPrimaryDisplay] = useState<{
+    id: string;
+    display: PageDisplay;
+  } | null>(null);
+  const [externalDisplay, setExternalDisplay] = useState<PageDisplay>(() =>
+    loadExternalPageDisplay("")
+  );
 
   // Workspace data
   const [workspacePath, setWorkspacePath] = useState("");
@@ -179,14 +233,24 @@ export function App() {
   const [peekLoading, setPeekLoading] = useState(false);
   const panesRef = useRef<HTMLDivElement>(null);
   const panesWidth = useElementWidth(panesRef);
+  const primaryDisplay: PageDisplay | null =
+    activeRoute.view === "page" && activeDoc
+      ? pendingPrimaryDisplay?.id === activeDoc.record.id
+        ? pendingPrimaryDisplay.display
+        : pageDisplayFromMeta(activeDoc.record.meta_json)
+      : null;
+
   const primaryMeasure = (() => {
     if (activeRoute.view === "stream") {
       return streamViewMode === "grid" ? 1040 : 680;
     }
-    if (activeRoute.view === "page" && activeDoc) {
-      const w = pageDisplayFromMeta(activeDoc.record.meta_json).width;
-      if (w === "full") return Number.POSITIVE_INFINITY;
-      if (w === "wide") return 960;
+    if (activeRoute.view === "page" && primaryDisplay) {
+      if (primaryDisplay.width === "full") return Number.POSITIVE_INFINITY;
+      if (primaryDisplay.width === "wide") return 960;
+    }
+    if (activeRoute.view === "external") {
+      if (externalDisplay.width === "full") return Number.POSITIVE_INFINITY;
+      if (externalDisplay.width === "wide") return 960;
     }
     return 680;
   })();
@@ -214,6 +278,8 @@ export function App() {
   activeDocRef.current = activeDoc;
   const peekDocRef = useRef<DocumentDetail | null>(null);
   peekDocRef.current = peekDoc;
+  const feedNameRef = useRef(feedName);
+  feedNameRef.current = feedName;
 
   // Sync theme attribute to <html>
   useEffect(() => {
@@ -243,6 +309,44 @@ export function App() {
     saveMetadataVisibility(metadataVisibility);
   }, [metadataVisibility]);
 
+  // Persist multi-tab mode toggle (Settings → Workspace).
+  useEffect(() => {
+    saveTabsEnabled(tabsEnabled);
+  }, [tabsEnabled]);
+
+  // Keep external file display options synced with the active external path.
+  useEffect(() => {
+    if (activeRoute.view === "external") {
+      setExternalDisplay(loadExternalPageDisplay(activeRoute.path));
+    }
+  }, [activeRoute]);
+
+  // Keep open tab labels synced with renamed pages and feed display name.
+  useEffect(() => {
+    setTabs((prev) => syncTabTitles(prev, feedName, pageTree, activeDoc));
+  }, [activeDoc, feedName, pageTree]);
+
+  const handleChangeTabsEnabled = useCallback(
+    (enabled: boolean) => {
+      setTabsEnabled(enabled);
+      if (enabled) {
+        const key = tabKeyForRoute(activeRoute);
+        const title = defaultTitleForRoute(activeRoute, feedName, pageTree, activeDoc);
+        setTabs([{ key, route: activeRoute, title }]);
+        setActiveTabKey(key);
+      }
+    },
+    [activeDoc, activeRoute, feedName, pageTree]
+  );
+
+  const handleChangeStartupPage = useCallback(
+    (next: StartupPageSetting) => {
+      setStartupPage(next);
+      saveStartupPage(workspacePath, next);
+    },
+    [workspacePath]
+  );
+
   const refreshWorkspace = useCallback(async () => {
     // Phase 1: minimal payload for instant first screen.
     const [info, streamRes, monthsRes, treeRes, recentRes, followedRes] = await Promise.all([
@@ -261,6 +365,30 @@ export function App() {
     setPageTree(treeRes);
     setRecentViews(recentRes);
     setFollowedFiles(followedRes);
+
+    // Apply this workspace's startup home view once on launch (or workspace switch),
+    // unless benchmark/verify harness or an explicit user navigation is already active.
+    const wsPath = info.stats.workspace_path;
+    if (startupAppliedForWorkspaceRef.current !== wsPath) {
+      startupAppliedForWorkspaceRef.current = wsPath;
+      const savedStartup = loadStartupPage(wsPath);
+      const validStartup: StartupPageSetting =
+        savedStartup.kind === "page" && pageExistsInTree(treeRes, savedStartup.id)
+          ? savedStartup
+          : { kind: "stream" };
+      setStartupPage(validStartup);
+      saveStartupPage(wsPath, validStartup);
+
+      if (!info.bench_mode && !info.verify_mode && !hasUserNavigatedRef.current) {
+        const targetRoute = startupPageToRoute(validStartup);
+        const targetKey = tabKeyForRoute(targetRoute);
+        const targetTitle = defaultTitleForRoute(targetRoute, feedNameRef.current, treeRes);
+        setHistory([targetRoute]);
+        setHistoryIndex(0);
+        setTabs([{ key: targetKey, route: targetRoute, title: targetTitle }]);
+        setActiveTabKey(targetKey);
+      }
+    }
 
     // Phase 2: hydrate remaining stream metadata asynchronously after first paint.
     const hydrateRest = async () => {
@@ -506,25 +634,95 @@ export function App() {
     };
   }, [peekDocId, recordView]);
 
+  const buildHomeTab = useCallback((): WorkspaceTab => {
+    const validStartup: StartupPageSetting =
+      startupPage.kind === "page" && pageExistsInTree(pageTree, startupPage.id)
+        ? startupPage
+        : { kind: "stream" };
+    const route = startupPageToRoute(validStartup);
+    return {
+      key: tabKeyForRoute(route),
+      route,
+      title: defaultTitleForRoute(route, feedName, pageTree, activeDoc),
+    };
+  }, [activeDoc, feedName, pageTree, startupPage]);
+
   const navigate = useCallback(
     (next: ActiveRoute) => {
+      hasUserNavigatedRef.current = true;
       setHistory((prev) => {
         const sliced = prev.slice(0, historyIndex + 1);
         return [...sliced, next];
       });
       setHistoryIndex((idx) => idx + 1);
       setSidebarPeeking(false);
+      const title = defaultTitleForRoute(next, feedName, pageTree, activeDoc);
+      if (tabsEnabled) {
+        setTabs((prev) => {
+          const res = openRouteInTabs(prev, next, title);
+          setActiveTabKey(res.activeKey);
+          return res.tabs;
+        });
+      } else {
+        const key = tabKeyForRoute(next);
+        setTabs([{ key, route: next, title }]);
+        setActiveTabKey(key);
+      }
     },
-    [historyIndex]
+    [activeDoc, feedName, historyIndex, pageTree, tabsEnabled]
+  );
+
+  const handleSelectTab = useCallback(
+    (key: string) => {
+      const target = tabs.find((t) => t.key === key);
+      if (!target) return;
+      hasUserNavigatedRef.current = true;
+      setActiveTabKey(key);
+      setHistory((prev) => {
+        const sliced = prev.slice(0, historyIndex + 1);
+        return [...sliced, target.route];
+      });
+      setHistoryIndex((idx) => idx + 1);
+      setSidebarPeeking(false);
+    },
+    [historyIndex, tabs]
+  );
+
+  const handleCloseTab = useCallback(
+    (key: string) => {
+      const fallback = buildHomeTab();
+      const res = closeTabInList(tabs, activeTabKey, key, fallback);
+      setTabs(res.tabs);
+      setActiveTabKey(res.activeKey);
+      if (res.activeKey !== activeTabKey || tabKeyForRoute(activeRoute) !== res.activeKey) {
+        hasUserNavigatedRef.current = true;
+        setHistory((prev) => {
+          const sliced = prev.slice(0, historyIndex + 1);
+          return [...sliced, res.activeRoute];
+        });
+        setHistoryIndex((idx) => idx + 1);
+      }
+    },
+    [activeRoute, activeTabKey, buildHomeTab, historyIndex, tabs]
   );
 
   const navigateBack = useCallback(() => {
-    setHistoryIndex((idx) => Math.max(0, idx - 1));
-  }, []);
+    const nextIdx = Math.max(0, historyIndex - 1);
+    const nextRoute = history[nextIdx];
+    setHistoryIndex(nextIdx);
+    if (nextRoute) {
+      setActiveTabKey(tabKeyForRoute(nextRoute));
+    }
+  }, [history, historyIndex]);
 
   const navigateForward = useCallback(() => {
-    setHistoryIndex((idx) => Math.min(history.length - 1, idx + 1));
-  }, [history.length]);
+    const nextIdx = Math.min(history.length - 1, historyIndex + 1);
+    const nextRoute = history[nextIdx];
+    setHistoryIndex(nextIdx);
+    if (nextRoute) {
+      setActiveTabKey(tabKeyForRoute(nextRoute));
+    }
+  }, [history, historyIndex]);
 
   const openPage = useCallback(
     (id: string, openInPeek = false) => {
@@ -724,6 +922,32 @@ export function App() {
         return;
       }
 
+      // Close active tab in multi-tab mode (`Ctrl+W` always; `⌘W` when >1 tab or away from home).
+      if (tabsEnabled && !evt.altKey && !evt.shiftKey && evt.key.toLowerCase() === "w") {
+        const isCtrlW = evt.ctrlKey && !evt.metaKey;
+        const isCmdW = evt.metaKey && !evt.ctrlKey;
+        const homeKey = buildHomeTab().key;
+        const canCloseTab = tabs.length > 1 || activeTabKey !== homeKey;
+        if (isCtrlW || (isCmdW && canCloseTab)) {
+          evt.preventDefault();
+          if (canCloseTab) {
+            handleCloseTab(activeTabKey);
+          }
+          return;
+        }
+      }
+
+      // Quick tab switch with Cmd/Ctrl + 1..9 when multi-tab mode is enabled.
+      if (tabsEnabled && mod && !evt.altKey && !evt.shiftKey && /^[1-9]$/.test(evt.key)) {
+        const idx = evt.key === "9" ? tabs.length - 1 : Number(evt.key) - 1;
+        const targetTab = tabs[idx];
+        if (targetTab) {
+          evt.preventDefault();
+          handleSelectTab(targetTab.key);
+          return;
+        }
+      }
+
       // Cmd+Shift+\ (DESIGN.md §7.2) and Esc close the side peek.
       if (mod && evt.shiftKey && evt.key === "\\") {
         evt.preventDefault();
@@ -813,9 +1037,13 @@ export function App() {
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [
     activeRoute.view,
+    activeTabKey,
+    buildHomeTab,
     captureModalOpen,
     closePeek,
+    handleCloseTab,
     handleOpenFileDialog,
+    handleSelectTab,
     peek.phase,
     settingsOpen,
     navigateBack,
@@ -824,6 +1052,8 @@ export function App() {
     searchOpen,
     selectedStreamEntry,
     streamItems,
+    tabs,
+    tabsEnabled,
   ]);
 
   const handleLoadMoreStream = useCallback(async () => {
@@ -937,9 +1167,20 @@ export function App() {
           dispatchPeek({ type: "close" });
           setPeekDoc(null);
         }
+        const homeTab = buildHomeTab();
+        const fallbackTab =
+          homeTab.route.view === "page" && deletedSet.has(homeTab.route.id)
+            ? { key: "stream", route: { view: "stream" as const }, title: feedName }
+            : homeTab;
+        const tabRes = removeDeletedDocTabs(tabs, activeTabKey, deletedSet, fallbackTab);
+        if (tabRes.changed) {
+          setTabs(tabRes.tabs);
+          setActiveTabKey(tabRes.activeKey);
+        }
         if (activeRoute.view === "page" && deletedSet.has(activeRoute.id)) {
           setActiveDoc(null);
-          navigate({ view: "stream" });
+          setHistory((prev) => [...prev.slice(0, historyIndex + 1), tabRes.activeRoute]);
+          setHistoryIndex((idx) => idx + 1);
         }
         await refreshWorkspace();
         showToast(
@@ -951,7 +1192,7 @@ export function App() {
         showToast(`Couldn't delete "${title}": ${String(err)}`);
       }
     },
-    [activeRoute, navigate, peekDocId, refreshWorkspace, showToast]
+    [activeRoute, activeTabKey, buildHomeTab, feedName, historyIndex, peekDocId, refreshWorkspace, showToast, tabs]
   );
 
   const handleOpenInternalLink = useCallback(
@@ -1102,11 +1343,40 @@ export function App() {
       setActiveDoc(null);
       dispatchPeek({ type: "close" });
       setPeekDoc(null);
+      hasUserNavigatedRef.current = false;
+      startupAppliedForWorkspaceRef.current = null;
       setHistory([{ view: "stream" }]);
       setHistoryIndex(0);
+      setTabs([{ key: "stream", route: { view: "stream" }, title: feedName }]);
+      setActiveTabKey("stream");
       await refreshWorkspace();
     },
-    [refreshWorkspace]
+    [feedName, refreshWorkspace]
+  );
+
+  const handleChangePrimaryPageDisplay = useCallback(
+    (next: PageDisplay) => {
+      if (!activeDoc) return;
+      const id = activeDoc.record.id;
+      setPendingPrimaryDisplay({ id, display: next });
+      void handleSetPageDisplay(id, next)
+        .catch(() => {})
+        .finally(() => {
+          setPendingPrimaryDisplay((prev) =>
+            prev?.id === id && prev.display === next ? null : prev
+          );
+        });
+    },
+    [activeDoc, handleSetPageDisplay]
+  );
+
+  const handleChangeExternalDisplay = useCallback(
+    (next: PageDisplay) => {
+      if (activeRoute.view !== "external") return;
+      setExternalDisplay(next);
+      saveExternalPageDisplay(activeRoute.path, next);
+    },
+    [activeRoute]
   );
 
   return (
@@ -1165,7 +1435,7 @@ export function App() {
         />
 
         <main className="main-canvas">
-          {/* Clean draggable overlay titlebar strip (zero tabs, zero toolbar) */}
+          {/* Fixed draggable overlay titlebar strip (optional Obsidian-style tabs + top-right actions) */}
           <div className="canvas-titlebar" data-tauri-drag-region>
             {sidebarCollapsed && (
               <button
@@ -1181,14 +1451,53 @@ export function App() {
                 <PanelLeftOpen size={ICON} strokeWidth={ICON_STROKE} />
               </button>
             )}
+            {tabsEnabled && (
+              <TabBar
+                tabs={tabs}
+                activeKey={activeTabKey}
+                onSelect={handleSelectTab}
+                onClose={handleCloseTab}
+              />
+            )}
             <div className="canvas-titlebar-spacer" data-tauri-drag-region />
             <div className="canvas-titlebar-actions">
               {activeRoute.view === "external" && (
-                <FollowExternalMenu
-                  isFollowed={followedFiles.some((f) => f.path === activeRoute.path)}
-                  onCopyToInbox={() => handleImportExternalToInbox(activeRoute.path)}
-                  onFollowInPlace={() => handleFollowExternal(activeRoute.path)}
-                  onUnfollow={() => handleUnfollowExternal(activeRoute.path)}
+                <>
+                  <FollowExternalMenu
+                    isFollowed={followedFiles.some((f) => f.path === activeRoute.path)}
+                    onCopyToInbox={() => handleImportExternalToInbox(activeRoute.path)}
+                    onFollowInPlace={() => handleFollowExternal(activeRoute.path)}
+                    onUnfollow={() => handleUnfollowExternal(activeRoute.path)}
+                  />
+                  <PageOptionsMenu
+                    display={externalDisplay}
+                    onChange={handleChangeExternalDisplay}
+                    buttonClassName="titlebar-subtle-btn"
+                  />
+                </>
+              )}
+              {activeRoute.view === "page" && activeDoc && primaryDisplay && (
+                <PageOptionsMenu
+                  display={primaryDisplay}
+                  onChange={handleChangePrimaryPageDisplay}
+                  showWidth
+                  showSubpagesToggle={
+                    activeDoc.record.kind === "page" && activeDoc.children.length > 0
+                  }
+                  showOutlineToggle
+                  onDelete={() =>
+                    void handleDeleteDocument(
+                      activeDoc.record.id,
+                      activeDoc.record.title || activeDoc.record.rel_path
+                    )
+                  }
+                  deleteLabel={
+                    activeDoc.record.kind === "stream"
+                      ? `Delete ${feedName.toLowerCase()}`
+                      : "Delete page"
+                  }
+                  childCount={activeDoc.children.length}
+                  buttonClassName="titlebar-subtle-btn"
                 />
               )}
               <RecentHistoryMenu
@@ -1238,6 +1547,8 @@ export function App() {
                   path={activeRoute.path}
                   onError={showToast}
                   onLoaded={handleExternalLoaded}
+                  display={externalDisplay}
+                  onChangeDisplay={handleChangeExternalDisplay}
                 />
               ) : (
                 <DocumentView
@@ -1246,6 +1557,7 @@ export function App() {
                   onSelectPage={openPage}
                   onSaveDocument={handleSaveDocument}
                   onSetPageDisplay={handleSetPageDisplay}
+                  displayOverride={primaryDisplay ?? undefined}
                   onUpdateTimestamp={handleUpdateTimestamp}
                   onDeleteDocument={(id, title) => handleDeleteDocument(id, title)}
                   onOpenInternalLink={(href, rel, inPeek) =>
@@ -1312,11 +1624,16 @@ export function App() {
           feedName={feedName}
           dateFormat={dateFormat}
           metadataVisibility={metadataVisibility}
+          tabsEnabled={tabsEnabled}
+          startupPage={startupPage}
+          pageTree={pageTree}
           onChangeTheme={changeTheme}
           onChangeTypography={setTypography}
           onChangeFeedName={setFeedName}
           onChangeDateFormat={setDateFormat}
           onChangeMetadataVisibility={setMetadataVisibility}
+          onChangeTabsEnabled={handleChangeTabsEnabled}
+          onChangeStartupPage={handleChangeStartupPage}
           onClose={() => setSettingsOpen(false)}
         />
 

@@ -116,6 +116,14 @@ export interface AssetUploadResult {
   deduplicated: boolean;
 }
 
+export interface ClipboardFileAsset {
+  rel_path: string;
+  name: string;
+  byte_size: number;
+  ext: string;
+  is_image: boolean;
+}
+
 export interface ViewQuerySpec {
   kind?: "stream" | "page";
   tag?: string;

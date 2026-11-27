@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Check, ExternalLink, Monitor, Moon, RotateCcw, Sun, X } from "lucide-react";
 import { api } from "../api";
-import type { DefaultMarkdownStatus, ThemeMode } from "../types";
+import type { DefaultMarkdownStatus, PageTreeNode, ThemeMode } from "../types";
 import {
   CONTENT_FONT_PRESETS,
   CONTENT_LEADING_RANGE,
@@ -33,6 +33,14 @@ import {
   isDefaultMetadataVisibility,
   type MetadataVisibility,
 } from "../settings/metadataVisibility";
+import {
+  DEFAULT_STARTUP_PAGE,
+  flattenPageTreeOptions,
+  isDefaultStartupPage,
+  pageExistsInTree,
+  type StartupPageSetting,
+} from "../settings/startupPage";
+import { DEFAULT_TABS_ENABLED } from "../settings/tabs";
 import { ICON, ICON_SM, ICON_STROKE } from "../ui/icons";
 import { MODAL_EXIT_MS } from "../state/motion";
 import { usePresence } from "../state/usePresence";
@@ -48,10 +56,18 @@ interface SettingsModalProps {
   dateFormat?: string;
   /** Visibility toggles for document & thread metadata fields. */
   metadataVisibility?: MetadataVisibility;
+  /** Whether opening pages/files adds tabs in the top titlebar. */
+  tabsEnabled?: boolean;
+  /** Default home view opened on app launch (feed or any workspace page). */
+  startupPage?: StartupPageSetting;
+  /** Workspace page tree used to populate the Startup page selector. */
+  pageTree?: PageTreeNode[];
   onChangeTheme: (theme: ThemeMode) => void;
   onChangeFeedName: (name: string) => void;
   onChangeDateFormat?: (pattern: string) => void;
   onChangeMetadataVisibility?: (next: MetadataVisibility) => void;
+  onChangeTabsEnabled?: (enabled: boolean) => void;
+  onChangeStartupPage?: (next: StartupPageSetting) => void;
   onChangeTypography: (next: TypographySettings) => void;
   onClose: () => void;
 }
@@ -74,11 +90,16 @@ export function SettingsModal({
   feedName,
   dateFormat = DEFAULT_DATE_FORMAT,
   metadataVisibility = DEFAULT_METADATA_VISIBILITY,
+  tabsEnabled = DEFAULT_TABS_ENABLED,
+  startupPage = DEFAULT_STARTUP_PAGE,
+  pageTree = [],
   onChangeTheme,
   onChangeTypography,
   onChangeFeedName,
   onChangeDateFormat,
   onChangeMetadataVisibility,
+  onChangeTabsEnabled,
+  onChangeStartupPage,
   onClose,
 }: SettingsModalProps) {
   const presence = usePresence(open, MODAL_EXIT_MS);
@@ -91,12 +112,20 @@ export function SettingsModal({
   const update = (patch: Partial<TypographySettings>) =>
     onChangeTypography({ ...typography, ...patch });
 
+  const pageOptions = flattenPageTreeOptions(pageTree);
+  const effectiveStartupValue =
+    startupPage.kind === "page" && pageExistsInTree(pageTree, startupPage.id)
+      ? `page:${startupPage.id}`
+      : "stream";
+
   const isDefault =
     JSON.stringify(typography) === JSON.stringify(DEFAULT_TYPOGRAPHY) &&
     theme === "system" &&
     feedName === DEFAULT_FEED_NAME &&
     dateFormat === DEFAULT_DATE_FORMAT &&
-    isDefaultMetadataVisibility(metadataVisibility);
+    isDefaultMetadataVisibility(metadataVisibility) &&
+    tabsEnabled === DEFAULT_TABS_ENABLED &&
+    isDefaultStartupPage(startupPage);
 
   return (
     <div
@@ -165,6 +194,72 @@ export function SettingsModal({
               <DateFormatRow value={dateFormat} onChange={onChangeDateFormat} />
             )}
           </section>
+
+          {(onChangeStartupPage || onChangeTabsEnabled) && (
+            <section className="settings-section" aria-labelledby="settings-workspace">
+              <h3 id="settings-workspace" className="settings-section-title">
+                Workspace
+              </h3>
+              {onChangeStartupPage && (
+                <div className={`settings-row ${!onChangeTabsEnabled ? "settings-row--last" : ""}`}>
+                  <div className="settings-row-text">
+                    <label className="settings-row-label" htmlFor="settings-startup-page">
+                      Startup page
+                    </label>
+                    <span className="settings-row-hint">
+                      Choose which view opens by default when launching Quiet.
+                    </span>
+                  </div>
+                  <select
+                    id="settings-startup-page"
+                    className="settings-select settings-select--wide"
+                    value={effectiveStartupValue}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      if (val.startsWith("page:")) {
+                        onChangeStartupPage({ kind: "page", id: val.slice("page:".length) });
+                      } else {
+                        onChangeStartupPage({ kind: "stream" });
+                      }
+                    }}
+                  >
+                    <option value="stream">{feedName} (Timeline)</option>
+                    {pageOptions.length > 0 && (
+                      <optgroup label="Pages">
+                        {pageOptions.map((opt) => (
+                          <option key={opt.id} value={`page:${opt.id}`}>
+                            {opt.label}
+                          </option>
+                        ))}
+                      </optgroup>
+                    )}
+                  </select>
+                </div>
+              )}
+              {onChangeTabsEnabled && (
+                <div className="settings-row settings-row--last">
+                  <div className="settings-row-text">
+                    <span className="settings-row-label" id="settings-tabs-label">
+                      Open files in tabs
+                    </span>
+                    <span className="settings-row-hint">
+                      Keep multiple pages open in top tabs. Press Ctrl+W or ⌘W to close the active tab.
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-labelledby="settings-tabs-label"
+                    aria-checked={tabsEnabled}
+                    className={`quiet-switch ${tabsEnabled ? "quiet-switch--on" : ""}`}
+                    onClick={() => onChangeTabsEnabled(!tabsEnabled)}
+                  >
+                    <span className="quiet-switch-thumb" />
+                  </button>
+                </div>
+              )}
+            </section>
+          )}
 
           {onChangeMetadataVisibility && (
             <section className="settings-section" aria-labelledby="settings-metadata">
@@ -269,6 +364,8 @@ export function SettingsModal({
               onChangeFeedName(DEFAULT_FEED_NAME);
               onChangeDateFormat?.(DEFAULT_DATE_FORMAT);
               onChangeMetadataVisibility?.({ ...DEFAULT_METADATA_VISIBILITY });
+              onChangeTabsEnabled?.(DEFAULT_TABS_ENABLED);
+              onChangeStartupPage?.({ ...DEFAULT_STARTUP_PAGE });
             }}
           >
             <RotateCcw size={ICON_SM} strokeWidth={ICON_STROKE} />
