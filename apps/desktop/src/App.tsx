@@ -1333,9 +1333,14 @@ export function App() {
   }, [changeTheme, theme]);
 
   const handleReindex = useCallback(async () => {
-    await api.reindexWorkspace();
-    await refreshWorkspace();
-  }, [refreshWorkspace]);
+    try {
+      const count = await api.reindexWorkspace();
+      await refreshWorkspace();
+      showToast(`Reindexed ${count} ${count === 1 ? "document" : "documents"}`);
+    } catch (err) {
+      showToast(`Couldn't rebuild index: ${String(err)}`);
+    }
+  }, [refreshWorkspace, showToast]);
 
   const handleSwitchWorkspace = useCallback(
     async (path: string) => {
@@ -1428,7 +1433,7 @@ export function App() {
           }}
           onCycleTheme={handleCycleTheme}
           onOpenSettings={() => setSettingsOpen(true)}
-          onReindex={() => void handleReindex()}
+          onReindex={handleReindex}
           onSwitchWorkspace={(path) => void handleSwitchWorkspace(path)}
           onStartResize={handleStartResize}
           onPeekLeave={() => setSidebarPeeking(false)}

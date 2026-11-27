@@ -65,7 +65,7 @@ interface SidebarProps {
   onToggleCollapse: () => void;
   onCycleTheme: () => void;
   onOpenSettings: () => void;
-  onReindex: () => void;
+  onReindex: () => Promise<void> | void;
   onSwitchWorkspace: (path: string) => void;
   onStartResize: (evt: MouseEvent) => void;
   onPeekLeave: () => void;
@@ -105,6 +105,27 @@ export function Sidebar({
   const [expandedIds, setExpandedIds] = useState<Record<string, boolean>>({});
   const [workspaceMenuOpen, setWorkspaceMenuOpen] = useState(false);
   const [switching, setSwitching] = useState(false);
+  const [reindexing, setReindexing] = useState(false);
+  const mountedRef = useRef(true);
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
+
+  const handleReindexClick = useCallback(async () => {
+    if (reindexing) return;
+    setReindexing(true);
+    try {
+      await Promise.all([
+        Promise.resolve(onReindex()),
+        new Promise<void>((resolve) => window.setTimeout(resolve, 600)),
+      ]);
+    } finally {
+      if (mountedRef.current) setReindexing(false);
+    }
+  }, [onReindex, reindexing]);
   const workspaceRef = useRef<HTMLDivElement>(null);
   const [pathDraft, setPathDraft] = useState(workspacePath);
   const [draggingId, setDraggingId] = useState<string | null>(null);
@@ -515,11 +536,17 @@ export function Sidebar({
           <button
             type="button"
             className="icon-btn"
-            onClick={onReindex}
+            onClick={() => void handleReindexClick()}
+            disabled={reindexing}
+            aria-busy={reindexing || undefined}
             title="Rebuild local index"
             aria-label="Rebuild local index"
           >
-            <RefreshCw size={ICON_SM} strokeWidth={ICON_STROKE} />
+            <RefreshCw
+              size={ICON_SM}
+              strokeWidth={ICON_STROKE}
+              className={reindexing ? "icon-spin" : undefined}
+            />
           </button>
           <button
             type="button"
