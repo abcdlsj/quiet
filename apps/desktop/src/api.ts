@@ -35,6 +35,11 @@ export const api = {
     return invoke<WorkspaceInfoResponse>("get_workspace_info");
   },
 
+  /** Reveals and focuses the main desktop window once the first themed frame is ready. */
+  showMainWindow(): Promise<void> {
+    return invoke<void>("show_main_window");
+  },
+
   reportBenchMetrics(report: Record<string, unknown>): Promise<void> {
     return invoke<void>("report_bench_metrics", { report });
   },

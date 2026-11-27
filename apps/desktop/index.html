@@ -4,6 +4,30 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Quiet</title>
+    <style>
+      html, body {
+        margin: 0;
+        background: #ffffff;
+      }
+      html[data-theme="dark"], html[data-theme="dark"] body {
+        background: #191919;
+      }
+      @media (prefers-color-scheme: dark) {
+        html[data-theme="system"], html[data-theme="system"] body {
+          background: #191919;
+        }
+      }
+    </style>
+    <script>
+      (function () {
+        try {
+          var saved = window.localStorage.getItem("quiet.theme");
+          if (saved === "light" || saved === "dark" || saved === "system") {
+            document.documentElement.setAttribute("data-theme", saved);
+          }
+        } catch (_) {}
+      })();
+    </script>
   </head>
   <body>
     <div id="root"></div>

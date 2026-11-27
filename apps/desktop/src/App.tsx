@@ -290,6 +290,7 @@ export function App() {
   const loadingMoreRef = useRef(false);
   const benchRanRef = useRef(false);
   const verifyRanRef = useRef(false);
+  const windowShownRef = useRef(false);
   const activeDocRef = useRef<DocumentDetail | null>(null);
   activeDocRef.current = activeDoc;
   const peekDocRef = useRef<DocumentDetail | null>(null);
@@ -514,13 +515,31 @@ export function App() {
     }
   }, []);
 
+  const revealMainWindow = useCallback(() => {
+    if (windowShownRef.current) return;
+    windowShownRef.current = true;
+    // Wait two animation frames so React state + themed CSS are painted before revealing.
+    requestAnimationFrame(() => {
+      requestAnimationFrame(() => {
+        void api.showMainWindow?.().catch(() => {});
+      });
+    });
+  }, []);
+
   // Initial cold-start load (purely async IPC, zero main-thread blocking).
   useEffect(() => {
-    refreshWorkspace().catch((err) => {
-      console.error("Failed to refresh workspace:", err);
-      void api.reportBenchMetrics({ error: String(err) }).catch(() => {});
-    });
-  }, [refreshWorkspace]);
+    const fallbackTimer = window.setTimeout(revealMainWindow, 260);
+    refreshWorkspace()
+      .catch((err) => {
+        console.error("Failed to refresh workspace:", err);
+        void api.reportBenchMetrics({ error: String(err) }).catch(() => {});
+      })
+      .finally(() => {
+        window.clearTimeout(fallbackTimer);
+        revealMainWindow();
+      });
+    return () => window.clearTimeout(fallbackTimer);
+  }, [refreshWorkspace, revealMainWindow]);
 
   // Listen to Rust file-watcher external updates (live CLI-to-editor closed loop).
   useEffect(() => {

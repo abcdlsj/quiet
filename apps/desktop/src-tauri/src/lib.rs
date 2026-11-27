@@ -1035,6 +1035,22 @@ async fn open_default_app_settings() -> Result<(), String> {
         .map_err(|e| e.to_string())?
 }
 
+/// Brings the main window into view and focuses it on the foreground.
+fn bring_main_window_to_front(app: &AppHandle) {
+    if let Some(win) = app.get_webview_window("main") {
+        let _ = win.unminimize();
+        let _ = win.show();
+        let _ = win.set_focus();
+    }
+}
+
+/// Called by the frontend once the first themed frame & initial workspace state
+/// have painted, eliminating cold-start white flash and focusing the window cleanly.
+#[tauri::command]
+fn show_main_window(app: AppHandle) {
+    bring_main_window_to_front(&app);
+}
+
 /// Queues paths for the WebView, notifies it, and brings the window forward.
 fn request_open_paths(app: &AppHandle, paths: Vec<String>) {
     if paths.is_empty() {
@@ -1047,11 +1063,7 @@ fn request_open_paths(app: &AppHandle, paths: Vec<String>) {
         .expect("pending lock poisoned")
         .extend(paths);
     let _ = app.emit(OPEN_PATHS_PENDING_EVENT, ());
-    if let Some(win) = app.get_webview_window("main") {
-        let _ = win.show();
-        let _ = win.unminimize();
-        let _ = win.set_focus();
-    }
+    bring_main_window_to_front(app);
 }
 
 /// File paths passed on the command line (`Quiet /path/a.md`), made absolute
@@ -1179,13 +1191,25 @@ pub fn run() {
             }
 
             // Reconcile disk changes off the main thread so cold start stays instant.
-            spawn_background_reconcile(handle, ws);
+            spawn_background_reconcile(handle.clone(), ws);
 
             if std::env::var_os("QUIET_BENCH_REPORT").is_some() {
-                if let Some(win) = app.get_webview_window("main") {
-                    let _ = win.show();
-                    let _ = win.set_focus();
-                }
+                bring_main_window_to_front(&handle);
+            } else {
+                // Safety fallback: if the WebView ever stalls before calling `show_main_window`,
+                // reveal and focus the window anyway so the app never launches invisibly.
+                let fallback_handle = handle.clone();
+                std::thread::Builder::new()
+                    .name("quiet-show-fallback".to_string())
+                    .spawn(move || {
+                        std::thread::sleep(std::time::Duration::from_millis(1200));
+                        if let Some(win) = fallback_handle.get_webview_window("main") {
+                            if !win.is_visible().unwrap_or(true) {
+                                bring_main_window_to_front(&fallback_handle);
+                            }
+                        }
+                    })
+                    .ok();
             }
             Ok(())
         })
@@ -1227,6 +1251,7 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             get_workspace_info,
+            show_main_window,
             verify_m2_action,
             report_bench_metrics,
             list_stream,
@@ -1285,18 +1310,10 @@ pub fn run() {
                 return;
             }
             #[cfg(target_os = "macos")]
-            if let RunEvent::Reopen {
-                has_visible_windows,
-                ..
-            } = event
-            {
-                if !has_visible_windows {
-                    if let Some(win) = app_handle.get_webview_window("main") {
-                        let _ = win.show();
-                        let _ = win.unminimize();
-                        let _ = win.set_focus();
-                    }
-                }
+            if let RunEvent::Reopen { .. } = event {
+                // Always surface and focus the window when re-activating from Dock/Spotlight,
+                // even if it was already visible behind another application.
+                bring_main_window_to_front(app_handle);
             }
             #[cfg(not(target_os = "macos"))]
             let _ = (app_handle, event);
