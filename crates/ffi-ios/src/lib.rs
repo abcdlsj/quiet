@@ -11,6 +11,7 @@ use std::sync::Arc;
 use std::time::Instant;
 
 use chrono::Utc;
+use quiet_core::sync::{generate_encryption_key, MediaSyncPolicy, S3SyncConfig, SyncOptions};
 use quiet_core::{
     ActivityScope, AddStreamOptions, CreatePageOptions, RecordRecentViewInput, ReviewMode,
     StreamListOptions, UpdateDocumentOptions, ViewQuerySpec, Workspace,
@@ -305,6 +306,19 @@ struct AssetRelReq {
     asset_rel: String,
 }
 
+#[derive(Deserialize)]
+struct ImportSyncPairingReq {
+    uri: String,
+    #[serde(default)]
+    device_name: Option<String>,
+    #[serde(default = "default_ios_media_policy")]
+    media_policy: MediaSyncPolicy,
+}
+
+fn default_ios_media_policy() -> MediaSyncPolicy {
+    MediaSyncPolicy::OnDemand
+}
+
 fn parse_req<T: for<'de> Deserialize<'de>>(raw: &str) -> Result<T, String> {
     serde_json::from_str(raw).map_err(|e| format!("invalid request payload: {e}"))
 }
@@ -452,6 +466,41 @@ fn dispatch(ws: &Workspace, op: &str, payload: &str) -> Result<Value, String> {
                 .map_err(|e| e.to_string())?;
             Ok(json!({ "abs_path": abs.to_string_lossy() }))
         }
+        "ensure_asset_available" => {
+            let req: AssetRelReq = parse_req(payload)?;
+            let abs = ws
+                .ensure_asset_available(&req.asset_rel)
+                .map_err(|e| e.to_string())?;
+            Ok(json!({ "abs_path": abs.to_string_lossy() }))
+        }
+        "sync_status" => to_val(ws.sync_status().map_err(|e| e.to_string())?),
+        "sync_config" => to_val(ws.sync_config().map_err(|e| e.to_string())?),
+        "save_sync_config" => {
+            let cfg: S3SyncConfig = parse_req(payload)?;
+            to_val(ws.save_sync_config(&cfg).map_err(|e| e.to_string())?)
+        }
+        "clear_sync_config" => {
+            ws.clear_sync_config().map_err(|e| e.to_string())?;
+            Ok(json!({ "cleared": true }))
+        }
+        "test_sync_connection" => {
+            let cfg: S3SyncConfig = parse_req(payload)?;
+            ws.test_sync_connection(&cfg).map_err(|e| e.to_string())?;
+            Ok(json!({ "reachable": true }))
+        }
+        "generate_sync_encryption_key" => Ok(json!({ "key": generate_encryption_key() })),
+        "export_sync_pairing" => to_val(ws.export_sync_pairing().map_err(|e| e.to_string())?),
+        "import_sync_pairing" => {
+            let req: ImportSyncPairingReq = parse_req(payload)?;
+            to_val(
+                ws.import_sync_pairing(&req.uri, req.device_name.as_deref(), req.media_policy)
+                    .map_err(|e| e.to_string())?,
+            )
+        }
+        "sync_now" => {
+            let opts: SyncOptions = parse_req(payload).unwrap_or_default();
+            to_val(ws.sync_now(&opts).map_err(|e| e.to_string())?)
+        }
         "list_recent_views" => to_val(ws.list_recent_views().map_err(|e| e.to_string())?),
         "record_recent_view" => {
             let input: RecordRecentViewInput = parse_req(payload)?;
@@ -550,6 +599,31 @@ mod tests {
             );
             assert_eq!(promoted["ok"], true);
             assert_eq!(promoted["data"]["kind"], "page");
+
+            // Sync config, pairing URI round-trip & status via FFI
+            let st0 = call_json(handle, "sync_status", "{}");
+            assert_eq!(st0["ok"], true);
+            assert_eq!(st0["data"]["configured"], false);
+
+            let key_res = call_json(handle, "generate_sync_encryption_key", "{}");
+            let enc_key = key_res["data"]["key"].as_str().unwrap();
+            let saved = call_json(
+                handle,
+                "save_sync_config",
+                &format!(
+                    r#"{{"provider":"r2","endpoint":"https://acct.r2.cloudflarestorage.com","region":"auto","bucket":"quiet-ios","prefix":"","force_path_style":true,"access_key_id":"AKIA_IOS","secret_access_key":"SECRET_IOS","encryption_key":"{enc_key}","media_policy":"on_demand","media_cache_max_bytes":1073741824,"device_name":"iPhone","device_id":"ios01","enabled":true,"poll_interval_secs":60}}"#
+                ),
+            );
+            assert_eq!(saved["ok"], true);
+            let pairing = call_json(handle, "export_sync_pairing", "{}");
+            assert_eq!(pairing["ok"], true);
+            assert!(pairing["data"]["uri"]
+                .as_str()
+                .unwrap()
+                .starts_with("quiet-sync://v1/"));
+
+            let cleared = call_json(handle, "clear_sync_config", "{}");
+            assert_eq!(cleared["ok"], true);
 
             quiet_workspace_close(handle);
         }

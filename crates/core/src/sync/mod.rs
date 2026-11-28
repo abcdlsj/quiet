@@ -1,0 +1,141 @@
+//! Cross-device Log-Structured CAS synchronization (`DESIGN.md` §4).
+
+pub mod config;
+pub mod crypto;
+pub mod engine;
+pub mod hlc;
+pub mod transport;
+
+use std::path::PathBuf;
+
+pub use config::{
+    default_device_name, delete_sync_config, export_pairing_payload, generate_device_id,
+    generate_encryption_key, import_pairing_uri, load_sync_config, render_qr_svg, save_sync_config,
+    MediaSyncPolicy, S3SyncConfig, SyncConflict, SyncOptions, SyncPairingPayload, SyncReport,
+    SyncStatus, DEFAULT_MEDIA_CACHE_MAX_BYTES, DEFAULT_POLL_INTERVAL_SECS,
+};
+pub use transport::{InMemoryTransport, RemoteObjectInfo, S3Transport, SyncTransport};
+
+use crate::error::{QuietError, Result};
+use crate::workspace::Workspace;
+
+impl Workspace {
+    /// Reads the saved S3/R2 sync configuration from device-local `state_dir`.
+    pub fn sync_config(&self) -> Result<Option<S3SyncConfig>> {
+        let _guard = self.lock_sync();
+        load_sync_config(self.state_dir())
+    }
+
+    /// Validates and saves the S3/R2 sync configuration into device-local `state_dir` (`0600`).
+    pub fn save_sync_config(&self, config: &S3SyncConfig) -> Result<S3SyncConfig> {
+        let _guard = self.lock_sync();
+        save_sync_config(self.state_dir(), config)
+    }
+
+    /// Removes the saved sync configuration from device-local `state_dir`.
+    pub fn clear_sync_config(&self) -> Result<()> {
+        let _guard = self.lock_sync();
+        delete_sync_config(self.state_dir())
+    }
+
+    /// Returns a read-only sync status summary (zero network calls).
+    pub fn sync_status(&self) -> Result<SyncStatus> {
+        let _guard = self.lock_sync();
+        let cfg = load_sync_config(self.state_dir())?;
+        engine::build_sync_status(self, cfg.as_ref())
+    }
+
+    /// Verifies bucket reachability and credentials for the given configuration.
+    pub fn test_sync_connection(&self, config: &S3SyncConfig) -> Result<()> {
+        let transport = S3Transport::new(config.clone())?;
+        transport.test_connection()
+    }
+
+    /// Exports a `quiet-sync://v1/...` URI + crisp SVG QR code for pairing another device.
+    pub fn export_sync_pairing(&self) -> Result<SyncPairingPayload> {
+        let _guard = self.lock_sync();
+        let cfg = load_sync_config(self.state_dir())?.ok_or_else(|| {
+            QuietError::InvalidInput("sync is not configured for this workspace".to_string())
+        })?;
+        export_pairing_payload(&cfg)
+    }
+
+    /// Imports a `quiet-sync://v1/...` pairing URI and saves it with a fresh device identity.
+    pub fn import_sync_pairing(
+        &self,
+        uri: &str,
+        device_name: Option<&str>,
+        media_policy: MediaSyncPolicy,
+    ) -> Result<S3SyncConfig> {
+        let _guard = self.lock_sync();
+        let cfg = import_pairing_uri(uri, device_name, media_policy)?;
+        save_sync_config(self.state_dir(), &cfg)
+    }
+
+    /// Runs a full sync cycle using the workspace's saved S3/R2 configuration.
+    pub fn sync_now(&self, options: &SyncOptions) -> Result<SyncReport> {
+        let _guard = self.lock_sync();
+        let cfg = load_sync_config(self.state_dir())?.ok_or_else(|| {
+            QuietError::InvalidInput(
+                "sync is not configured; run `quiet sync init` or open Settings -> Sync"
+                    .to_string(),
+            )
+        })?;
+        let transport = S3Transport::new(cfg.clone())?;
+        engine::run_sync(self, &transport, &cfg, options)
+    }
+
+    /// Runs a sync cycle against an injected `SyncTransport` (used by tests & custom backends).
+    pub fn sync_with_transport(
+        &self,
+        transport: &dyn SyncTransport,
+        config: &S3SyncConfig,
+        options: &SyncOptions,
+    ) -> Result<SyncReport> {
+        let _guard = self.lock_sync();
+        engine::run_sync(self, transport, config, options)
+    }
+
+    /// Resolves a workspace asset path, downloading it on demand from remote storage if it is
+    /// missing locally (e.g. iOS `on_demand` media mode) and enforcing LRU cache limits.
+    pub fn ensure_asset_available(&self, asset_rel: &str) -> Result<PathBuf> {
+        // Fast path: check disk first without taking the sync lock or touching config.
+        let clean = asset_rel.trim().trim_start_matches('/');
+        let rel = if clean.starts_with("assets/") {
+            clean.to_string()
+        } else {
+            format!("assets/{clean}")
+        };
+        if let Ok(abs) = crate::fs_atomic::resolve_safe_path(self.root(), &rel) {
+            if abs.is_file() {
+                return Ok(abs);
+            }
+        }
+
+        let _guard = self.lock_sync();
+        let cfg = load_sync_config(self.state_dir())?;
+        let transport = match cfg.as_ref() {
+            Some(c) => Some(S3Transport::new(c.clone())?),
+            None => None,
+        };
+        let transport_ref: Option<&dyn SyncTransport> =
+            transport.as_ref().map(|t| t as &dyn SyncTransport);
+        engine::ensure_asset_available_with_transport(self, &rel, transport_ref, cfg.as_ref())
+    }
+
+    /// Testable variant of `ensure_asset_available` accepting an injected `SyncTransport`.
+    pub fn ensure_asset_available_with_transport(
+        &self,
+        asset_rel: &str,
+        transport: &dyn SyncTransport,
+        config: &S3SyncConfig,
+    ) -> Result<PathBuf> {
+        let _guard = self.lock_sync();
+        engine::ensure_asset_available_with_transport(
+            self,
+            asset_rel,
+            Some(transport),
+            Some(config),
+        )
+    }
+}

@@ -1125,6 +1125,50 @@ export function App() {
     }
   }, [streamHasMore, streamItems.length]);
 
+  const syncInFlightRef = useRef(false);
+  const syncDebounceRef = useRef<number | null>(null);
+
+  const triggerQuietSync = useCallback(async () => {
+    if (syncInFlightRef.current || typeof api.getSyncStatus !== "function") return;
+    syncInFlightRef.current = true;
+    try {
+      const st = await api.getSyncStatus();
+      if (!st.configured || !st.enabled) return;
+      await api.runSyncNow();
+    } catch {
+      // Quietly recorded in sync status (`last_error`); never interrupt writing flow.
+    } finally {
+      syncInFlightRef.current = false;
+    }
+  }, []);
+
+  const scheduleQuietSync = useCallback(
+    (delayMs = 2400) => {
+      if (syncDebounceRef.current !== null) {
+        window.clearTimeout(syncDebounceRef.current);
+      }
+      syncDebounceRef.current = window.setTimeout(() => {
+        syncDebounceRef.current = null;
+        void triggerQuietSync();
+      }, delayMs);
+    },
+    [triggerQuietSync]
+  );
+
+  // Pull incremental sync changes smoothly whenever the desktop window regains focus.
+  useEffect(() => {
+    const onFocus = () => {
+      void triggerQuietSync();
+    };
+    window.addEventListener("focus", onFocus);
+    return () => {
+      window.removeEventListener("focus", onFocus);
+      if (syncDebounceRef.current !== null) {
+        window.clearTimeout(syncDebounceRef.current);
+      }
+    };
+  }, [triggerQuietSync]);
+
   const handleAddStreamEntry = useCallback(
     async (content: string, tags: string[], title?: string) => {
       const created = await api.addStreamEntry(content, tags, title);
@@ -1132,8 +1176,9 @@ export function App() {
       setStreamTotal((t) => t + 1);
       const monthsRes = await api.getStreamMonths();
       setStreamMonths(monthsRes);
+      scheduleQuietSync(800);
     },
-    []
+    [scheduleQuietSync]
   );
 
   const handleSaveDocument = useCallback(
@@ -1159,8 +1204,9 @@ export function App() {
         const treeRes = await api.getPageTree();
         setPageTree(treeRes);
       }
+      scheduleQuietSync(2500);
     },
-    []
+    [scheduleQuietSync]
   );
 
   const handleSetPageDisplay = useCallback(

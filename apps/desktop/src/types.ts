@@ -229,3 +229,79 @@ export interface DefaultMarkdownStatus {
   bundle_id: string;
   primary_uti: string;
 }
+
+export type MediaSyncPolicy = "eager" | "on_demand";
+
+export interface S3SyncConfig {
+  provider: string;
+  endpoint: string;
+  region: string;
+  bucket: string;
+  prefix: string;
+  force_path_style: boolean;
+  access_key_id: string;
+  secret_access_key: string;
+  encryption_key: string | null;
+  media_policy: MediaSyncPolicy;
+  media_cache_max_bytes: number;
+  device_name: string;
+  device_id: string;
+  enabled: boolean;
+  poll_interval_secs: number;
+}
+
+export interface SyncConflict {
+  rel_path: string;
+  conflict_copy_path: string;
+  remote_device: string;
+  detected_ms: number;
+}
+
+export interface SyncOptions {
+  dry_run?: boolean;
+  compact?: boolean;
+  pull_only?: boolean;
+  push_only?: boolean;
+}
+
+export interface SyncReport {
+  pulled_ops: number;
+  pulled_files: number;
+  pulled_deletes: number;
+  pulled_assets: number;
+  auto_merged: number;
+  conflicts: SyncConflict[];
+  pushed_files: number;
+  pushed_deletes: number;
+  pushed_assets: number;
+  compacted: boolean;
+  dry_run: boolean;
+  elapsed_ms: number;
+}
+
+export interface SyncStatus {
+  configured: boolean;
+  enabled: boolean;
+  provider: string | null;
+  endpoint: string | null;
+  bucket: string | null;
+  encrypted: boolean;
+  media_policy: MediaSyncPolicy;
+  device_name: string | null;
+  device_id: string | null;
+  last_sync_ms: number | null;
+  last_error: string | null;
+  tracked_files: number;
+  remote_assets: number;
+  cached_assets: number;
+  applied_ops: number;
+  pending_local_changes: number;
+  state_dir: string;
+  recent_conflicts: SyncConflict[];
+}
+
+export interface SyncPairingPayload {
+  uri: string;
+  qr_svg: string;
+  encrypted: boolean;
+}

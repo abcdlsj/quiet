@@ -1,5 +1,6 @@
 import Foundation
 import SwiftUI
+import UIKit
 
 enum QuietPrimaryTab: String, CaseIterable {
     case thread
@@ -24,10 +25,15 @@ final class QuietStore {
     var dockCondensed = false
     var toastMessage: String?
 
-    // Workspace stats
+    // Workspace stats & sync status
     private(set) var stats: WorkspaceStats?
+    private(set) var syncStatus: SyncStatus?
+    private(set) var isUbiquitousWorkspace = false
     private(set) var isLoading = true
     private(set) var isReindexing = false
+    private(set) var isSyncing = false
+
+    private var activeWorkspaceURL: URL?
 
     // Stream (Thread) state
     private(set) var streamItems: [DocumentRecord] = []
@@ -116,6 +122,12 @@ final class QuietStore {
     private func openWorkspace(at url: URL, seedIfEmpty: Bool) async {
         do {
             try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
+            self.activeWorkspaceURL = url
+            self.isUbiquitousWorkspace = Self.detectUbiquitousItem(at: url)
+            if isUbiquitousWorkspace {
+                await Self.prefetchUbiquitousMarkdown(in: url)
+            }
+
             let newClient = try QuietCoreClient(workspacePath: url.path)
             self.client = newClient
             EditorWebViewPool.shared.attach(client: newClient)
@@ -126,9 +138,183 @@ final class QuietStore {
             }
 
             await refreshAll()
+            await refreshSyncStatus()
+
+            // Run a non-blocking incremental pull right after first paint when R2/S3 sync is configured.
+            Task { [weak self] in
+                await self?.syncIfConfigured(backgroundProtected: false, silent: true)
+            }
         } catch {
             showToast("Workspace error: \(error.localizedDescription)")
         }
+    }
+
+    func handleForegroundActive() async {
+        if let url = activeWorkspaceURL, isUbiquitousWorkspace {
+            await Self.prefetchUbiquitousMarkdown(in: url)
+            try? await client?.syncIndex()
+            await refreshAll()
+        }
+        await syncIfConfigured(backgroundProtected: false, silent: true)
+    }
+
+    func refreshSyncStatus() async {
+        guard let client else { return }
+        if let status = try? await client.syncStatus() {
+            self.syncStatus = status
+        }
+    }
+
+    func syncNow(compact: Bool = false) async {
+        guard let client, !isSyncing else { return }
+        isSyncing = true
+        defer { isSyncing = false }
+
+        var bgTaskId: UIBackgroundTaskIdentifier = .invalid
+        bgTaskId = UIApplication.shared.beginBackgroundTask(withName: "QuietSync") {
+            if bgTaskId != .invalid {
+                UIApplication.shared.endBackgroundTask(bgTaskId)
+                bgTaskId = .invalid
+            }
+        }
+        defer {
+            if bgTaskId != .invalid {
+                UIApplication.shared.endBackgroundTask(bgTaskId)
+            }
+        }
+
+        do {
+            let report = try await client.syncNow(dryRun: false, compact: compact)
+            await refreshSyncStatus()
+            if report.pulledFiles > 0 || report.pulledDeletes > 0 || report.autoMerged > 0 || !report.conflicts.isEmpty {
+                await refreshAll()
+            }
+            QuietHaptics.success()
+            if !report.conflicts.isEmpty {
+                showToast("Synced with \(report.conflicts.count) conflict copy saved")
+            } else {
+                showToast("Synced · ↓\(report.pulledFiles) ↑\(report.pushedFiles)")
+            }
+        } catch {
+            await refreshSyncStatus()
+            showToast("Sync error: \(error.localizedDescription)")
+        }
+    }
+
+    func syncIfConfigured(backgroundProtected: Bool, silent: Bool) async {
+        guard let client, !isSyncing else { return }
+        guard let status = try? await client.syncStatus(), status.configured, status.enabled else {
+            return
+        }
+        isSyncing = true
+        defer { isSyncing = false }
+
+        var bgTaskId: UIBackgroundTaskIdentifier = .invalid
+        if backgroundProtected {
+            bgTaskId = UIApplication.shared.beginBackgroundTask(withName: "QuietQuickCaptureSync") {
+                if bgTaskId != .invalid {
+                    UIApplication.shared.endBackgroundTask(bgTaskId)
+                    bgTaskId = .invalid
+                }
+            }
+        }
+        defer {
+            if bgTaskId != .invalid {
+                UIApplication.shared.endBackgroundTask(bgTaskId)
+            }
+        }
+
+        do {
+            let report = try await client.syncNow(dryRun: false, compact: false)
+            await refreshSyncStatus()
+            if report.pulledFiles > 0 || report.pulledDeletes > 0 || report.autoMerged > 0 || !report.conflicts.isEmpty {
+                await refreshAll()
+            }
+            if !report.conflicts.isEmpty {
+                showToast("Offline conflict preserved as sibling copy")
+            } else if !silent {
+                showToast("Synced · ↓\(report.pulledFiles) ↑\(report.pushedFiles)")
+            }
+        } catch {
+            await refreshSyncStatus()
+            if !silent {
+                showToast("Sync error: \(error.localizedDescription)")
+            }
+        }
+    }
+
+    func importSyncPairing(uri: String) async -> Bool {
+        guard let client else { return false }
+        do {
+            _ = try await client.importSyncPairing(uri: uri, deviceName: UIDevice.current.name)
+            await refreshSyncStatus()
+            QuietHaptics.success()
+            showToast("Paired · syncing now…")
+            await syncNow()
+            return true
+        } catch {
+            showToast("Pairing failed: \(error.localizedDescription)")
+            return false
+        }
+    }
+
+    func saveSyncConfig(_ config: S3SyncConfig) async -> Bool {
+        guard let client else { return false }
+        do {
+            _ = try await client.saveSyncConfig(config)
+            await refreshSyncStatus()
+            QuietHaptics.success()
+            showToast("Sync configuration saved")
+            return true
+        } catch {
+            showToast(error.localizedDescription)
+            return false
+        }
+    }
+
+    func clearSyncConfig() async {
+        guard let client else { return }
+        do {
+            try await client.clearSyncConfig()
+            await refreshSyncStatus()
+            showToast("Sync disconnected")
+        } catch {
+            showToast(error.localizedDescription)
+        }
+    }
+
+    private static func detectUbiquitousItem(at url: URL) -> Bool {
+        let values = try? url.resourceValues(forKeys: [.isUbiquitousItemKey])
+        if values?.isUbiquitousItem == true {
+            return true
+        }
+        return url.path.contains("Mobile Documents")
+    }
+
+    /// Requests iCloud Drive to download evicted `.icloud` Markdown stubs inside `thread/`
+    /// and `pages/` while leaving `assets/` untouched so large images do not bloat phone storage.
+    private static func prefetchUbiquitousMarkdown(in rootURL: URL) async {
+        await Task.detached(priority: .utility) {
+            let fm = FileManager.default
+            for sub in ["thread", "pages"] {
+                let dir = rootURL.appendingPathComponent(sub, isDirectory: true)
+                guard let enumerator = fm.enumerator(
+                    at: dir,
+                    includingPropertiesForKeys: [.ubiquitousItemDownloadingStatusKey],
+                    options: [.skipsPackageDescendants]
+                ) else { continue }
+                for case let itemURL as URL in enumerator {
+                    let name = itemURL.lastPathComponent
+                    guard name.hasSuffix(".md") || name.hasSuffix(".md.icloud") || name.hasSuffix("_order.json.icloud") else {
+                        continue
+                    }
+                    let vals = try? itemURL.resourceValues(forKeys: [.ubiquitousItemDownloadingStatusKey])
+                    if vals?.ubiquitousItemDownloadingStatus == .notDownloaded {
+                        try? fm.startDownloadingUbiquitousItem(at: itemURL)
+                    }
+                }
+            }
+        }.value
     }
 
     func refreshAll() async {
@@ -244,6 +430,10 @@ final class QuietStore {
             let created = try await client.addStreamEntry(content: content, title: title, tags: tags)
             QuietHaptics.success()
             await refreshAll()
+            // Protect Quick Capture upload with an iOS background task in case the user locks immediately.
+            Task { [weak self] in
+                await self?.syncIfConfigured(backgroundProtected: true, silent: true)
+            }
             return created
         } catch {
             showToast(error.localizedDescription)
@@ -256,6 +446,9 @@ final class QuietStore {
         do {
             _ = try await client.saveDocumentBody(idOrPath: id, bodyMarkdown: bodyMarkdown, newTitle: title)
             await refreshLightweightAfterSave()
+            Task { [weak self] in
+                await self?.syncIfConfigured(backgroundProtected: true, silent: true)
+            }
         } catch {
             showToast("Save failed: \(error.localizedDescription)")
         }

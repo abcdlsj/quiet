@@ -11,6 +11,10 @@ use quiet_core::external::{
     complete_markdown_path, has_markdown_extension, read_external_document, save_external_document,
     validate_markdown_file,
 };
+use quiet_core::sync::{
+    generate_encryption_key, MediaSyncPolicy, S3SyncConfig, SyncOptions, SyncPairingPayload,
+    SyncReport, SyncStatus,
+};
 use quiet_core::{
     resolve_workspace_dir, ActivityHeatmap, ActivityScope, AddStreamOptions, AssetUploadResult,
     DeleteDocumentResult, DocumentDetail, DocumentRecord, ExternalDocument, ExternalFileWatcher,
@@ -528,7 +532,9 @@ async fn paste_clipboard_files(
                 .and_then(|e| e.to_str())
                 .unwrap_or("bin")
                 .to_ascii_lowercase();
-            let uploaded = ws.save_binary_asset(&bytes, &ext).map_err(|e| e.to_string())?;
+            let uploaded = ws
+                .save_binary_asset(&bytes, &ext)
+                .map_err(|e| e.to_string())?;
             results.push(ClipboardFileAsset {
                 rel_path: uploaded.rel_path,
                 name,
@@ -554,7 +560,9 @@ async fn open_asset_file(
     let ws = state.current_workspace();
     let should_reveal = reveal.unwrap_or(false);
     tauri::async_runtime::spawn_blocking(move || {
-        let abs = ws.resolve_asset_path(&rel_path).map_err(|e| e.to_string())?;
+        let abs = ws
+            .resolve_asset_path(&rel_path)
+            .map_err(|e| e.to_string())?;
         if !abs.is_file() {
             return Err(format!("Attachment not found: {rel_path}"));
         }
@@ -1112,6 +1120,158 @@ fn spawn_background_reconcile(app: AppHandle, ws: Arc<Workspace>) {
         .ok();
 }
 
+#[tauri::command]
+async fn get_sync_status(state: State<'_, AppState>) -> Result<SyncStatus, String> {
+    let ws = state.current_workspace();
+    tauri::async_runtime::spawn_blocking(move || ws.sync_status().map_err(|e| e.to_string()))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+async fn get_sync_config(state: State<'_, AppState>) -> Result<Option<S3SyncConfig>, String> {
+    let ws = state.current_workspace();
+    tauri::async_runtime::spawn_blocking(move || ws.sync_config().map_err(|e| e.to_string()))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+async fn save_sync_config(
+    state: State<'_, AppState>,
+    config: S3SyncConfig,
+) -> Result<S3SyncConfig, String> {
+    let ws = state.current_workspace();
+    tauri::async_runtime::spawn_blocking(move || {
+        ws.save_sync_config(&config).map_err(|e| e.to_string())
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+async fn clear_sync_config(state: State<'_, AppState>) -> Result<(), String> {
+    let ws = state.current_workspace();
+    tauri::async_runtime::spawn_blocking(move || ws.clear_sync_config().map_err(|e| e.to_string()))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+async fn test_sync_connection(
+    state: State<'_, AppState>,
+    config: S3SyncConfig,
+) -> Result<(), String> {
+    let ws = state.current_workspace();
+    tauri::async_runtime::spawn_blocking(move || {
+        ws.test_sync_connection(&config).map_err(|e| e.to_string())
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+fn generate_sync_encryption_key() -> String {
+    generate_encryption_key()
+}
+
+#[tauri::command]
+async fn export_sync_pairing(state: State<'_, AppState>) -> Result<SyncPairingPayload, String> {
+    let ws = state.current_workspace();
+    tauri::async_runtime::spawn_blocking(move || {
+        ws.export_sync_pairing().map_err(|e| e.to_string())
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+async fn import_sync_pairing(
+    state: State<'_, AppState>,
+    uri: String,
+    device_name: Option<String>,
+) -> Result<S3SyncConfig, String> {
+    let ws = state.current_workspace();
+    tauri::async_runtime::spawn_blocking(move || {
+        ws.import_sync_pairing(&uri, device_name.as_deref(), MediaSyncPolicy::Eager)
+            .map_err(|e| e.to_string())
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+async fn run_sync_now(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    options: Option<SyncOptions>,
+) -> Result<SyncReport, String> {
+    let ws = state.current_workspace();
+    let opts = options.unwrap_or_default();
+    let report =
+        tauri::async_runtime::spawn_blocking(move || ws.sync_now(&opts).map_err(|e| e.to_string()))
+            .await
+            .map_err(|e| e.to_string())??;
+
+    if !report.dry_run
+        && (report.pulled_files > 0
+            || report.pulled_deletes > 0
+            || report.auto_merged > 0
+            || !report.conflicts.is_empty())
+    {
+        let _ = app.emit(
+            "workspace-changed",
+            WorkspaceChangeEvent {
+                changed_paths: Vec::new(),
+                removed_paths: Vec::new(),
+            },
+        );
+    }
+    Ok(report)
+}
+
+fn spawn_background_auto_sync(app: AppHandle) {
+    if std::env::var_os("QUIET_BENCH_REPORT").is_some()
+        || std::env::var_os("QUIET_VERIFY_DIR").is_some()
+    {
+        return;
+    }
+    std::thread::Builder::new()
+        .name("quiet-auto-sync".to_string())
+        .spawn(move || {
+            // Brief grace period after cold launch so first paint stays zero-contention.
+            std::thread::sleep(std::time::Duration::from_secs(3));
+            loop {
+                let state = app.state::<AppState>();
+                let ws = state.current_workspace();
+                let mut sleep_secs = 60u64;
+
+                if let Ok(Some(cfg)) = ws.sync_config() {
+                    sleep_secs = cfg.poll_interval_secs.clamp(15, 600);
+                    if cfg.enabled {
+                        if let Ok(report) = ws.sync_now(&SyncOptions::default()) {
+                            if report.pulled_files > 0
+                                || report.pulled_deletes > 0
+                                || report.auto_merged > 0
+                                || !report.conflicts.is_empty()
+                            {
+                                let _ = app.emit(
+                                    "workspace-changed",
+                                    WorkspaceChangeEvent {
+                                        changed_paths: Vec::new(),
+                                        removed_paths: Vec::new(),
+                                    },
+                                );
+                            }
+                        }
+                    }
+                }
+                std::thread::sleep(std::time::Duration::from_secs(sleep_secs));
+            }
+        })
+        .ok();
+}
+
 fn mime_for_path(path: &Path) -> &'static str {
     match path
         .extension()
@@ -1164,7 +1324,7 @@ pub fn run() {
             let state = ctx.app_handle().state::<AppState>();
             let ws = state.current_workspace();
             let req_path = request.uri().path();
-            match ws.resolve_asset_path(req_path).and_then(|abs| {
+            match ws.ensure_asset_available(req_path).and_then(|abs| {
                 let bytes = fs::read(&abs)?;
                 Ok((abs, bytes))
             }) {
@@ -1192,6 +1352,7 @@ pub fn run() {
 
             // Reconcile disk changes off the main thread so cold start stays instant.
             spawn_background_reconcile(handle.clone(), ws);
+            spawn_background_auto_sync(handle.clone());
 
             if std::env::var_os("QUIET_BENCH_REPORT").is_some() {
                 bring_main_window_to_front(&handle);
@@ -1293,6 +1454,15 @@ pub fn run() {
             get_default_markdown_status,
             set_default_markdown_handler,
             open_default_app_settings,
+            get_sync_status,
+            get_sync_config,
+            save_sync_config,
+            clear_sync_config,
+            test_sync_connection,
+            generate_sync_encryption_key,
+            export_sync_pairing,
+            import_sync_pairing,
+            run_sync_now,
         ])
         .build(tauri::generate_context!())
         .expect("error while building quiet desktop")

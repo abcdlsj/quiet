@@ -2,6 +2,7 @@ import SwiftUI
 
 @main
 struct QuietIOSApp: App {
+    @Environment(\.scenePhase) private var scenePhase
     @State private var store = QuietStore()
 
     var body: some Scene {
@@ -18,6 +19,11 @@ struct QuietIOSApp: App {
                     #if DEBUG
                     await applyDebugLaunchArguments(store: store)
                     #endif
+                }
+                .onChange(of: scenePhase) { _, next in
+                    if next == .active {
+                        Task { await store.handleForegroundActive() }
+                    }
                 }
         }
     }

@@ -23,7 +23,7 @@ use crate::fs_atomic::atomic_write_bytes;
 use crate::model::{DocumentRecord, Frontmatter};
 use crate::workspace::{pick_unique_md_filename, sanitize_filename_stem, Workspace};
 
-const FOLLOWED_FILES_REL_PATH: &str = ".internal/followed.json";
+const FOLLOWED_FILES_FILE: &str = "followed.json";
 pub const INBOX_PAGE_REL_PATH: &str = "pages/Inbox.md";
 pub const INBOX_DIR_REL_PATH: &str = "pages/Inbox";
 
@@ -198,7 +198,7 @@ impl Workspace {
     }
 
     fn load_followed_unlocked(&self) -> Vec<FollowedExternalFile> {
-        let abs = self.root().join(FOLLOWED_FILES_REL_PATH);
+        let abs = self.state_dir().join(FOLLOWED_FILES_FILE);
         let Ok(text) = fs::read_to_string(abs) else {
             return Vec::new();
         };
@@ -207,7 +207,7 @@ impl Workspace {
 
     fn save_followed_unlocked(&self, entries: &[FollowedExternalFile]) -> Result<()> {
         let json = serde_json::to_vec_pretty(entries)?;
-        atomic_write_bytes(self.root(), FOLLOWED_FILES_REL_PATH, &json, None)?;
+        atomic_write_bytes(self.state_dir(), FOLLOWED_FILES_FILE, &json, None)?;
         Ok(())
     }
 }

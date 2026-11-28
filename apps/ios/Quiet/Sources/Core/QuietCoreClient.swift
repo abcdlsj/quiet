@@ -145,6 +145,62 @@ final class QuietCoreClient: @unchecked Sendable {
         }
     }
 
+    /// Resolves a workspace asset path, downloading it on demand from R2/S3 if not yet cached locally.
+    func ensureAssetAvailable(_ assetRel: String) async -> String? {
+        struct Res: Decodable { let abs_path: String }
+        if let res: Res = try? await call("ensure_asset_available", payload: ["asset_rel": assetRel]) {
+            return res.abs_path
+        }
+        return nil
+    }
+
+    func syncStatus() async throws -> SyncStatus {
+        try await call("sync_status")
+    }
+
+    func syncConfig() async throws -> S3SyncConfig? {
+        try await call("sync_config")
+    }
+
+    func saveSyncConfig(_ config: S3SyncConfig) async throws -> S3SyncConfig {
+        let encoded = try JSONEncoder().encode(config)
+        let obj = (try JSONSerialization.jsonObject(with: encoded) as? [String: Any]) ?? [:]
+        return try await call("save_sync_config", payload: obj)
+    }
+
+    func clearSyncConfig() async throws {
+        struct Res: Decodable { let cleared: Bool }
+        let _: Res = try await call("clear_sync_config")
+    }
+
+    func testSyncConnection(_ config: S3SyncConfig) async throws {
+        let encoded = try JSONEncoder().encode(config)
+        let obj = (try JSONSerialization.jsonObject(with: encoded) as? [String: Any]) ?? [:]
+        struct Res: Decodable { let reachable: Bool }
+        let _: Res = try await call("test_sync_connection", payload: obj)
+    }
+
+    func generateSyncEncryptionKey() async throws -> String {
+        struct Res: Decodable { let key: String }
+        let res: Res = try await call("generate_sync_encryption_key")
+        return res.key
+    }
+
+    func importSyncPairing(uri: String, deviceName: String? = nil) async throws -> S3SyncConfig {
+        var payload: [String: Any] = [
+            "uri": uri,
+            "media_policy": MediaSyncPolicy.onDemand.rawValue,
+        ]
+        if let deviceName, !deviceName.isEmpty {
+            payload["device_name"] = deviceName
+        }
+        return try await call("import_sync_pairing", payload: payload)
+    }
+
+    func syncNow(dryRun: Bool = false, compact: Bool = false) async throws -> SyncReport {
+        try await call("sync_now", payload: ["dry_run": dryRun, "compact": compact])
+    }
+
     func stats() async throws -> WorkspaceStats {
         try await call("stats")
     }

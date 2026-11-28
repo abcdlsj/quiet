@@ -21,9 +21,14 @@ import type {
   RecentViewEntry,
   RecordRecentViewInput,
   ReviewMode,
+  S3SyncConfig,
   SearchResponse,
   StreamListOptions,
   StreamListResult,
+  SyncOptions,
+  SyncPairingPayload,
+  SyncReport,
+  SyncStatus,
   ViewQuerySpec,
   WorkspaceChangeEvent,
   WorkspaceInfoResponse,
@@ -262,6 +267,45 @@ export const api = {
 
   openDefaultAppSettings(): Promise<void> {
     return invoke<void>("open_default_app_settings");
+  },
+
+  getSyncStatus(): Promise<SyncStatus> {
+    return invoke<SyncStatus>("get_sync_status");
+  },
+
+  getSyncConfig(): Promise<S3SyncConfig | null> {
+    return invoke<S3SyncConfig | null>("get_sync_config");
+  },
+
+  saveSyncConfig(config: S3SyncConfig): Promise<S3SyncConfig> {
+    return invoke<S3SyncConfig>("save_sync_config", { config });
+  },
+
+  clearSyncConfig(): Promise<void> {
+    return invoke<void>("clear_sync_config");
+  },
+
+  testSyncConnection(config: S3SyncConfig): Promise<void> {
+    return invoke<void>("test_sync_connection", { config });
+  },
+
+  generateSyncEncryptionKey(): Promise<string> {
+    return invoke<string>("generate_sync_encryption_key");
+  },
+
+  exportSyncPairing(): Promise<SyncPairingPayload> {
+    return invoke<SyncPairingPayload>("export_sync_pairing");
+  },
+
+  importSyncPairing(uri: string, deviceName?: string): Promise<S3SyncConfig> {
+    return invoke<S3SyncConfig>("import_sync_pairing", {
+      uri,
+      deviceName: deviceName ?? null,
+    });
+  },
+
+  runSyncNow(options?: SyncOptions): Promise<SyncReport> {
+    return invoke<SyncReport>("run_sync_now", { options: options ?? null });
   },
 
   onDragDropHover(handler: (hovering: boolean) => void): Promise<UnlistenFn> {

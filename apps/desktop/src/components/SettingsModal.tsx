@@ -44,6 +44,7 @@ import {
 import { DEFAULT_TABS_ENABLED } from "../settings/tabs";
 import { CustomSelect } from "./CustomSelect";
 import { PageTreePicker } from "./PageTreePicker";
+import { SyncSettingsSection } from "./SyncSettingsSection";
 import { ICON, ICON_SM, ICON_STROKE } from "../ui/icons";
 import { MODAL_EXIT_MS } from "../state/motion";
 import { usePresence } from "../state/usePresence";
@@ -341,6 +342,8 @@ export function SettingsModal({
               <p className="settings-preview-body">{PREVIEW_TEXT}</p>
             </div>
           </section>
+
+          <SyncSettingsSection open={open} />
 
           <section className="settings-section" aria-labelledby="settings-system">
             <h3 id="settings-system" className="settings-section-title">

@@ -15,6 +15,8 @@ pub mod history;
 pub mod inbox;
 pub mod index;
 pub mod model;
+pub mod order;
+pub mod sync;
 pub mod watcher;
 pub mod workspace;
 
@@ -34,5 +36,9 @@ pub use model::{
     StreamListOptions, StreamListResult, UnprocessedItem, UpdateDocumentOptions, ViewQuerySpec,
     WorkspaceChangeEvent, WorkspaceStats,
 };
+pub use sync::{
+    MediaSyncPolicy, S3SyncConfig, SyncConflict, SyncOptions, SyncPairingPayload, SyncReport,
+    SyncStatus,
+};
 pub use watcher::WorkspaceWatcher;
-pub use workspace::{resolve_workspace_dir, Workspace};
+pub use workspace::{resolve_workspace_dir, resolve_workspace_state_dir, Workspace};

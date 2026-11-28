@@ -46,36 +46,83 @@ pub fn resolve_workspace_dir(explicit: Option<&Path>) -> PathBuf {
     PathBuf::from("./quiet-workspace")
 }
 
+/// Resolves the device-local state directory (`index.db`, `recent.json`, `followed.json`, `sync/`)
+/// outside the synced workspace root so iCloud Drive, Syncthing, and Git never touch SQLite WAL files.
+pub fn resolve_workspace_state_dir(canonical_root: &Path) -> PathBuf {
+    let hash = blake3_hex(canonical_root.to_string_lossy().as_bytes());
+    let key = &hash[..16];
+
+    if let Ok(explicit) = std::env::var("QUIET_STATE_DIR") {
+        let trimmed = explicit.trim();
+        if !trimmed.is_empty() {
+            return PathBuf::from(trimmed).join(key);
+        }
+    }
+
+    // Isolate temp/test workspaces inside system temp dir so tests never pollute user app data.
+    let temp_root = fs::canonicalize(std::env::temp_dir()).unwrap_or_else(|_| std::env::temp_dir());
+    if canonical_root.starts_with(&temp_root) || canonical_root.starts_with(std::env::temp_dir()) {
+        return temp_root.join(".quiet-state").join(key);
+    }
+
+    if let Some(data_dir) = dirs::data_local_dir() {
+        return data_dir.join("app.quiet").join("workspaces").join(key);
+    }
+
+    canonical_root.join(".internal")
+}
+
 /// Primary handle to a local Quiet workspace (`DESIGN.md` §3.1).
 ///
 /// Safe to share across threads (`Arc<Workspace>`); SQLite access is serialized
 /// via an internal mutex while keeping reads sub-millisecond in WAL mode.
 pub struct Workspace {
     root: PathBuf,
+    state_dir: PathBuf,
     db_path: PathBuf,
     db: Mutex<IndexDb>,
     self_write_guard: Arc<SelfWriteGuard>,
-    /// Serializes read-modify-write updates to `.internal/*.json` state files.
+    /// Serializes read-modify-write updates to local state files (`recent.json`, `followed.json`, etc.).
     internal_state_lock: Mutex<()>,
+    /// Serializes cross-device sync cycles per workspace.
+    sync_lock: Mutex<()>,
 }
 
 impl Workspace {
     /// Opens an existing or new workspace, ensuring the physical directory contract
-    /// exists and opening `.internal/index.db` without blocking on a full disk scan.
+    /// exists and opening the externalized local `index.db` without blocking on a full disk scan.
     pub fn open(root: impl AsRef<Path>) -> Result<Self> {
+        let root = root.as_ref().to_path_buf();
+        ensure_workspace_dirs(&root)?;
+        let canonical_root = fs::canonicalize(&root).unwrap_or(root);
+        let state_dir = resolve_workspace_state_dir(&canonical_root);
+        Self::open_with_state_dir(canonical_root, state_dir)
+    }
+
+    /// Opens a workspace using an explicit device-local state directory.
+    pub fn open_with_state_dir(
+        root: impl AsRef<Path>,
+        state_dir: impl AsRef<Path>,
+    ) -> Result<Self> {
         let root = root.as_ref().to_path_buf();
         ensure_workspace_dirs(&root)?;
 
         let canonical_root = fs::canonicalize(&root).unwrap_or(root);
-        let db_path = canonical_root.join(".internal").join("index.db");
+        let state_dir = state_dir.as_ref().to_path_buf();
+        fs::create_dir_all(state_dir.join("sync").join("base"))?;
+        migrate_legacy_internal_state(&canonical_root, &state_dir);
+
+        let db_path = state_dir.join("index.db");
         let db = IndexDb::open(&db_path)?;
 
         Ok(Self {
             root: canonical_root,
+            state_dir,
             db_path,
             db: Mutex::new(db),
             self_write_guard: Arc::new(SelfWriteGuard::new()),
             internal_state_lock: Mutex::new(()),
+            sync_lock: Mutex::new(()),
         })
     }
 
@@ -90,6 +137,11 @@ impl Workspace {
         &self.root
     }
 
+    /// Device-local derived state directory (stored outside the synced workspace root).
+    pub fn state_dir(&self) -> &Path {
+        &self.state_dir
+    }
+
     pub fn self_write_guard(&self) -> Arc<SelfWriteGuard> {
         Arc::clone(&self.self_write_guard)
     }
@@ -98,6 +150,10 @@ impl Workspace {
         self.internal_state_lock
             .lock()
             .expect("internal state mutex poisoned")
+    }
+
+    pub(crate) fn lock_sync(&self) -> std::sync::MutexGuard<'_, ()> {
+        self.sync_lock.lock().expect("sync mutex poisoned")
     }
 
     pub(crate) fn record_by_id(&self, id: &str) -> Result<Option<DocumentRecord>> {
@@ -1107,14 +1163,14 @@ impl Workspace {
 
     pub(crate) fn write_order_json(&self, dir_rel: &str, order: &[String]) -> Result<()> {
         let rel_path = format!("{dir_rel}/_order.json");
-        let json = serde_json::to_string_pretty(order)?;
-        let bytes = format!("{json}\n");
-        atomic_write_bytes(
-            &self.root,
-            &rel_path,
-            bytes.as_bytes(),
-            Some(&self.self_write_guard),
-        )?;
+        let abs = self.root.join(&rel_path);
+        let mut order_file = fs::read_to_string(&abs)
+            .map(|raw| crate::order::OrderFile::parse_str(&raw))
+            .unwrap_or_default();
+        let hlc_stamp = crate::order::default_order_hlc("local");
+        order_file.apply_ordered_list(order, &hlc_stamp);
+        let bytes = order_file.to_pretty_bytes()?;
+        atomic_write_bytes(&self.root, &rel_path, &bytes, Some(&self.self_write_guard))?;
         Ok(())
     }
 
@@ -1440,8 +1496,23 @@ fn ensure_workspace_dirs(root: &Path) -> Result<()> {
     fs::create_dir_all(root.join("thread"))?;
     fs::create_dir_all(root.join("pages"))?;
     fs::create_dir_all(root.join("assets"))?;
-    fs::create_dir_all(root.join(".internal").join("sync_base"))?;
     Ok(())
+}
+
+/// One-time non-destructive migration of legacy `<root>/.internal/{recent,followed}.json`
+/// into the externalized device-local `state_dir`.
+fn migrate_legacy_internal_state(root: &Path, state_dir: &Path) {
+    let legacy_dir = root.join(".internal");
+    if !legacy_dir.is_dir() || legacy_dir == state_dir {
+        return;
+    }
+    for file in ["recent.json", "followed.json"] {
+        let src = legacy_dir.join(file);
+        let dst = state_dir.join(file);
+        if src.is_file() && !dst.exists() {
+            let _ = fs::copy(&src, &dst);
+        }
+    }
 }
 
 pub fn classify_rel_path(rel_path: &str) -> Option<DocumentKind> {
@@ -1636,7 +1707,7 @@ fn load_order_json(dir: &Path) -> Vec<String> {
     let Ok(text) = fs::read_to_string(path) else {
         return Vec::new();
     };
-    serde_json::from_str::<Vec<String>>(&text).unwrap_or_default()
+    crate::order::OrderFile::parse_str(&text).ordered_names()
 }
 
 fn sanitize_extension(ext: &str) -> String {

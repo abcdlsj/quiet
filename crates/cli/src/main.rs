@@ -10,6 +10,10 @@ use chrono::{Duration, Utc};
 use clap::{CommandFactory, Parser, Subcommand};
 use quiet_core::external::validate_markdown_file;
 use quiet_core::frontmatter::RESERVED_FRONTMATTER_KEYS;
+use quiet_core::sync::{
+    default_device_name, generate_device_id, generate_encryption_key, MediaSyncPolicy,
+    S3SyncConfig, SyncOptions, DEFAULT_MEDIA_CACHE_MAX_BYTES, DEFAULT_POLL_INTERVAL_SECS,
+};
 use quiet_core::workspace::{ms_to_rfc3339, parse_timestamp_ms};
 use quiet_core::{
     resolve_workspace_dir, AddStreamOptions, CreatePageOptions, DocumentRecord, PageTreeNode,
@@ -221,8 +225,32 @@ enum Commands {
         json: bool,
     },
 
-    /// Synchronize workspace via CAS-Sync (scheduled for M3)
-    Sync,
+    /// Synchronize workspace via Log-Structured CAS over Cloudflare R2 / S3
+    #[command(after_long_help = help::SYNC_AFTER_HELP)]
+    Sync {
+        /// Preview sync actions without modifying disk or remote bucket
+        #[arg(long)]
+        dry_run: bool,
+
+        /// Force snapshot compaction of remote ops after syncing
+        #[arg(long)]
+        compact: bool,
+
+        /// Pull remote changes without pushing local edits
+        #[arg(long, conflicts_with = "push_only")]
+        pull_only: bool,
+
+        /// Push local edits without pulling remote ops
+        #[arg(long, conflicts_with = "pull_only")]
+        push_only: bool,
+
+        /// Emit structured JSON output
+        #[arg(long)]
+        json: bool,
+
+        #[command(subcommand)]
+        action: Option<SyncCommand>,
+    },
 
     /// Open a Markdown file in the Quiet desktop app (shorthand: `quiet <file>`)
     #[command(after_long_help = help::OPEN_AFTER_HELP)]
@@ -306,6 +334,95 @@ enum PageCommand {
         #[arg(long)]
         parent: Option<String>,
     },
+}
+
+#[derive(Debug, Subcommand)]
+enum SyncCommand {
+    /// Configure Cloudflare R2 or S3-compatible sync for this workspace
+    Init {
+        /// Provider hint (`r2`, `s3`, `oss`, `minio`, `custom`)
+        #[arg(long, default_value = "r2")]
+        provider: String,
+
+        /// Full HTTPS endpoint URL (e.g. https://<account_id>.r2.cloudflarestorage.com)
+        #[arg(long)]
+        endpoint: String,
+
+        /// S3 region (`auto` for Cloudflare R2)
+        #[arg(long, default_value = "auto")]
+        region: String,
+
+        /// Bucket name
+        #[arg(long)]
+        bucket: String,
+
+        /// Optional key prefix inside the bucket
+        #[arg(long, default_value = "")]
+        prefix: String,
+
+        /// Use virtual-hosted style URLs instead of path-style
+        #[arg(long)]
+        virtual_host_style: bool,
+
+        /// Access Key ID (or set QUIET_SYNC_ACCESS_KEY_ID)
+        #[arg(long, env = "QUIET_SYNC_ACCESS_KEY_ID")]
+        access_key: String,
+
+        /// Secret Access Key (or set QUIET_SYNC_SECRET_ACCESS_KEY)
+        #[arg(long, env = "QUIET_SYNC_SECRET_ACCESS_KEY")]
+        secret_key: String,
+
+        /// Generate a fresh 32-byte XChaCha20-Poly1305 E2EE key
+        #[arg(long, conflicts_with = "encryption_key")]
+        encrypt: bool,
+
+        /// Supply an existing 32-byte base64url E2EE key (or set QUIET_SYNC_ENCRYPTION_KEY)
+        #[arg(long, env = "QUIET_SYNC_ENCRYPTION_KEY")]
+        encryption_key: Option<String>,
+
+        /// Media download policy: `eager` (desktop/CLI) or `on_demand` (mobile)
+        #[arg(long, default_value = "eager")]
+        media_policy: String,
+
+        /// Human-readable device name used in conflict copies
+        #[arg(long)]
+        device_name: Option<String>,
+
+        /// Skip live bucket connectivity test
+        #[arg(long)]
+        no_test: bool,
+    },
+
+    /// Inspect sync configuration, pending local changes, and recent conflicts
+    Status {
+        /// Emit structured JSON output
+        #[arg(long)]
+        json: bool,
+    },
+
+    /// Export a `quiet-sync://v1/...` pairing URI for mobile or secondary devices
+    ExportUri {
+        /// Also emit JSON including inline SVG QR code
+        #[arg(long)]
+        json: bool,
+    },
+
+    /// Import a `quiet-sync://v1/...` pairing URI and save it for this workspace
+    ImportUri {
+        /// Pairing URI (`quiet-sync://v1/...`)
+        uri: String,
+
+        /// Human-readable device name
+        #[arg(long)]
+        device_name: Option<String>,
+
+        /// Media download policy: `eager` or `on_demand`
+        #[arg(long, default_value = "eager")]
+        media_policy: String,
+    },
+
+    /// Remove saved sync configuration from this device (never deletes remote or local notes)
+    Reset,
 }
 
 #[derive(Debug, Subcommand)]
@@ -871,13 +988,224 @@ fn run(cli: Cli) -> Result<ExitCode, Box<dyn std::error::Error>> {
                 println!("Index DB:  {} bytes", stats.index_bytes);
             }
         }
-        Commands::Sync => {
-            eprintln!("quiet sync (CAS-Sync over S3/R2) is scheduled for Milestone M3.");
+        Commands::Sync {
+            dry_run,
+            compact,
+            pull_only,
+            push_only,
+            json,
+            action,
+        } => {
+            let ws = Workspace::open(&ws_root)?;
+            match action {
+                Some(SyncCommand::Init {
+                    provider,
+                    endpoint,
+                    region,
+                    bucket,
+                    prefix,
+                    virtual_host_style,
+                    access_key,
+                    secret_key,
+                    encrypt,
+                    encryption_key,
+                    media_policy,
+                    device_name,
+                    no_test,
+                }) => {
+                    let policy = parse_media_policy(&media_policy)?;
+                    let resolved_key = if encrypt {
+                        Some(generate_encryption_key())
+                    } else {
+                        encryption_key.filter(|k| !k.trim().is_empty())
+                    };
+                    let cfg = S3SyncConfig {
+                        provider,
+                        endpoint,
+                        region,
+                        bucket,
+                        prefix,
+                        force_path_style: !virtual_host_style,
+                        access_key_id: access_key,
+                        secret_access_key: secret_key,
+                        encryption_key: resolved_key,
+                        media_policy: policy,
+                        media_cache_max_bytes: DEFAULT_MEDIA_CACHE_MAX_BYTES,
+                        device_name: device_name.unwrap_or_else(default_device_name),
+                        device_id: generate_device_id(),
+                        enabled: true,
+                        poll_interval_secs: DEFAULT_POLL_INTERVAL_SECS,
+                    }
+                    .normalized_and_validated()?;
+
+                    if !no_test {
+                        ws.test_sync_connection(&cfg)?;
+                    }
+                    let saved = ws.save_sync_config(&cfg)?;
+                    let summary = serde_json::json!({
+                        "configured": true,
+                        "provider": saved.provider,
+                        "endpoint": saved.endpoint,
+                        "bucket": saved.bucket,
+                        "prefix": saved.prefix,
+                        "encrypted": saved.encryption_key.is_some(),
+                        "media_policy": saved.media_policy,
+                        "device_name": saved.device_name,
+                        "device_id": saved.device_id,
+                    });
+                    if json {
+                        println!("{}", serde_json::to_string_pretty(&summary)?);
+                    } else {
+                        println!(
+                            "Configured {} sync ({}/{}) · E2EE: {}",
+                            saved.provider.to_uppercase(),
+                            saved.endpoint,
+                            saved.bucket,
+                            if saved.encryption_key.is_some() {
+                                "enabled"
+                            } else {
+                                "off"
+                            }
+                        );
+                        println!(
+                            "Run `quiet sync` to synchronize or `quiet sync export-uri` to pair iPhone."
+                        );
+                    }
+                }
+                Some(SyncCommand::Status { json: sub_json }) => {
+                    let status = ws.sync_status()?;
+                    if json || sub_json {
+                        println!("{}", serde_json::to_string_pretty(&status)?);
+                    } else if !status.configured {
+                        println!("Sync: not configured");
+                        println!("State dir: {}", status.state_dir);
+                        println!("Run `quiet sync init --endpoint <R2_ENDPOINT> --bucket <BUCKET> --access-key <ID> --secret-key <KEY> --encrypt` to set up.");
+                    } else {
+                        println!(
+                            "Sync: {} ({} · {}/{})",
+                            if status.enabled { "enabled" } else { "paused" },
+                            status.provider.as_deref().unwrap_or("s3").to_uppercase(),
+                            status.endpoint.as_deref().unwrap_or(""),
+                            status.bucket.as_deref().unwrap_or(""),
+                        );
+                        println!(
+                            "Device: {} ({}) · E2EE: {} · Media: {:?}",
+                            status.device_name.as_deref().unwrap_or(""),
+                            status.device_id.as_deref().unwrap_or(""),
+                            if status.encrypted { "on" } else { "off" },
+                            status.media_policy,
+                        );
+                        println!(
+                            "Tracked: {} files, {} remote assets ({} cached), {} pending local changes",
+                            status.tracked_files,
+                            status.remote_assets,
+                            status.cached_assets,
+                            status.pending_local_changes,
+                        );
+                        if let Some(ms) = status.last_sync_ms {
+                            println!("Last sync: {}", ms_to_rfc3339(ms));
+                        }
+                        if let Some(err) = &status.last_error {
+                            println!("Last error: {err}");
+                        }
+                        if !status.recent_conflicts.is_empty() {
+                            println!("Recent conflicts: {}", status.recent_conflicts.len());
+                        }
+                    }
+                }
+                Some(SyncCommand::ExportUri { json: sub_json }) => {
+                    let payload = ws.export_sync_pairing()?;
+                    if json || sub_json {
+                        println!("{}", serde_json::to_string_pretty(&payload)?);
+                    } else {
+                        println!("{}", payload.uri);
+                    }
+                }
+                Some(SyncCommand::ImportUri {
+                    uri,
+                    device_name,
+                    media_policy,
+                }) => {
+                    let policy = parse_media_policy(&media_policy)?;
+                    let saved = ws.import_sync_pairing(&uri, device_name.as_deref(), policy)?;
+                    if json {
+                        println!(
+                            "{}",
+                            serde_json::to_string_pretty(&serde_json::json!({
+                                "configured": true,
+                                "provider": saved.provider,
+                                "endpoint": saved.endpoint,
+                                "bucket": saved.bucket,
+                                "encrypted": saved.encryption_key.is_some(),
+                                "device_name": saved.device_name,
+                                "device_id": saved.device_id,
+                            }))?
+                        );
+                    } else {
+                        println!(
+                            "Imported {} sync ({}/{}) for device `{}`.",
+                            saved.provider.to_uppercase(),
+                            saved.endpoint,
+                            saved.bucket,
+                            saved.device_name
+                        );
+                    }
+                }
+                Some(SyncCommand::Reset) => {
+                    ws.clear_sync_config()?;
+                    if json {
+                        println!("{}", serde_json::json!({ "cleared": true }));
+                    } else {
+                        println!("Cleared local sync configuration.");
+                    }
+                }
+                None => {
+                    let report = ws.sync_now(&SyncOptions {
+                        dry_run,
+                        compact,
+                        pull_only,
+                        push_only,
+                    })?;
+                    if json {
+                        println!("{}", serde_json::to_string_pretty(&report)?);
+                    } else {
+                        let prefix = if report.dry_run { "[dry-run] " } else { "" };
+                        println!(
+                            "{prefix}Synced in {} ms — pulled {} files ({} deletes, {} assets, {} merged), pushed {} files ({} deletes, {} assets){}",
+                            report.elapsed_ms,
+                            report.pulled_files,
+                            report.pulled_deletes,
+                            report.pulled_assets,
+                            report.auto_merged,
+                            report.pushed_files,
+                            report.pushed_deletes,
+                            report.pushed_assets,
+                            if report.compacted { " · compacted snapshot" } else { "" },
+                        );
+                        for conflict in &report.conflicts {
+                            println!(
+                                "  conflict: {} -> preserved sibling copy {}",
+                                conflict.rel_path, conflict.conflict_copy_path
+                            );
+                        }
+                    }
+                }
+            }
         }
         Commands::Open { .. } => unreachable!("handled above"),
     }
 
     Ok(ExitCode::SUCCESS)
+}
+
+fn parse_media_policy(raw: &str) -> Result<MediaSyncPolicy, Box<dyn std::error::Error>> {
+    match raw.trim().to_ascii_lowercase().as_str() {
+        "eager" => Ok(MediaSyncPolicy::Eager),
+        "on_demand" | "on-demand" | "lazy" => Ok(MediaSyncPolicy::OnDemand),
+        other => {
+            Err(format!("invalid --media-policy `{other}` (use `eager` or `on_demand`)").into())
+        }
+    }
 }
 
 fn resolve_optional_body(

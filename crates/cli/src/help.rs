@@ -33,9 +33,10 @@ WORKSPACE LAYOUT & FORMAT CONTRACT:
       images with `quiet asset add <file> --json` and reference the returned
       `rel_path` as `![alt](assets/<shard>/<hash>.<ext>)`.
 
-  .internal/index.db
-      Derived SQLite WAL + FTS5 (CJK & Pinyin) index. Rebuild any time after
-      direct or bulk filesystem writes with `quiet reindex`.
+  Local derived state (stored outside the workspace root in OS app data):
+      SQLite WAL + FTS5 (CJK & Pinyin) index, recent history, and sync state
+      live outside the workspace folder so iCloud Drive, Syncthing, and Git
+      never touch database files. Rebuild any time with `quiet reindex`.
 
 MARKDOWN & FRONTMATTER FORMATS:
   YAML Frontmatter (`---` delimited, optional):
@@ -329,3 +330,28 @@ BEHAVIOR:
 EXAMPLES:
   quiet open notes/draft.md
   quiet notes/draft.md";
+
+pub const SYNC_AFTER_HELP: &str = "\
+OVERVIEW:
+  Lock-free Log-Structured CAS synchronization over Cloudflare R2 or any
+  S3-compatible object storage (AWS S3, MinIO, Aliyun OSS, Tencent COS).
+  Supports optional XChaCha20-Poly1305 client-side E2EE, semantic 3-way merge,
+  and one-scan mobile pairing via `quiet-sync://v1/...`.
+
+EXAMPLES:
+  # Configure Cloudflare R2 with end-to-end encryption
+  quiet sync init \\
+    --provider r2 \\
+    --endpoint https://<account_id>.r2.cloudflarestorage.com \\
+    --bucket quiet-vault \\
+    --access-key <ACCESS_KEY_ID> \\
+    --secret-key <SECRET_ACCESS_KEY> \\
+    --encrypt
+
+  # Run an incremental sync (or preview with --dry-run)
+  quiet sync
+  quiet sync --dry-run --json
+
+  # Inspect status or export pairing URI for iPhone / another Mac
+  quiet sync status --json
+  quiet sync export-uri";

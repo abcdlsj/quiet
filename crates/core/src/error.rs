@@ -31,4 +31,7 @@ pub enum QuietError {
 
     #[error("internal FTS5 tokenizer initialization failed: {0}")]
     FtsInit(String),
+
+    #[error("sync error: {0}")]
+    Sync(String),
 }

@@ -13,7 +13,7 @@ use crate::error::Result;
 use crate::fs_atomic::atomic_write_bytes;
 use crate::workspace::Workspace;
 
-const RECENT_VIEWS_REL_PATH: &str = ".internal/recent.json";
+const RECENT_VIEWS_FILE: &str = "recent.json";
 /// Maximum number of recently viewed items persisted per workspace.
 pub const MAX_RECENT_VIEWS: usize = 30;
 
@@ -102,7 +102,7 @@ impl Workspace {
     }
 
     fn load_recent_views_unlocked(&self) -> Vec<RecentViewEntry> {
-        let abs = self.root().join(RECENT_VIEWS_REL_PATH);
+        let abs = self.state_dir().join(RECENT_VIEWS_FILE);
         let Ok(text) = fs::read_to_string(abs) else {
             return Vec::new();
         };
@@ -111,7 +111,7 @@ impl Workspace {
 
     fn save_recent_views_unlocked(&self, entries: &[RecentViewEntry]) -> Result<()> {
         let json = serde_json::to_vec_pretty(entries)?;
-        atomic_write_bytes(self.root(), RECENT_VIEWS_REL_PATH, &json, None)?;
+        atomic_write_bytes(self.state_dir(), RECENT_VIEWS_FILE, &json, None)?;
         Ok(())
     }
 

@@ -9,6 +9,10 @@ const mockGetDefaultMarkdownStatus = vi.fn();
 const mockSetDefaultMarkdownHandler = vi.fn();
 const mockOpenDefaultAppSettings = vi.fn();
 const mockOpenExternalUrl = vi.fn();
+const mockGetSyncStatus = vi.fn();
+const mockGetSyncConfig = vi.fn();
+const mockExportSyncPairing = vi.fn();
+const mockRunSyncNow = vi.fn();
 
 vi.mock("../api", () => ({
   api: {
@@ -16,6 +20,10 @@ vi.mock("../api", () => ({
     setDefaultMarkdownHandler: (...args: unknown[]) => mockSetDefaultMarkdownHandler(...args),
     openDefaultAppSettings: (...args: unknown[]) => mockOpenDefaultAppSettings(...args),
     openExternalUrl: (...args: unknown[]) => mockOpenExternalUrl(...args),
+    getSyncStatus: (...args: unknown[]) => mockGetSyncStatus(...args),
+    getSyncConfig: (...args: unknown[]) => mockGetSyncConfig(...args),
+    exportSyncPairing: (...args: unknown[]) => mockExportSyncPairing(...args),
+    runSyncNow: (...args: unknown[]) => mockRunSyncNow(...args),
   },
 }));
 
@@ -36,6 +44,46 @@ beforeEach(() => {
   });
   mockOpenDefaultAppSettings.mockResolvedValue(undefined);
   mockOpenExternalUrl.mockResolvedValue(undefined);
+  mockGetSyncStatus.mockResolvedValue({
+    configured: false,
+    enabled: false,
+    provider: null,
+    endpoint: null,
+    bucket: null,
+    encrypted: false,
+    media_policy: "eager",
+    device_name: null,
+    device_id: null,
+    last_sync_ms: null,
+    last_error: null,
+    tracked_files: 0,
+    remote_assets: 0,
+    cached_assets: 0,
+    applied_ops: 0,
+    pending_local_changes: 0,
+    state_dir: "/tmp/state",
+    recent_conflicts: [],
+  });
+  mockGetSyncConfig.mockResolvedValue(null);
+  mockExportSyncPairing.mockResolvedValue({
+    uri: "quiet-sync://v1/test",
+    qr_svg: "<svg></svg>",
+    encrypted: true,
+  });
+  mockRunSyncNow.mockResolvedValue({
+    pulled_ops: 1,
+    pulled_files: 2,
+    pulled_deletes: 0,
+    pulled_assets: 0,
+    auto_merged: 0,
+    conflicts: [],
+    pushed_files: 1,
+    pushed_deletes: 0,
+    pushed_assets: 0,
+    compacted: false,
+    dry_run: false,
+    elapsed_ms: 42,
+  });
 });
 
 afterEach(() => {
@@ -44,6 +92,10 @@ afterEach(() => {
   mockSetDefaultMarkdownHandler.mockReset();
   mockOpenDefaultAppSettings.mockReset();
   mockOpenExternalUrl.mockReset();
+  mockGetSyncStatus.mockReset();
+  mockGetSyncConfig.mockReset();
+  mockExportSyncPairing.mockReset();
+  mockRunSyncNow.mockReset();
 });
 
 function renderSettings(feedName: string, onChangeFeedName = vi.fn()) {
@@ -240,5 +292,44 @@ describe("Settings about section", () => {
     const ghBtn = screen.getByRole("button", { name: /GitHub · abcdlsj\/quiet/ });
     fireEvent.click(ghBtn);
     expect(mockOpenExternalUrl).toHaveBeenCalledWith("https://github.com/abcdlsj/quiet");
+  });
+});
+
+describe("Settings sync section", () => {
+  it("shows Sync now and QR pairing controls when Cloudflare R2 sync is configured", async () => {
+    mockGetSyncStatus.mockResolvedValue({
+      configured: true,
+      enabled: true,
+      provider: "r2",
+      endpoint: "https://acct.r2.cloudflarestorage.com",
+      bucket: "quiet-vault",
+      encrypted: true,
+      media_policy: "eager",
+      device_name: "Mac",
+      device_id: "mac01",
+      last_sync_ms: 1732761600000,
+      last_error: null,
+      tracked_files: 12,
+      remote_assets: 3,
+      cached_assets: 3,
+      applied_ops: 4,
+      pending_local_changes: 0,
+      state_dir: "/tmp/state",
+      recent_conflicts: [],
+    });
+
+    renderSettings("Thread");
+    const syncBtn = await screen.findByRole("button", { name: /Sync now/ });
+    fireEvent.click(syncBtn);
+    await waitFor(() => {
+      expect(mockRunSyncNow).toHaveBeenCalledTimes(1);
+    });
+
+    const pairBtn = screen.getByRole("button", { name: /Pair iPhone/ });
+    fireEvent.click(pairBtn);
+    await waitFor(() => {
+      expect(mockExportSyncPairing).toHaveBeenCalledTimes(1);
+      expect(screen.getByLabelText("Sync pairing QR code")).toBeTruthy();
+    });
   });
 });

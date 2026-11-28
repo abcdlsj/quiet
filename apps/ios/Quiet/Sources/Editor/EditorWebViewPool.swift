@@ -79,8 +79,12 @@ private final class BundleSchemeHandler: NSObject, WKURLSchemeHandler {
 
 /// Serves workspace images directly from disk (`assets/<shard>/<hash>.<ext>`)
 /// via `quiet-asset://localhost/...` with zero base64 overhead (`DESIGN.md` §8.1).
+/// When an image is not yet locally cached in iOS `on_demand` sync mode, transparently
+/// fetches it from Cloudflare R2 / S3 off the main thread and caches it with LRU eviction.
 private final class WorkspaceAssetSchemeHandler: NSObject, WKURLSchemeHandler {
     weak var client: QuietCoreClient?
+    private let lock = NSLock()
+    private var activeTasks: [ObjectIdentifier: Task<Void, Never>] = [:]
 
     func webView(_ webView: WKWebView, start urlSchemeTask: WKURLSchemeTask) {
         guard let url = urlSchemeTask.request.url, let client else {
@@ -89,13 +93,53 @@ private final class WorkspaceAssetSchemeHandler: NSObject, WKURLSchemeHandler {
         }
 
         let rel = url.path.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
-        guard let absPath = client.resolveAssetPathSync(rel),
-              let data = try? Data(contentsOf: URL(fileURLWithPath: absPath))
-        else {
-            urlSchemeTask.didFailWithError(URLError(.fileDoesNotExist))
+
+        // Fast path: already cached on disk.
+        if let absPath = client.resolveAssetPathSync(rel),
+           let data = try? Data(contentsOf: URL(fileURLWithPath: absPath))
+        {
+            deliverAsset(data: data, absPath: absPath, url: url, task: urlSchemeTask)
             return
         }
 
+        // On-demand remote fetch off the main thread (never blocks WKWebView UI).
+        let taskId = ObjectIdentifier(urlSchemeTask)
+        let fetchTask = Task.detached(priority: .userInitiated) { [weak self] in
+            guard let self else { return }
+            let absPath = await client.ensureAssetAvailable(rel)
+            await MainActor.run {
+                guard self.removeTask(taskId) != nil else { return }
+                guard let absPath,
+                      let data = try? Data(contentsOf: URL(fileURLWithPath: absPath))
+                else {
+                    urlSchemeTask.didFailWithError(URLError(.fileDoesNotExist))
+                    return
+                }
+                self.deliverAsset(data: data, absPath: absPath, url: url, task: urlSchemeTask)
+            }
+        }
+        storeTask(fetchTask, for: taskId)
+    }
+
+    func webView(_ webView: WKWebView, stop urlSchemeTask: WKURLSchemeTask) {
+        let taskId = ObjectIdentifier(urlSchemeTask)
+        removeTask(taskId)?.cancel()
+    }
+
+    private func storeTask(_ task: Task<Void, Never>, for id: ObjectIdentifier) {
+        lock.lock()
+        activeTasks[id] = task
+        lock.unlock()
+    }
+
+    @discardableResult
+    private func removeTask(_ id: ObjectIdentifier) -> Task<Void, Never>? {
+        lock.lock()
+        defer { lock.unlock() }
+        return activeTasks.removeValue(forKey: id)
+    }
+
+    private func deliverAsset(data: Data, absPath: String, url: URL, task: WKURLSchemeTask) {
         let ext = (absPath as NSString).pathExtension.lowercased()
         let mime: String = switch ext {
         case "png": "image/png"
@@ -119,12 +163,10 @@ private final class WorkspaceAssetSchemeHandler: NSObject, WKURLSchemeHandler {
                 "Access-Control-Allow-Origin": "*",
             ]
         )!
-        urlSchemeTask.didReceive(response)
-        urlSchemeTask.didReceive(data)
-        urlSchemeTask.didFinish()
+        task.didReceive(response)
+        task.didReceive(data)
+        task.didFinish()
     }
-
-    func webView(_ webView: WKWebView, stop urlSchemeTask: WKURLSchemeTask) {}
 }
 
 struct EditorBridgeCallbacks {

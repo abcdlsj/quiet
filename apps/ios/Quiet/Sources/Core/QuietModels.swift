@@ -1,4 +1,5 @@
 import Foundation
+import UIKit
 
 enum DocumentKind: String, Codable, Hashable {
     case stream
@@ -285,4 +286,151 @@ struct RecentViewEntry: Codable, Identifiable, Hashable {
 enum QuietRoute: Hashable {
     case document(id: String)
     case pageFolder(pageId: String)
+}
+
+enum MediaSyncPolicy: String, Codable, CaseIterable, Identifiable {
+    case eager
+    case onDemand = "on_demand"
+
+    var id: String { rawValue }
+    var label: String {
+        switch self {
+        case .eager: return "Eager (all images)"
+        case .onDemand: return "On-demand (1 GB LRU)"
+        }
+    }
+}
+
+struct S3SyncConfig: Codable, Hashable {
+    var provider: String
+    var endpoint: String
+    var region: String
+    var bucket: String
+    var prefix: String
+    var forcePathStyle: Bool
+    var accessKeyId: String
+    var secretAccessKey: String
+    var encryptionKey: String?
+    var mediaPolicy: MediaSyncPolicy
+    var mediaCacheMaxBytes: UInt64
+    var deviceName: String
+    var deviceId: String
+    var enabled: Bool
+    var pollIntervalSecs: UInt64
+
+    enum CodingKeys: String, CodingKey {
+        case provider, endpoint, region, bucket, prefix, enabled
+        case forcePathStyle = "force_path_style"
+        case accessKeyId = "access_key_id"
+        case secretAccessKey = "secret_access_key"
+        case encryptionKey = "encryption_key"
+        case mediaPolicy = "media_policy"
+        case mediaCacheMaxBytes = "media_cache_max_bytes"
+        case deviceName = "device_name"
+        case deviceId = "device_id"
+        case pollIntervalSecs = "poll_interval_secs"
+    }
+
+    static func emptyR2() -> S3SyncConfig {
+        S3SyncConfig(
+            provider: "r2",
+            endpoint: "",
+            region: "auto",
+            bucket: "",
+            prefix: "",
+            forcePathStyle: true,
+            accessKeyId: "",
+            secretAccessKey: "",
+            encryptionKey: nil,
+            mediaPolicy: .onDemand,
+            mediaCacheMaxBytes: 1_073_741_824,
+            deviceName: UIDevice.current.name,
+            deviceId: "",
+            enabled: true,
+            pollIntervalSecs: 60
+        )
+    }
+}
+
+struct SyncConflict: Codable, Hashable, Identifiable {
+    let relPath: String
+    let conflictCopyPath: String
+    let remoteDevice: String
+    let detectedMs: Int64
+
+    var id: String { "\(relPath):\(conflictCopyPath)" }
+
+    enum CodingKeys: String, CodingKey {
+        case relPath = "rel_path"
+        case conflictCopyPath = "conflict_copy_path"
+        case remoteDevice = "remote_device"
+        case detectedMs = "detected_ms"
+    }
+}
+
+struct SyncReport: Codable {
+    let pulledOps: Int
+    let pulledFiles: Int
+    let pulledDeletes: Int
+    let pulledAssets: Int
+    let autoMerged: Int
+    let conflicts: [SyncConflict]
+    let pushedFiles: Int
+    let pushedDeletes: Int
+    let pushedAssets: Int
+    let compacted: Bool
+    let dryRun: Bool
+    let elapsedMs: UInt64
+
+    enum CodingKeys: String, CodingKey {
+        case pulledOps = "pulled_ops"
+        case pulledFiles = "pulled_files"
+        case pulledDeletes = "pulled_deletes"
+        case pulledAssets = "pulled_assets"
+        case autoMerged = "auto_merged"
+        case conflicts
+        case pushedFiles = "pushed_files"
+        case pushedDeletes = "pushed_deletes"
+        case pushedAssets = "pushed_assets"
+        case compacted
+        case dryRun = "dry_run"
+        case elapsedMs = "elapsed_ms"
+    }
+}
+
+struct SyncStatus: Codable, Hashable {
+    let configured: Bool
+    let enabled: Bool
+    let provider: String?
+    let endpoint: String?
+    let bucket: String?
+    let encrypted: Bool
+    let mediaPolicy: MediaSyncPolicy
+    let deviceName: String?
+    let deviceId: String?
+    let lastSyncMs: Int64?
+    let lastError: String?
+    let trackedFiles: Int
+    let remoteAssets: Int
+    let cachedAssets: Int
+    let appliedOps: Int
+    let pendingLocalChanges: Int
+    let stateDir: String
+    let recentConflicts: [SyncConflict]
+
+    enum CodingKeys: String, CodingKey {
+        case configured, enabled, provider, endpoint, bucket, encrypted
+        case mediaPolicy = "media_policy"
+        case deviceName = "device_name"
+        case deviceId = "device_id"
+        case lastSyncMs = "last_sync_ms"
+        case lastError = "last_error"
+        case trackedFiles = "tracked_files"
+        case remoteAssets = "remote_assets"
+        case cachedAssets = "cached_assets"
+        case appliedOps = "applied_ops"
+        case pendingLocalChanges = "pending_local_changes"
+        case stateDir = "state_dir"
+        case recentConflicts = "recent_conflicts"
+    }
 }

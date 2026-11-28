@@ -51,5 +51,7 @@
 	<true/>
 	<key>NSPhotoLibraryUsageDescription</key>
 	<string>Quiet inserts selected photos directly into your local Markdown workspace assets.</string>
+	<key>NSCameraUsageDescription</key>
+	<string>Quiet uses the camera to scan a sync pairing QR code from Quiet Desktop.</string>
 </dict>
 </plist>

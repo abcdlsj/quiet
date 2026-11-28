@@ -8,6 +8,11 @@ struct SettingsSheetView: View {
     @Environment(\.dismiss) private var dismiss
 
     @State private var showFolderPicker = false
+    @State private var showQRScanner = false
+    @State private var showPairingInput = false
+    @State private var showManualSyncForm = false
+    @State private var pairingURI = ""
+    @State private var syncDraft = S3SyncConfig.emptyR2()
     @State private var customFeedName = ""
 
     var body: some View {
@@ -128,8 +133,138 @@ struct SettingsSheetView: View {
                     .foregroundStyle(QuietPalette.inkSecondary)
                 }
 
+                // Sync (Cloudflare R2 / S3)
+                Section("Sync · Cloudflare R2 / S3") {
+                    if let status = store.syncStatus, status.configured {
+                        statRow("Bucket", "\(status.provider?.uppercased() ?? "R2") · \(status.bucket ?? "")")
+                        statRow("Encryption", status.encrypted ? "E2EE On" : "Off")
+                        statRow("Media", status.mediaPolicy.label)
+                        statRow("Tracked", "\(status.trackedFiles) files · \(status.cachedAssets)/\(status.remoteAssets) imgs")
+                        if let ms = status.lastSyncMs {
+                            statRow("Last Sync", QuietFormatting.shortDate(ms))
+                        }
+                        if let err = status.lastError {
+                            Text("Last error: \(err)")
+                                .font(.system(size: 12))
+                                .foregroundStyle(.red)
+                        }
+
+                        Button {
+                            Task { await store.syncNow() }
+                        } label: {
+                            HStack {
+                                Label("Sync Now", systemImage: "arrow.triangle.2.circlepath")
+                                    .foregroundStyle(QuietPalette.inkPrimary)
+                                Spacer()
+                                if store.isSyncing {
+                                    ProgressView().controlSize(.small)
+                                }
+                            }
+                        }
+                        .disabled(store.isSyncing)
+
+                        Button(role: .destructive) {
+                            Task { await store.clearSyncConfig() }
+                        } label: {
+                            Label("Disconnect Sync", systemImage: "link.badge.plus")
+                        }
+                    } else {
+                        Text("Pair with Quiet Desktop via QR code or configure a Cloudflare R2 / S3 bucket. Images stream on demand with a 1 GB LRU cache.")
+                            .font(.system(size: 12.5))
+                            .foregroundStyle(QuietPalette.inkSecondary)
+
+                        Button {
+                            showQRScanner = true
+                        } label: {
+                            Label("Scan Pairing QR Code", systemImage: "qrcode.viewfinder")
+                                .foregroundStyle(QuietPalette.inkPrimary)
+                        }
+
+                        Button {
+                            showPairingInput.toggle()
+                        } label: {
+                            Label("Paste Pairing URI…", systemImage: "doc.on.clipboard")
+                                .foregroundStyle(QuietPalette.inkPrimary)
+                        }
+
+                        if showPairingInput {
+                            VStack(alignment: .leading, spacing: 8) {
+                                SecureField("quiet-sync://v1/...", text: $pairingURI)
+                                    .font(.system(size: 13))
+                                    .textInputAutocapitalization(.never)
+                                    .autocorrectionDisabled()
+                                Button("Import & Sync") {
+                                    let trimmed = pairingURI.trimmingCharacters(in: .whitespacesAndNewlines)
+                                    guard !trimmed.isEmpty else { return }
+                                    Task {
+                                        if await store.importSyncPairing(uri: trimmed) {
+                                            pairingURI = ""
+                                            showPairingInput = false
+                                        }
+                                    }
+                                }
+                                .font(.system(size: 13.5, weight: .semibold))
+                            }
+                            .padding(.vertical, 4)
+                        }
+
+                        Button {
+                            showManualSyncForm.toggle()
+                        } label: {
+                            Label(
+                                showManualSyncForm ? "Hide Manual R2 / S3 Setup" : "Configure R2 / S3 Manually…",
+                                systemImage: "slider.horizontal.3"
+                            )
+                            .foregroundStyle(QuietPalette.inkSecondary)
+                        }
+
+                        if showManualSyncForm {
+                            TextField("Endpoint (https://<acct>.r2.cloudflarestorage.com)", text: $syncDraft.endpoint)
+                                .textInputAutocapitalization(.never)
+                                .autocorrectionDisabled()
+                                .font(.system(size: 13))
+                            TextField("Bucket", text: $syncDraft.bucket)
+                                .textInputAutocapitalization(.never)
+                                .autocorrectionDisabled()
+                                .font(.system(size: 13))
+                            TextField("Region (auto)", text: $syncDraft.region)
+                                .textInputAutocapitalization(.never)
+                                .autocorrectionDisabled()
+                                .font(.system(size: 13))
+                            TextField("Access Key ID", text: $syncDraft.accessKeyId)
+                                .textInputAutocapitalization(.never)
+                                .autocorrectionDisabled()
+                                .font(.system(size: 13))
+                            SecureField("Secret Access Key", text: $syncDraft.secretAccessKey)
+                                .textInputAutocapitalization(.never)
+                                .autocorrectionDisabled()
+                                .font(.system(size: 13))
+                            Button("Save & Sync") {
+                                Task {
+                                    if await store.saveSyncConfig(syncDraft) {
+                                        showManualSyncForm = false
+                                        await store.syncNow()
+                                    }
+                                }
+                            }
+                            .font(.system(size: 14, weight: .semibold))
+                        }
+                    }
+                }
+
                 // Workspace
                 Section("Workspace") {
+                    if store.isUbiquitousWorkspace {
+                        VStack(alignment: .leading, spacing: 4) {
+                            Label("iCloud Drive Folder Detected", systemImage: "icloud")
+                                .font(.system(size: 13, weight: .semibold))
+                                .foregroundStyle(QuietPalette.inkPrimary)
+                            Text("Quiet stores its SQLite index outside this folder for safety. Long-press the folder in the Files app and enable “Keep Downloaded” (iOS 18+) for reliable offline access.")
+                                .font(.system(size: 12))
+                                .foregroundStyle(QuietPalette.inkSecondary)
+                        }
+                        .padding(.vertical, 4)
+                    }
                     if let stats = store.stats {
                         statRow("Location", URL(fileURLWithPath: stats.workspacePath).lastPathComponent)
                         statRow(settings.effectiveFeedName, QuietFormatting.count(stats.streamCount))
@@ -179,7 +314,7 @@ struct SettingsSheetView: View {
 
                 Section("About") {
                     VStack(alignment: .leading, spacing: 4) {
-                        Text("Quiet for iOS · v0.4.0")
+                        Text("Quiet for iOS · v0.5.0")
                             .font(.system(size: 14, weight: .semibold))
                             .foregroundStyle(QuietPalette.inkPrimary)
                         Text("Local-first Markdown writing & knowledge system powered by Rust Core, SQLite FTS5, and Tiptap.")
@@ -205,10 +340,16 @@ struct SettingsSheetView: View {
         .presentationDragIndicator(.visible)
         .onAppear {
             customFeedName = settings.effectiveFeedName
+            Task { await store.refreshSyncStatus() }
         }
         .sheet(isPresented: $showFolderPicker) {
             FolderDocumentPicker { url in
                 Task { await store.switchWorkspace(to: url) }
+            }
+        }
+        .sheet(isPresented: $showQRScanner) {
+            SyncQRScannerSheet { uri in
+                Task { _ = await store.importSyncPairing(uri: uri) }
             }
         }
     }

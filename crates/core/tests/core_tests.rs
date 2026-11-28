@@ -302,11 +302,13 @@ fn workspace_contract_distinguishes_stream_and_pages_and_ignores_unrelated_files
     let tmp = TempDir::new().unwrap();
     let ws = Workspace::open(tmp.path()).unwrap();
 
-    // Ensure directory contract exists
+    // Ensure directory contract exists cleanly (derived state lives outside workspace root)
     assert!(tmp.path().join("thread").is_dir());
     assert!(tmp.path().join("pages").is_dir());
     assert!(tmp.path().join("assets").is_dir());
-    assert!(tmp.path().join(".internal/sync_base").is_dir());
+    assert!(!tmp.path().join(".internal").exists());
+    assert!(ws.state_dir().join("index.db").is_file());
+    assert!(ws.state_dir().join("sync/base").is_dir());
 
     fs::create_dir_all(tmp.path().join("thread/2026-11")).unwrap();
     fs::write(

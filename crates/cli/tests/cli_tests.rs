@@ -619,6 +619,7 @@ fn cli_help_documents_contracts_and_examples_for_agents() {
         &["asset", "add", "--help"][..],
         &["upsert-view", "--help"][..],
         &["check", "--help"][..],
+        &["sync", "--help"][..],
     ] {
         let out = Command::new(quiet_bin()).args(sub).output().unwrap();
         assert!(out.status.success(), "failed help for {sub:?}");
@@ -629,4 +630,113 @@ fn cli_help_documents_contracts_and_examples_for_agents() {
             sub.join(" ")
         );
     }
+}
+
+#[test]
+fn cli_sync_init_status_pairing_and_reset() {
+    let tmp_a = TempDir::new().unwrap();
+    let tmp_b = TempDir::new().unwrap();
+    let ws_a = tmp_a.path().to_str().unwrap();
+    let ws_b = tmp_b.path().to_str().unwrap();
+
+    // Initialize workspace A & configure R2 sync (no-test) with E2EE.
+    let out = Command::new(quiet_bin())
+        .args([
+            "--workspace",
+            ws_a,
+            "sync",
+            "--json",
+            "init",
+            "--provider",
+            "r2",
+            "--endpoint",
+            "https://acct.r2.cloudflarestorage.com",
+            "--bucket",
+            "quiet-notes",
+            "--access-key",
+            "AKIA_UNIT_TEST",
+            "--secret-key",
+            "SECRET_UNIT_TEST",
+            "--encrypt",
+            "--no-test",
+        ])
+        .output()
+        .unwrap();
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let init_json: Value = serde_json::from_slice(&out.stdout).unwrap();
+    assert_eq!(init_json["configured"], true);
+    assert_eq!(init_json["encrypted"], true);
+    // Secret key must never appear in stdout!
+    assert!(!String::from_utf8_lossy(&out.stdout).contains("SECRET_UNIT_TEST"));
+    // Workspace root must remain clean (no .internal/ directory created).
+    assert!(!tmp_a.path().join(".internal").exists());
+
+    // Check status --json
+    let out = Command::new(quiet_bin())
+        .args(["--workspace", ws_a, "sync", "status", "--json"])
+        .output()
+        .unwrap();
+    assert!(out.status.success());
+    let status: Value = serde_json::from_slice(&out.stdout).unwrap();
+    assert_eq!(status["configured"], true);
+    assert_eq!(status["bucket"], "quiet-notes");
+    assert_eq!(status["encrypted"], true);
+
+    // Export pairing URI + SVG QR from A, import into B
+    let out = Command::new(quiet_bin())
+        .args(["--workspace", ws_a, "sync", "export-uri", "--json"])
+        .output()
+        .unwrap();
+    assert!(out.status.success());
+    let pairing: Value = serde_json::from_slice(&out.stdout).unwrap();
+    let uri = pairing["uri"].as_str().unwrap();
+    assert!(uri.starts_with("quiet-sync://v1/"));
+    assert!(pairing["qr_svg"].as_str().unwrap().starts_with("<svg "));
+
+    let out = Command::new(quiet_bin())
+        .args([
+            "--workspace",
+            ws_b,
+            "sync",
+            "import-uri",
+            uri,
+            "--device-name",
+            "iPhone",
+            "--media-policy",
+            "on_demand",
+        ])
+        .output()
+        .unwrap();
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+
+    let out = Command::new(quiet_bin())
+        .args(["--workspace", ws_b, "sync", "status", "--json"])
+        .output()
+        .unwrap();
+    let status_b: Value = serde_json::from_slice(&out.stdout).unwrap();
+    assert_eq!(status_b["configured"], true);
+    assert_eq!(status_b["media_policy"], "on_demand");
+    assert_eq!(status_b["device_name"], "iPhone");
+    assert_ne!(status_b["device_id"], status["device_id"]);
+
+    // Reset B
+    let out = Command::new(quiet_bin())
+        .args(["--workspace", ws_b, "sync", "reset"])
+        .output()
+        .unwrap();
+    assert!(out.status.success());
+    let out = Command::new(quiet_bin())
+        .args(["--workspace", ws_b, "sync", "status", "--json"])
+        .output()
+        .unwrap();
+    let status_b_after: Value = serde_json::from_slice(&out.stdout).unwrap();
+    assert_eq!(status_b_after["configured"], false);
 }
