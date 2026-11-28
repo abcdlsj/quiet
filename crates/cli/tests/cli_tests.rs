@@ -51,7 +51,7 @@ fn cli_end_to_end_workflow_and_json_contracts() {
     );
     let added: Value = serde_json::from_slice(&out.stdout).unwrap();
     let doc_id = added["id"].as_str().unwrap().to_string();
-    assert!(added["rel_path"].as_str().unwrap().starts_with("stream/"));
+    assert!(added["rel_path"].as_str().unwrap().starts_with("thread/"));
     assert!(added["created_at"].is_string());
     assert!(added["updated_at"].is_string());
     assert_eq!(added["tags"], serde_json::json!(["novel", "draft"]));
@@ -354,8 +354,8 @@ fn cli_agent_import_lifecycle_and_workspace_check() {
         memo["rel_path"]
             .as_str()
             .unwrap()
-            .starts_with("stream/2024-05/"),
-        "expected stream/2024-05 bucket, got {}",
+            .starts_with("thread/2024-05/"),
+        "expected thread/2024-05 bucket, got {}",
         memo["rel_path"]
     );
     assert_eq!(memo["created_at"], "2024-05-01T01:30:00.000Z");

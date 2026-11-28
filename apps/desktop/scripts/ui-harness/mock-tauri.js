@@ -76,7 +76,7 @@
     const edited = rand() > 0.7 && laterEdit <= NOW ? laterEdit : created;
     stream.push({
       id: makeId("01JSTREAM", i),
-      rel_path: `stream/${new Date(created).toISOString().slice(0, 7)}/${makeId("01JSTREAM", i)}.md`,
+      rel_path: `thread/${new Date(created).toISOString().slice(0, 7)}/${makeId("01JSTREAM", i)}.md`,
       kind: "stream",
       parent_id: null,
       sort_order: 0,

@@ -76,7 +76,7 @@ repo-root/
 系统严格遵循**「本地透明文件为唯一真相（Single Source of Truth），SQLite 仅为可随时重建的派生索引」**。工作区根目录（Vault）结构如下：
 
 workspace/  
-├── stream/                     \# 未归档的随笔与记录（按年月分桶，免标题直接落盘）  
+├── thread/                     \# 未归档的随笔与记录（按年月分桶，免标题直接落盘）  
 │   └── 2026-11/  
 │       ├── 01JDM8X9K2P4R.md    \# 文件名为单调递增 ULID，天然按时间排序且多端离线零冲突  
 │       └── 01JDM9A4V7W1Z.md  
@@ -96,7 +96,7 @@ workspace/
 
 ### **3.2 文档格式与声明式漂亮表格（view 块）规范**
 
-> * **极简 Frontmatter 元数据：**所有 .md 头部支持可选 YAML Frontmatter。系统保留字段仅包含 id（全局唯一 ULID，确保文件重命名或从 stream/ 移入 pages/ 后引用不断链）、created\_at、updated\_at、tags 与 agent\_processed（布尔值，供外部 Agent 标记该条随笔是否已完成归档提取）；其余字段开放给用户或 Agent 自由扩展。  
+> * **极简 Frontmatter 元数据：**所有 .md 头部支持可选 YAML Frontmatter。系统保留字段仅包含 id（全局唯一 ULID，确保文件重命名或从 thread/ 移入 pages/ 后引用不断链）、created\_at、updated\_at、tags 与 agent\_processed（布尔值，供外部 Agent 标记该条随笔是否已完成归档提取）；其余字段开放给用户或 Agent 自由扩展。  
 > * **声明式 view 数据视图块：**为满足「不手搓复杂多维表，但需要 Notion 级漂亮表格展示与聚合」的诉求，约定特殊代码块标识符 \`\`\`view。编辑器识别后隐藏源码，原地渲染为现代感只读数据表或卡片画廊。支持两种数据源模式：  
   1. **静态内联模式（mode: inline）：**由外部 Agent 汇总整理好结构化行列数据直接写入块内（如人物状态表、项目里程碑、年度书影单）。  
   2. **本地动态聚合模式（mode: query）：**块内声明参数化筛选条件（或受限只读 SQL），由 Rust 内核实时查询本地 SQLite documents 表的 Frontmatter JSON 属性并返回结果集。
@@ -176,7 +176,7 @@ rows:
 
 | 命令签名 | 输入输出契约与典型用途   |
 | :---- | :---- |
-| \<app-cli\> add "内容..." \[--tag x\] | 支持命令行参数或标准输入管道（stdin），瞬间在 stream/YYYY-MM/ 下生成新 ULID 随笔并更新本地索引，返回新文档 JSON 元数据。 |
+| \<app-cli\> add "内容..." \[--tag x\] | 支持命令行参数或标准输入管道（stdin），瞬间在 thread/YYYY-MM/ 下生成新 ULID 随笔并更新本地索引，返回新文档 JSON 元数据。 |
 | \<app-cli\> list-unprocessed \[--since 7d\] \--json | 专为 Agent 定时归档任务设计：直接从 SQLite 捞出所有 agent\_processed \!= true 的新随笔 ID、时间与正文，免去全盘扫描。 |
 | \<app-cli\> search "\<关键词\>" \[--limit 20\] \--json | 调用 FTS5 执行中文/拼音检索，输出结构化 JSON 数组（含 id, rel\_path, title, snippet, updated\_at）。 |
 | \<app-cli\> tree \--json | 输出当前 pages/ 完整层级目录树及各节点字数、摘要，帮助 Agent 快速理解现有知识库与小说章节拓扑。 |
@@ -281,7 +281,7 @@ iPhone 端彻底摒弃桌面侧滑抽屉与左上角够不到的汉堡按钮，�
 
 | 阶段 | 核心交付模块 | 阶段验收里程碑   |
 | :---- | :---- | :---- |
-| **M1：核心底座与桌面阅读流** | Rust Core（stream/ 与 pages/ 解析、SQLite FTS5 中文/拼音索引、文件监听）+ \<app-cli\> 基础命令 \+ Tauri v2 macOS 双栏框架与千条随笔虚拟时间流。 | 可将现有 Notion 导出的上千条随笔与草稿迁入本地目录，冷启动秒开、满帧回顾翻阅、Cmd \+ K 小于 5ms 秒搜跑通。 |
+| **M1：核心底座与桌面阅读流** | Rust Core（thread/ 与 pages/ 解析、SQLite FTS5 中文/拼音索引、文件监听）+ \<app-cli\> 基础命令 \+ Tauri v2 macOS 双栏框架与千条随笔虚拟时间流。 | 可将现有 Notion 导出的上千条随笔与草稿迁入本地目录，冷启动秒开、满帧回顾翻阅、Cmd \+ K 小于 5ms 秒搜跑通。 |
 | **M2：真 WYSIWYG 与 Agent 视图块** | packages/editor-canvas（Tiptap v3 深度排版、左页边距标题提示、原图粘贴协议、view 漂亮表格渲染）+ 页面树无限嵌套拖拽 \+ 右侧双栏并排对照。 | 桌面端完整承接日常随笔、小说长文沉浸创作与外部 Agent 通过 CLI 自动维护漂亮 Wiki 表格的闭环。 |
 | **M3：S3/R2 内容寻址同步** | Rust CAS-Sync 状态机（BLAKE3 去重块上传、zstd 文本压缩、If-Match 条件原子提交、HLC 时钟与行级三路合并）+ 系统钥匙串凭据存储。 | 双台桌面设备与后台 CLI 并发离线修改后自动无锁合并同步，50MB 原图秒传去重验证通过。 |
 | **M4：iPhone 原生拇指端** | UniFFI iOS 静态库封装 \+ SwiftUI 满屏随笔流/年月快滑条/底部悬浮胶囊/半屏速记卡 \+ 预热 Tiptap 画布池与原图视口按需流式缓存。 | iPhone 启动 0.2s 翻阅上千条随笔，单手 2 秒内完成半屏速记入流并与 Mac 端毫秒级无感同步。 |

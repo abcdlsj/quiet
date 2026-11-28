@@ -13,7 +13,7 @@ picks up changes live.";
 
 pub const ROOT_AFTER_LONG_HELP: &str = "\
 WORKSPACE LAYOUT & FORMAT CONTRACT:
-  stream/YYYY-MM/<ULID>.md
+  thread/YYYY-MM/<ULID>.md
       Time-ordered quick notes (UI: Thread).
       Use `quiet add --created-at <TS>` so the ULID and YYYY-MM folder match
       the note's original timestamp (preserves timeline & activity heatmap).
@@ -64,7 +64,7 @@ MARKDOWN & FRONTMATTER FORMATS:
 
 IMPORTING FROM NOTION EXPORT / OBSIDIAN / MARKDOWN (AGENT WORKFLOW):
   1. Inspect the exported folder first. Confirm with the user which folders or
-     databases map to `stream/` (Thread) vs `pages/` (Page tree) vs ```` ```view ````
+     databases map to `thread/` (Thread) vs `pages/` (Page tree) vs ```` ```view ````
      tables.
   2. For large exports (>20 files), write and run a local script calling `quiet`
      CLI (or writing `.md` files + `quiet asset add` + `quiet reindex`) instead
@@ -80,7 +80,7 @@ IMPORTING FROM NOTION EXPORT / OBSIDIAN / MARKDOWN (AGENT WORKFLOW):
      - Convert `<aside>...</aside>` callouts to `> [!NOTE]` / `> [!TIP]`.
      - Flatten `<details><summary>...</summary>...</details>` into headings/lists.
      - Ensure every `pages/<Dir>/` folder has a companion `pages/<Dir>.md`.
-     - Pass `--processed` when importing historical entries into `stream/` so they
+     - Pass `--processed` when importing historical entries into `thread/` so they
        do not flood `quiet list-unprocessed`.
   4. Finalize & verify:
      quiet reindex && quiet check --json && quiet stats --json
@@ -100,7 +100,7 @@ INPUT FORMATS:
   Content       Pass as positional arg OR pipe Markdown via stdin.
   --created-at  RFC 3339 (`2024-11-27T15:42:00+08:00`, `2024-11-27T07:42:00Z`),
                 `YYYY-MM-DD HH:MM:SS`, `YYYY-MM-DD`, or Unix seconds/ms.
-                Anchors the ULID and `stream/YYYY-MM/` bucket to this timestamp.
+                Anchors the ULID and `thread/YYYY-MM/` bucket to this timestamp.
   --prop K=V    Repeatable extra YAML frontmatter field. Value is parsed as JSON
                 when valid (`true`, `42`, `[\"a\",\"b\"]`), otherwise stored as a
                 string. Reserved keys (`id`, `title`, `created_at`, `updated_at`,
@@ -115,12 +115,12 @@ EXAMPLES:
       --tag reading --prop source=notion --processed
 
 OUTPUT (JSON):
-  { \"id\": \"01...\", \"rel_path\": \"stream/2024-05/01....md\", \"created_at\": \"...\", ... }";
+  { \"id\": \"01...\", \"rel_path\": \"thread/2024-05/01....md\", \"created_at\": \"...\", ... }";
 
 pub const READ_AFTER_HELP: &str = "\
 TARGET RESOLUTION:
   Accepts a document ULID (`01J...`), a workspace-relative path
-  (`pages/Novel/Ch1.md`, `stream/2026-11/01J....md`), or a shorthand page path
+  (`pages/Novel/Ch1.md`, `thread/2026-11/01J....md`), or a shorthand page path
   (`Novel/Ch1.md` or `Novel/Ch1`).
 
 EXAMPLES:
@@ -194,7 +194,7 @@ EXAMPLES:
 
 pub const PAGE_PROMOTE_AFTER_HELP: &str = "\
 BEHAVIOR:
-  Moves a stream entry from `stream/` into `pages/` while preserving its
+  Moves a stream entry from `thread/` into `pages/` while preserving its
   immutable ULID and frontmatter metadata so existing references keep working.
 
 EXAMPLES:
@@ -301,12 +301,12 @@ EXAMPLES:
 pub const MARK_PROCESSED_AFTER_HELP: &str = "\
 EXAMPLES:
   quiet mark-processed 01JDM8X9K2P4R 01JDM9A4V7W1Z
-  quiet mark-processed stream/2026-11/01JDM8X9K2P4R.md";
+  quiet mark-processed thread/2026-11/01JDM8X9K2P4R.md";
 
 pub const REINDEX_AFTER_HELP: &str = "\
 WHEN TO RUN:
   Run after directly creating, moving, or bulk-importing Markdown files under
-  `stream/` or `pages/` outside the CLI.
+  `thread/` or `pages/` outside the CLI.
 
 EXAMPLES:
   quiet reindex";
@@ -323,7 +323,7 @@ EXAMPLES:
 pub const OPEN_AFTER_HELP: &str = "\
 BEHAVIOR:
   Resolves `<PATH>` relative to cwd and opens it in the Quiet desktop app
-  (macOS). Files outside `stream/` and `pages/` open in temporary read-only
+  (macOS). Files outside `thread/` and `pages/` open in temporary read-only
   view. Set `QUIET_APP=/path/to/Quiet.app` to target a specific build.
 
 EXAMPLES:

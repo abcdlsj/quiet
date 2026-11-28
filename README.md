@@ -11,7 +11,7 @@
 ## Features
 
 - **Plain files you own.** Every note and page is a Markdown file with YAML frontmatter. Quiet keeps a SQLite (WAL) index next to them, and that index can always be rebuilt from the files.
-- **Thread and pages.** Quick thoughts go into **Thread**, a time-ordered feed of short notes (rename it to anything you like in Settings; on disk it stays the `stream/` folder). Longer work lives in a tree of pages that nest without a depth limit and can be reordered by drag and drop. Any Thread entry can be promoted into a page.
+- **Thread and pages.** Quick thoughts go into **Thread**, a time-ordered feed of short notes (rename it to anything you like in Settings; on disk it stays the `thread/` folder). Longer work lives in a tree of pages that nest without a depth limit and can be reordered by drag and drop. Any Thread entry can be promoted into a page.
 - **Calm, Notion-style editor.** A Tiptap v3 WYSIWYG canvas with careful CJK typography, IME-safe input, image paste stored as content-addressed assets, GitHub-style callouts, and declarative `view` tables inside documents.
 - **Full page view and side peek.** Pages open with a breadcrumb trail and a properties area. Opt+Click opens any page in an editable side peek that slides in from the right.
 - **List or card grid.** Thread and every page's subpages can switch between a list and a virtualized masonry card grid. It stays smooth with 10,000+ notes.
@@ -24,7 +24,7 @@
 ## 功能概览
 
 - **文件归你所有。** 每条随笔、每个页面都是带 YAML 头信息的 Markdown 文件。Quiet 在旁边维护一份 SQLite（WAL）派生索引，随时可以从磁盘重建。
-- **Thread 与页面树。** 零散想法记进按时间流淌的 **Thread**（可在设置里自定义显示名称，磁盘上始终为 `stream/` 目录）；长篇写作放在页面树里，层级不限，支持拖拽排序。任意一条 Thread 记录都能一键升格为结构化页面。
+- **Thread 与页面树。** 零散想法记进按时间流淌的 **Thread**（可在设置里自定义显示名称，磁盘上始终为 `thread/` 目录）；长篇写作放在页面树里，层级不限，支持拖拽排序。任意一条 Thread 记录都能一键升格为结构化页面。
 - **安静的编辑器。** 基于 Tiptap v3 的所见即所得画布，为中文混排做了细致调校，输入法组字防吞字；图片按 BLAKE3 内容哈希直存本地 `assets/`，文档内可嵌入 Callout 与声明式 `view` 漂亮表格。
 - **完整页面与侧边预览。** 桌面端支持面包屑、属性区与 `Opt + Click` 右侧可编辑 Side Peek；移动端采用 58pt 舒适行高推进层级与左缘右滑返回。
 - **列表或卡片墙。** Thread 与每个页面的子页面均可在列表与瀑布流卡片之间切换，一万条记录依旧顺滑滚动。
@@ -178,13 +178,13 @@ cat view.yaml | ./target/release/quiet upsert-view pages/Characters.md --view-id
 
 Instead of shipping a brittle one-off importer script, `quiet --help` (and every `quiet <subcommand> --help`) documents Quiet's full workspace contract, input formats, Notion conversion checklist, and examples directly inside the CLI. Just point your AI agent (Claude Code, Codex, Cursor, etc.) at your unzipped export directory and ask:
 
-> "Import `/path/to/Notion-Export` into my Quiet workspace (`~/Documents/Quiet`). Run `quiet --help` first to follow Quiet's workspace contract, ask me which folders/databases should go to Thread (`stream/`) vs Pages (`pages/`), ingest images with `quiet asset add`, and verify with `quiet reindex && quiet check --json`."
+> "Import `/path/to/Notion-Export` into my Quiet workspace (`~/Documents/Quiet`). Run `quiet --help` first to follow Quiet's workspace contract, ask me which folders/databases should go to Thread (`thread/`) vs Pages (`pages/`), ingest images with `quiet asset add`, and verify with `quiet reindex && quiet check --json`."
 
 #### 使用 AI Agent 从 Notion Export / Obsidian / Markdown 导入
 
 Quiet 不内置脆弱的一次性迁移脚本，而是将完整的工作区格式契约、传参规范、Notion 转换注意点与命令示例直接写进了 `quiet --help`（以及每个子命令的 `--help`）。把解压后的导出目录路径发给任意 AI Agent（Claude Code、Codex、Cursor 等）即可：
 
-> 「帮我把 `/path/to/Notion-Export` 导入到 Quiet 工作区（`~/Documents/Quiet`）。先执行 `quiet --help` 了解格式和命令规范，先跟我确认哪些目录/数据库进 Thread 随笔流（`stream/`）、哪些进页面树（`pages/`），图片用 `quiet asset add` 导入，最后用 `quiet reindex && quiet check --json` 检查确认。」
+> 「帮我把 `/path/to/Notion-Export` 导入到 Quiet 工作区（`~/Documents/Quiet`）。先执行 `quiet --help` 了解格式和命令规范，先跟我确认哪些目录/数据库进 Thread 随笔流（`thread/`）、哪些进页面树（`pages/`），图片用 `quiet asset add` 导入，最后用 `quiet reindex && quiet check --json` 检查确认。」
 
 ### 2. Run the Desktop App (Development)
 
@@ -230,7 +230,7 @@ pnpm ios:build:device
 
 ## Opening Markdown Files
 
-Quiet can open any `.md` / `.markdown` file by path. Files under the workspace's `stream/` or `pages/` open as normal notes and pages. Any other file opens in a **temporary read-only view**: the original file is never modified or auto-indexed, a `Temporary · Read-only` badge shows its full path, and outside edits reload automatically. Click the top-right **Follow** button to either **Copy to Inbox** (copies into `pages/Inbox/` and indexes for search and editing) or **Pin in Inbox (read-only)** so it stays in the sidebar Inbox across restarts.
+Quiet can open any `.md` / `.markdown` file by path. Files under the workspace's `thread/` or `pages/` open as normal notes and pages. Any other file opens in a **temporary read-only view**: the original file is never modified or auto-indexed, a `Temporary · Read-only` badge shows its full path, and outside edits reload automatically. Click the top-right **Follow** button to either **Copy to Inbox** (copies into `pages/Inbox/` and indexes for search and editing) or **Pin in Inbox (read-only)** so it stays in the sidebar Inbox across restarts.
 
 - **CLI:** `quiet open notes/draft.md`, or the shorthand `quiet notes/draft.md` (when the argument is an existing file and not a subcommand). The path is resolved against the current directory and handed to the app with `open -a Quiet` (falls back to bundle id `app.quiet.desktop`). Set `QUIET_APP=/path/to/Quiet.app` to target a specific build.
 - **Finder & Default App:** drag a Markdown file onto the Quiet window or Dock icon, right-click **Open With > Quiet**, or use **Settings → System → Default Markdown app** on macOS to register Quiet for double-clicking `.md` files.
@@ -239,7 +239,7 @@ Quiet can open any `.md` / `.markdown` file by path. Files under the workspace's
 
 ### 打开任意 Markdown 文件
 
-Quiet 可以按路径打开任意 `.md` / `.markdown` 文件。位于工作区 `stream/` 或 `pages/` 下的文件按普通随笔、页面打开；其他文件进入**临时只读查看态**：不会写回原文件，也不会自动收进索引，顶部有清晰的「Temporary · Read-only」标记和完整路径，外部修改时仍会自动重载。点击右上角「Follow」按钮可决定**复制到 Inbox**（复制进 `pages/Inbox/` 并纳入全文检索与编辑）或**仅关注（只读）**以在侧边栏 Inbox 持久保留。
+Quiet 可以按路径打开任意 `.md` / `.markdown` 文件。位于工作区 `thread/` 或 `pages/` 下的文件按普通随笔、页面打开；其他文件进入**临时只读查看态**：不会写回原文件，也不会自动收进索引，顶部有清晰的「Temporary · Read-only」标记和完整路径，外部修改时仍会自动重载。点击右上角「Follow」按钮可决定**复制到 Inbox**（复制进 `pages/Inbox/` 并纳入全文检索与编辑）或**仅关注（只读）**以在侧边栏 Inbox 持久保留。
 
 - **命令行：** `quiet open notes/draft.md`，或简写 `quiet notes/draft.md`（参数是已存在的文件且不是子命令名时生效）。路径按当前目录解析，再通过 `open -a Quiet` 交给桌面端（找不到时改用 bundle id `app.quiet.desktop`）。设置 `QUIET_APP=/path/to/Quiet.app` 可指定某个构建。
 - **访达与默认应用：** 将 Markdown 文件拖入 Quiet 窗口或程序坞图标、右键「打开方式 > Quiet」，或在 macOS **设置 → System → Default Markdown app** 中一键设为 `.md` 默认预览应用。

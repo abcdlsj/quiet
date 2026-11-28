@@ -133,7 +133,7 @@ fn seed_workspace(root: &Path, stream_count: usize) -> Result<(), Box<dyn std::e
         let hour = (i / 28) % 24;
         let minute = (i * 7) % 60;
 
-        let dir = root.join(format!("stream/{year:04}-{month:02}"));
+        let dir = root.join(format!("thread/{year:04}-{month:02}"));
         fs::create_dir_all(&dir)?;
 
         let id = format!("01JDM{:04}{:02}{:02}{:013}", year, month, day, i);

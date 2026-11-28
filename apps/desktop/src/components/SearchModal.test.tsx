@@ -33,7 +33,7 @@ const sampleResults: SearchResult[] = [
   },
   {
     id: "STREAM_1",
-    rel_path: "stream/2026-11/01JDM.md",
+    rel_path: "thread/2026-11/01JDM.md",
     kind: "stream",
     title: "",
     snippet: "随笔提及 <mark>日食</mark> 设定",

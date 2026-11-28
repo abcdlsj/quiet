@@ -199,13 +199,13 @@ pub struct ViewQuerySpec {
     pub limit: Option<usize>,
 }
 
-/// Options for creating a stream entry under `stream/YYYY-MM/<ULID>.md`.
+/// Options for creating a stream entry under `thread/YYYY-MM/<ULID>.md`.
 #[derive(Debug, Clone, Default)]
 pub struct AddStreamOptions {
     pub title: Option<String>,
     pub tags: Vec<String>,
     /// Optional explicit creation timestamp in Unix milliseconds.
-    /// Anchors the generated ULID and `stream/YYYY-MM/` bucket to this timestamp.
+    /// Anchors the generated ULID and `thread/YYYY-MM/` bucket to this timestamp.
     pub created_ms: Option<i64>,
     /// Optional explicit last-updated timestamp in Unix milliseconds (defaults to `created_ms`).
     pub updated_ms: Option<i64>,

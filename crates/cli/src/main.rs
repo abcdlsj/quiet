@@ -295,7 +295,7 @@ enum PageCommand {
     /// Promote a stream entry into `pages/` while preserving its immutable ULID
     #[command(after_long_help = help::PAGE_PROMOTE_AFTER_HELP)]
     Promote {
-        /// Stream entry ULID or relative path (e.g. stream/2026-11/01J....md)
+        /// Thread entry ULID or relative path (e.g. thread/2026-11/01J....md)
         target: String,
 
         /// Explicit title for the promoted page

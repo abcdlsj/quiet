@@ -30,13 +30,13 @@ This document records architectural and implementation decisions made where `doc
   1. Explicit CLI flag (`--workspace <path>`) or desktop workspace switcher selection (persisted in app config / local storage).
   2. Environment variable `QUIET_WORKSPACE`.
   3. Default user workspace path `~/Documents/Quiet`.
-- Opening a workspace ensures `stream/`, `pages/`, `assets/`, and `.internal/` exist without mutating any user Markdown files.
+- Opening a workspace ensures `thread/`, `pages/`, `assets/`, and `.internal/` exist without mutating any user Markdown files.
 
 ## 4. Document Identity, Ordering, and Tree Rules
 
-- **Frontmatter**: Optional YAML frontmatter delimited by `---`. If a `.md` file lacks an `id` field (e.g., imported Notion Markdown exports or externally dropped files), `quiet-core` derives a deterministic stable ID from its relative path (or ULID filename when in `stream/`) until the file is explicitly updated, ensuring read-only indexing never rewrites user files behind their back.
+- **Frontmatter**: Optional YAML frontmatter delimited by `---`. If a `.md` file lacks an `id` field (e.g., imported Notion Markdown exports or externally dropped files), `quiet-core` derives a deterministic stable ID from its relative path (or ULID filename when in `thread/`) until the file is explicitly updated, ensuring read-only indexing never rewrites user files behind their back.
 - **Stream vs. Pages**:
-  - Files under `stream/` are indexed as `kind = 'stream'`. Timestamps prefer frontmatter `created_at`, falling back to ULID filename timestamp (if valid 26-char ULID), then filesystem mtime.
+  - Files under `thread/` are indexed as `kind = 'stream'`. Timestamps prefer frontmatter `created_at`, falling back to ULID filename timestamp (if valid 26-char ULID), then filesystem mtime.
   - Files under `pages/` are indexed as `kind = 'page'`. A page `pages/Foo.md` and directory `pages/Foo/` represent the same parent node ("page as container"); children are ordered via `pages/Foo/_order.json` (JSON array of filenames/stems), falling back to case-insensitive alphabetical order.
 - **Excerpt generation**: Excerpts are precomputed in Rust during indexing (up to 300 Unicode scalar values of cleaned plain text, plus `is_truncated` and `line_count` / `char_count`), enforcing the §2.3 rule that UI scrolling never touches disk or runs Markdown parsing.
 
@@ -51,7 +51,7 @@ This document records architectural and implementation decisions made where `doc
 - Implemented in M1:
   - `quiet init` — Initialize workspace directory structure and SQLite index.
   - `quiet reindex` — Rebuild `.internal/index.db` from disk.
-  - `quiet add [content] [--tag ...]` — Create a new ULID entry in `stream/YYYY-MM/` (supports argument or stdin), update index, output JSON metadata.
+  - `quiet add [content] [--tag ...]` — Create a new ULID entry in `thread/YYYY-MM/` (supports argument or stdin), update index, output JSON metadata.
   - `quiet list-unprocessed [--since <dur>] [--limit <n>] [--json]` — Query stream entries where `agent_processed != true`.
   - `quiet search <query> [--limit <n>] [--json]` — FTS5 Chinese/Pinyin search with BM25 ranking and snippets.
   - `quiet tree [--json]` — Output `pages/` hierarchy with recursive character counts and excerpts.

@@ -53,7 +53,7 @@ impl WorkspaceWatcher {
         })?;
 
         let root = workspace.root().to_path_buf();
-        watcher.watch(&root.join("stream"), RecursiveMode::Recursive)?;
+        watcher.watch(&root.join("thread"), RecursiveMode::Recursive)?;
         watcher.watch(&root.join("pages"), RecursiveMode::Recursive)?;
 
         let worker = thread::Builder::new()

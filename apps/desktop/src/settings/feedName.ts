@@ -2,7 +2,7 @@
  * Display name of the short-note feed (Settings → Appearance → Feed name).
  *
  * Only the user-facing label changes; internal identifiers, the on-disk
- * `stream/` folder and the `view: "stream"` route stay as they are. Persisted
+ * `thread/` folder and the `view: "stream"` route stay as they are. Persisted
  * in `localStorage` like the typography settings and provided to components
  * through `FeedNameContext`.
  */

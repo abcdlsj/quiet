@@ -303,15 +303,15 @@ fn workspace_contract_distinguishes_stream_and_pages_and_ignores_unrelated_files
     let ws = Workspace::open(tmp.path()).unwrap();
 
     // Ensure directory contract exists
-    assert!(tmp.path().join("stream").is_dir());
+    assert!(tmp.path().join("thread").is_dir());
     assert!(tmp.path().join("pages").is_dir());
     assert!(tmp.path().join("assets").is_dir());
     assert!(tmp.path().join(".internal/sync_base").is_dir());
 
-    fs::create_dir_all(tmp.path().join("stream/2026-11")).unwrap();
+    fs::create_dir_all(tmp.path().join("thread/2026-11")).unwrap();
     fs::write(
         tmp.path()
-            .join("stream/2026-11/01JDM8X9K2P4R1234567890001.md"),
+            .join("thread/2026-11/01JDM8X9K2P4R1234567890001.md"),
         "A quick stream thought.",
     )
     .unwrap();
@@ -435,7 +435,7 @@ fn stream_add_unprocessed_and_mark_processed_roundtrip() {
             &["tech".into()],
         )
         .unwrap();
-    assert!(rec.rel_path.starts_with("stream/"));
+    assert!(rec.rel_path.starts_with("thread/"));
     assert!(!rec.agent_processed);
 
     let unprocessed = ws.list_unprocessed(None, 50).unwrap();
@@ -546,7 +546,7 @@ fn handles_1000_stream_entries_with_sub_5ms_search() {
     let tmp = TempDir::new().unwrap();
     let ws = Workspace::open(tmp.path()).unwrap();
 
-    let base_dir = tmp.path().join("stream/2026-10");
+    let base_dir = tmp.path().join("thread/2026-10");
     fs::create_dir_all(&base_dir).unwrap();
 
     for i in 0..1000 {
@@ -818,14 +818,14 @@ fn activity_heatmap_aggregates_stream_and_page_subtrees_by_local_day() {
         )
     };
 
-    fs::create_dir_all(tmp.path().join("stream/2026/11")).unwrap();
+    fs::create_dir_all(tmp.path().join("thread/2026/11")).unwrap();
     fs::write(
-        tmp.path().join("stream/2026/11/S1.md"),
+        tmp.path().join("thread/2026/11/S1.md"),
         doc("S1", "2026-11-20T09:00:00Z", "2026-11-20T18:00:00Z"),
     )
     .unwrap();
     fs::write(
-        tmp.path().join("stream/2026/11/S2.md"),
+        tmp.path().join("thread/2026/11/S2.md"),
         doc("S2", "2026-11-20T10:00:00Z", "2026-11-24T08:00:00Z"),
     )
     .unwrap();

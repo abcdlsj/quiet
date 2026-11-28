@@ -24,7 +24,7 @@ pub const DEFAULT_HEATMAP_DAYS: u32 = 371;
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum ActivityScope {
-    /// All `stream/` notes.
+    /// All `thread/` notes.
     Stream,
     /// Every descendant page of `root_id` (the container page itself excluded).
     PageSubtree { root_id: String },

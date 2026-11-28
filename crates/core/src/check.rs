@@ -1,6 +1,6 @@
 //! Workspace integrity checks (`quiet check`).
 //!
-//! Audits `stream/` and `pages/` on disk against Quiet's storage contracts so
+//! Audits `thread/` and `pages/` on disk against Quiet's storage contracts so
 //! users and external AI agents can verify bulk imports (e.g. from Notion or
 //! Obsidian) and fix structural or reference issues before opening the app.
 

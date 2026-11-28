@@ -105,7 +105,7 @@ impl Workspace {
         db.get_by_id(id)
     }
 
-    /// Fully rebuilds `.internal/index.db` from `stream/` and `pages/` on disk.
+    /// Fully rebuilds `.internal/index.db` from `thread/` and `pages/` on disk.
     pub fn reindex_all(&self) -> Result<usize> {
         let discovered = self.scan_all_markdown_files()?;
         let prepared = self.prepare_batch(&discovered)?;
@@ -238,7 +238,7 @@ impl Workspace {
         db.remove_by_rel_path(rel_path)
     }
 
-    /// Creates a new stream entry in `stream/YYYY-MM/<ULID>.md` and updates SQLite.
+    /// Creates a new stream entry in `thread/YYYY-MM/<ULID>.md` and updates SQLite.
     pub fn add_stream_entry(&self, content: &str, tags: &[String]) -> Result<DocumentRecord> {
         self.add_stream_entry_with_options(
             content,
@@ -252,7 +252,7 @@ impl Workspace {
     /// Creates a new stream entry with optional explicit timestamps, title,
     /// `agent_processed` flag, and extra frontmatter properties.
     ///
-    /// When `opts.created_ms` is set, the generated ULID and `stream/YYYY-MM/`
+    /// When `opts.created_ms` is set, the generated ULID and `thread/YYYY-MM/`
     /// bucket are anchored to that timestamp so historical imports preserve
     /// chronological order and activity heatmaps.
     pub fn add_stream_entry_with_options(
@@ -287,7 +287,7 @@ impl Workspace {
         };
         let id = ulid.to_string();
         let ym = created_dt.format("%Y-%m").to_string();
-        let rel_path = format!("stream/{ym}/{id}.md");
+        let rel_path = format!("thread/{ym}/{id}.md");
 
         let clean_tags = clean_tags_list(&opts.tags);
         let clean_title = opts
@@ -1013,7 +1013,7 @@ impl Workspace {
         if let Some(rec) = db.get_by_id_or_path(trimmed)? {
             return Ok(rec);
         }
-        if !trimmed.starts_with("pages/") && !trimmed.starts_with("stream/") {
+        if !trimmed.starts_with("pages/") && !trimmed.starts_with("thread/") {
             if let Some(rec) = db.get_by_rel_path(&format!("pages/{trimmed}"))? {
                 return Ok(rec);
             }
@@ -1189,7 +1189,7 @@ impl Workspace {
 
     pub(crate) fn scan_all_markdown_files(&self) -> Result<Vec<DiscoveredFile>> {
         let mut files = Vec::new();
-        for dir_name in ["stream", "pages"] {
+        for dir_name in ["thread", "pages"] {
             let base = self.root.join(dir_name);
             if !base.exists() {
                 continue;
@@ -1437,7 +1437,7 @@ pub(crate) struct DiscoveredFile {
 }
 
 fn ensure_workspace_dirs(root: &Path) -> Result<()> {
-    fs::create_dir_all(root.join("stream"))?;
+    fs::create_dir_all(root.join("thread"))?;
     fs::create_dir_all(root.join("pages"))?;
     fs::create_dir_all(root.join("assets"))?;
     fs::create_dir_all(root.join(".internal").join("sync_base"))?;
@@ -1448,7 +1448,7 @@ pub fn classify_rel_path(rel_path: &str) -> Option<DocumentKind> {
     if !rel_path.ends_with(".md") {
         return None;
     }
-    if rel_path.starts_with("stream/") {
+    if rel_path.starts_with("thread/") {
         Some(DocumentKind::Stream)
     } else if rel_path.starts_with("pages/") {
         Some(DocumentKind::Page)

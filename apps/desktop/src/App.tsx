@@ -120,7 +120,7 @@ function resolveRelativeWorkspacePath(currentRelPath: string, rawHref: string): 
     // Keep raw path if percent-encoding is malformed.
   }
   const clean = decoded.replace(/^\/+/, "");
-  if (clean.startsWith("pages/") || clean.startsWith("stream/")) {
+  if (clean.startsWith("pages/") || clean.startsWith("thread/")) {
     return clean;
   }
   const baseParts = currentRelPath.split("/").slice(0, -1);

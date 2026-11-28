@@ -4,11 +4,11 @@ This schema summarizes the file-level contracts defined in `docs/DESIGN.md` §3.
 
 ## Frontmatter Fields (YAML)
 
-All Markdown files under `stream/` and `pages/` may start with an optional YAML frontmatter block delimited by `---`.
+All Markdown files under `thread/` and `pages/` may start with an optional YAML frontmatter block delimited by `---`.
 
 | Field | Type | Required | Description |
 | :--- | :--- | :--- | :--- |
-| `id` | `string` (ULID) | Recommended | Globally unique immutable document ID preserved across renames and moves from `stream/` to `pages/`. |
+| `id` | `string` (ULID) | Recommended | Globally unique immutable document ID preserved across renames and moves from `thread/` to `pages/`. |
 | `title` | `string` | Optional | Explicit display title. Falls back to first Markdown `# Heading` or filename stem (for `pages/`). |
 | `created_at` | `string` (RFC 3339) | Optional | Creation timestamp. Falls back to ULID timestamp or file mtime. |
 | `updated_at` | `string` (RFC 3339) | Optional | Last modified timestamp. Falls back to `created_at` or file mtime. |

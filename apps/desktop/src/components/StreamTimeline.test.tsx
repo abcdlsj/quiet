@@ -38,7 +38,7 @@ afterEach(() => {
 const items: DocumentRecord[] = [
   {
     id: "S1",
-    rel_path: "stream/2026-11/S1.md",
+    rel_path: "thread/2026-11/S1.md",
     kind: "stream",
     parent_id: null,
     sort_order: 0,
@@ -55,7 +55,7 @@ const items: DocumentRecord[] = [
   },
   {
     id: "S2",
-    rel_path: "stream/2026-10/S2.md",
+    rel_path: "thread/2026-10/S2.md",
     kind: "stream",
     parent_id: null,
     sort_order: 0,

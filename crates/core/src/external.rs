@@ -112,7 +112,7 @@ pub enum OpenTarget {
 
 impl Workspace {
     /// Maps a canonical Markdown path to an indexed document when it lives under
-    /// `stream/` or `pages/` of this workspace; otherwise it is external.
+    /// `thread/` or `pages/` of this workspace; otherwise it is external.
     pub fn resolve_open_target(&self, canonical: &Path) -> Result<OpenTarget> {
         let path = canonical.to_string_lossy().into_owned();
         if let Ok(rel_path) = normalize_rel_path(self.root(), canonical) {

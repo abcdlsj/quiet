@@ -40,7 +40,7 @@ export function matchPagePaths(
 
   const needle = q.replace(MARKDOWN_EXT, "").toLowerCase();
   const candidates = [needle];
-  if (!needle.startsWith("pages/") && !needle.startsWith("stream/")) {
+  if (!needle.startsWith("pages/") && !needle.startsWith("thread/")) {
     candidates.push(`pages/${needle}`);
   }
 
