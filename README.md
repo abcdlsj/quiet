@@ -1,51 +1,81 @@
 # Quiet
 
-**A local-first writing and knowledge system for Markdown files on your own disk.**
-**一个本地优先的写作与知识系统：你的文字就是磁盘上的 Markdown 文件。**
+**A local-first writing and knowledge system for Markdown files on your own disk — for macOS and iOS.**
+**一个本地优先的写作与知识系统：你的文字就是磁盘上的 Markdown 文件，支持 macOS 桌面端与 iPhone 移动端。**
 
-![Quiet Memos timeline with the activity heatmap open](docs/screenshots/heatmap-light.jpg)
+![Quiet Thread timeline with the activity heatmap open](docs/screenshots/heatmap-light.jpg)
 
-> Screenshots are taken from a sample workspace built from two public-domain books, Lu Xun's 《呐喊》 (1923) and Jane Austen's *Pride and Prejudice* (1813), plus generated reading notes, using the headless UI harness in `apps/desktop/scripts/ui-harness`. They contain no real user data.
-> 截图来自示例工作区：页面正文取自两部公有领域作品，鲁迅《呐喊》（1923）和简·奥斯汀《傲慢与偏见》（*Pride and Prejudice*，1813），随笔流是自动生成的读书笔记。由 `apps/desktop/scripts/ui-harness` 中的无头浏览器脚本拍摄，不含任何真实数据。
+> Screenshots are taken from a sample workspace built from two public-domain books, Lu Xun's 《呐喊》 (1923) and Jane Austen's *Pride and Prejudice* (1813), plus generated reading notes, using the headless UI harness in `apps/desktop/scripts/ui-harness` and the iOS Simulator. They contain no real user data.
+> 截图来自示例工作区：页面正文取自两部公有领域作品，鲁迅《呐喊》（1923）和简·奥斯汀《傲慢与偏见》（*Pride and Prejudice*，1813），时间流为自动生成的读书笔记，不含任何真实数据。
 
 ## Features
 
 - **Plain files you own.** Every note and page is a Markdown file with YAML frontmatter. Quiet keeps a SQLite (WAL) index next to them, and that index can always be rebuilt from the files.
-- **Memos and pages.** Quick thoughts go into Memos, a time-ordered feed of short notes (rename it to "Threads" or anything else in Settings; on disk it stays the `stream/` folder). Longer work lives in a tree of pages that nest without a depth limit and can be reordered by drag and drop. Any memo can be promoted into a page.
-- **Calm, Notion-style editor.** A Tiptap v3 WYSIWYG canvas with careful CJK typography, IME-safe input, image paste stored as content-addressed assets, and declarative `view` tables inside documents.
+- **Thread and pages.** Quick thoughts go into **Thread**, a time-ordered feed of short notes (rename it to anything you like in Settings; on disk it stays the `stream/` folder). Longer work lives in a tree of pages that nest without a depth limit and can be reordered by drag and drop. Any Thread entry can be promoted into a page.
+- **Calm, Notion-style editor.** A Tiptap v3 WYSIWYG canvas with careful CJK typography, IME-safe input, image paste stored as content-addressed assets, GitHub-style callouts, and declarative `view` tables inside documents.
 - **Full page view and side peek.** Pages open with a breadcrumb trail and a properties area. Opt+Click opens any page in an editable side peek that slides in from the right.
-- **List or card grid.** Memos and every page's subpages can switch between a list and a virtualized masonry card grid. It stays smooth with 10,000 notes.
-- **Instant search.** `Cmd+K` searches titles, bodies and tags through FTS5, with Chinese substring, Pinyin and initials matching.
-- **Activity heatmap.** A small activity icon in the Memos header, or in a page's Subpages header, opens a GitHub-style year grid of notes created and edited per day.
-- **Adjustable typography.** Light and dark themes, plus the interface font, content font, size and line height, all applied live from Settings.
-- **CLI and agents.** The `quiet` CLI shares the same Rust core, so scripts and external AI agents can add, search and mark notes. The open editor picks up their changes live.
+- **List or card grid.** Thread and every page's subpages can switch between a list and a virtualized masonry card grid. It stays smooth with 10,000+ notes.
+- **Sub-5ms instant search.** `Cmd+K` on macOS (and the floating search button on iOS) searches titles, bodies, and tags through SQLite FTS5 with a custom Rust Chinese + Pinyin tokenizer — matching CJK substrings, full Pinyin, and Pinyin initials in milliseconds even across 10,000+ notes.
+- **Native iPhone client.** Built with SwiftUI + Rust FFI (`quiet-ffi-ios`) + a pre-warmed shared Tiptap `WKWebView`. Designed around thumb-zone ergonomics: bottom frosted floating dock, right-thumb `+` half-sheet quick capture, right-edge haptic year-month scrubber, drill-down page navigation, and a native frosted keyboard formatting toolbar.
+- **Activity heatmap.** A discreet activity icon in the Thread header, or in a page's Subpages header, opens a GitHub-style year grid of notes created and edited per day.
+- **Adjustable typography.** Light and dark themes, plus interface font, content font, size, and line height, all applied live from Settings.
+- **CLI and agents.** The `quiet` CLI shares the same Rust core, so scripts and external AI agents can add, search, and mark notes. The open editor picks up their changes live.
 
 ## 功能概览
 
-- **文件归你所有。** 每条随笔、每个页面都是带 YAML 头信息的 Markdown 文件。Quiet 在旁边维护一份 SQLite（WAL）索引，索引随时可以从文件重建。
-- **随笔流与页面树。** 零散想法记进按时间排列的随笔流（界面名为 Memos，可在设置里改成 Threads 或自定义名称，磁盘上仍是 `stream/` 目录）；长篇写作放在页面树里，层级不限，可以拖拽排序。任何一条随笔都能一键升格为页面。
-- **安静的编辑器。** 基于 Tiptap v3 的所见即所得画布，为中文排版做了细致调校，输入法组字不会被打断。粘贴的图片按内容哈希存进本地资源目录，文档里还可以嵌入声明式的 `view` 表格。
-- **完整页面与侧边预览。** 页面带面包屑路径和属性区。按住 Option 点击任意页面，会从右侧滑出一个可直接编辑的预览面板。
-- **列表或卡片墙。** 随笔流和每个页面的子页面都可以在列表和瀑布流卡片之间切换，一万条随笔依然流畅滚动。
-- **即时搜索。** `Cmd+K` 通过 FTS5 检索标题、正文和标签，支持中文子串、全拼和拼音首字母。
-- **活跃度热力图。** 随笔流标题栏或页面「子页面」栏里有一个不起眼的小图标，点开就是一张 GitHub 风格的年度格子图，显示每天新建和编辑了多少内容。
-- **可调的排版。** 浅色与深色主题，界面字体、正文字体、字号和行高都能在设置里调整，即时生效。
-- **命令行与 AI 协作。** `quiet` 命令行工具与桌面端共用同一个 Rust 内核，脚本和外部 AI Agent 可以新增、搜索、标记笔记，正在打开的编辑器会实时同步这些改动。
+- **文件归你所有。** 每条随笔、每个页面都是带 YAML 头信息的 Markdown 文件。Quiet 在旁边维护一份 SQLite（WAL）派生索引，随时可以从磁盘重建。
+- **Thread 与页面树。** 零散想法记进按时间流淌的 **Thread**（可在设置里自定义显示名称，磁盘上始终为 `stream/` 目录）；长篇写作放在页面树里，层级不限，支持拖拽排序。任意一条 Thread 记录都能一键升格为结构化页面。
+- **安静的编辑器。** 基于 Tiptap v3 的所见即所得画布，为中文混排做了细致调校，输入法组字防吞字；图片按 BLAKE3 内容哈希直存本地 `assets/`，文档内可嵌入 Callout 与声明式 `view` 漂亮表格。
+- **完整页面与侧边预览。** 桌面端支持面包屑、属性区与 `Opt + Click` 右侧可编辑 Side Peek；移动端采用 58pt 舒适行高推进层级与左缘右滑返回。
+- **列表或卡片墙。** Thread 与每个页面的子页面均可在列表与瀑布流卡片之间切换，一万条记录依旧顺滑滚动。
+- **超多文本下毫秒级检索。** 内置静态编译的 Rust FTS5 中文/拼音分词器，在 10,000 篇文档（170 万字）规模下，中文单字/子串、全拼与拼音首字母检索中位耗时均在 5ms 以内。
+- **原生 iPhone 拇指端。** 纯原生 SwiftUI + Rust FFI 静态库 + 启动静默预热 Tiptap 画布：底部毛玻璃悬浮胶囊、右下角单手 `+` 半屏速记卡、右缘带震动反馈的年月快滑刻度尺、以及贴合软键盘的原生毛玻璃格式条。
+- **活跃度热力图与可调排版。** 支持浅色/深色主题、字体/字号/行高实时调节，以及 Thread 和页面子树的 GitHub 风格年度活跃度热力图。
+- **命令行与 AI 协作。** `quiet` CLI 与桌面端共用同一套 Rust 内核，脚本和外部 AI Agent 可直接读写与检索，打开的编辑器实时同步改动。
 
-## Screenshots
+## Performance & Instant Search / 快速检索与超多文本延迟
+
+Quiet separates metadata indexing from disk reads: list scrolling consumes precomputed SQLite excerpts with **zero disk I/O**, and full-text search runs locally in Rust via SQLite WAL + FTS5 with a statically registered Chinese/Pinyin (`simple`) tokenizer (no network round-trips, no debounce stall).
+
+Measured with `cargo run --release -p quiet-core --example bench_workspace` on Apple Silicon (100 runs per search query):
+
+| Metric / 指标 | 1,205 docs (~205K chars, 2.3 MB DB) | 10,005 docs (~1.72M chars, 19.2 MB DB) |
+| :--- | :---: | :---: |
+| **Cold open + first screen** (50 items + month buckets + page tree) | **3.24 ms** | **13.90 ms** |
+| **Timeline hydration** (metadata load, zero disk I/O) | **2.71 ms** *(1,200 items)* | **2.65 ms** *(1,500 items)* |
+| **Full index rebuild from disk** (`quiet reindex`) | **65.17 ms** | **2.37 s** |
+| **Search: CJK substring** (`食之`) | **p50 0.07 ms** *(p95 0.17 ms)* | **p50 0.14 ms** *(p95 1.17 ms)* |
+| **Search: Full Pinyin** (`guancezhan`) | **p50 0.11 ms** *(p95 0.37 ms)* | **p50 0.79 ms** *(p95 4.43 ms)* |
+| **Search: Mixed CJK + English** (`日食 local`) | **p50 0.20 ms** *(p95 0.76 ms)* | **p50 1.21 ms** *(p95 2.53 ms)* |
+| **Search: Single CJK char** (`影`) | **p50 0.33 ms** *(p95 1.07 ms)* | **p50 1.66 ms** *(p95 18.15 ms)* |
+| **Search: Pinyin initials** (`rszy`) | **p50 0.30 ms** *(p95 0.53 ms)* | **p50 3.75 ms** *(p95 17.28 ms)* |
+| **Search: English prefix** (`tauri`) | **p50 0.94 ms** *(p95 2.82 ms)* | **p50 4.95 ms** *(p95 14.48 ms)* |
+
+> Even at **10,000+ Markdown files and 1.72 million characters**, cold first-screen query stays under **14 ms**, timeline pagination stays under **3 ms**, and every Chinese / Pinyin / English FTS5 search stays under **5 ms median**.
+
+## Desktop Screenshots / 桌面端截图
 
 | | |
 | :--- | :--- |
-| ![Memos timeline (light)](docs/screenshots/stream-light.jpg) | ![Memos timeline (dark)](docs/screenshots/stream-dark.jpg) |
-| Memos timeline, light / 随笔流（浅色） | Memos timeline, dark / 随笔流（深色） |
+| ![Thread timeline (light)](docs/screenshots/stream-light.jpg) | ![Thread timeline (dark)](docs/screenshots/stream-dark.jpg) |
+| Thread timeline, light / 随笔流（浅色） | Thread timeline, dark / 随笔流（深色） |
 | ![Page detail with side peek](docs/screenshots/page-peek-light.jpg) | ![Card grid (dark)](docs/screenshots/card-grid-dark.jpg) |
 | Full page with side peek / 完整页面与侧边预览 | Card grid / 卡片墙 |
 | ![Settings and typography](docs/screenshots/settings-light.jpg) | ![Cmd+K search](docs/screenshots/search-light.jpg) |
-| Settings and typography / 设置与排版 | `Cmd+K` search / 即时搜索 |
-| ![Memos heatmap (dark)](docs/screenshots/heatmap-dark.jpg) | ![Page subtree heatmap (dark)](docs/screenshots/heatmap-page-dark.jpg) |
-| Memos heatmap with tooltip / 随笔流热力图 | Heatmap for a page's subpages / 页面子树热力图 |
+| Settings and typography / 设置与排版 | `Cmd+K` instant search / 即时搜索 |
+| ![Thread heatmap (dark)](docs/screenshots/heatmap-dark.jpg) | ![Page subtree heatmap (dark)](docs/screenshots/heatmap-page-dark.jpg) |
+| Thread heatmap with tooltip / 随笔流热力图 | Heatmap for a page's subpages / 页面子树热力图 |
 
-Regenerate the screenshots (headless Chrome, mocked IPC; it never drives the real desktop). The book texts live in `apps/desktop/scripts/ui-harness/fixture-texts.json`:
+## iOS Screenshots / iPhone 移动端截图
+
+| | | |
+| :---: | :---: | :---: |
+| <img src="docs/screenshots/ios-thread-light.jpg" width="240" alt="iOS Thread timeline (light)" /> | <img src="docs/screenshots/ios-heatmap-dark.jpg" width="240" alt="iOS Thread heatmap (dark)" /> | <img src="docs/screenshots/ios-grid-light.jpg" width="240" alt="iOS Card grid (light)" /> |
+| Thread & floating thumb dock / 随笔流与底部悬浮区 | Activity heatmap (dark) / 年度热力图（深色） | 2-column card grid / 双栏卡片墙 |
+| <img src="docs/screenshots/ios-pages-light.jpg" width="240" alt="iOS Pages drill-down" /> | <img src="docs/screenshots/ios-document-dark.jpg" width="240" alt="iOS Tiptap document editor" /> | <img src="docs/screenshots/ios-search-light.jpg" width="240" alt="iOS Instant FTS5 search" /> |
+| Pages drill-down / 舒适层级页面列表 | Tiptap editor, callouts & `view` table / 正文与视图表格 | Instant CJK & Pinyin search / 即时搜索高亮 |
+
+Regenerate desktop screenshots (headless Chrome, mocked IPC; never touches your real desktop):
 
 ```bash
 pnpm --filter @quiet/desktop exec vite --port 1430 --strictPort &
@@ -58,7 +88,7 @@ Architecture and UI/UX baseline: [`docs/DESIGN.md`](docs/DESIGN.md)
 Engineering decisions: [`docs/DECISIONS.md`](docs/DECISIONS.md)  
 Document & `view` schemas: [`docs/schema/frontmatter.md`](docs/schema/frontmatter.md), [`docs/schema/view.schema.json`](docs/schema/view.schema.json)
 
-The stack: plain Markdown files as the single source of truth, a shared Rust core with SQLite (WAL) and FTS5 Chinese/Pinyin indexing, a standalone Tiptap v3 editor package, the `quiet` CLI, and a lightweight macOS desktop app built with Tauri v2, React and TanStack Virtual.
+The stack: plain Markdown files as the single source of truth, a shared Rust core with SQLite (WAL) and FTS5 Chinese/Pinyin indexing, a standalone Tiptap v3 editor package, the `quiet` CLI, a lightweight macOS desktop app (Tauri v2 + React + TanStack Virtual), and a native SwiftUI iOS client backed by `quiet-ffi-ios` and a pre-warmed `WKWebView` editor pool.
 
 ## Repository Layout
 
@@ -66,12 +96,15 @@ The stack: plain Markdown files as the single source of truth, a shared Rust cor
 quiet/
 ├── crates/
 │   ├── core/                # Shared Rust core: workspace contract, frontmatter, SQLite FTS5, watcher
-│   └── cli/                 # `quiet` CLI binary sharing quiet-core
+│   ├── cli/                 # `quiet` CLI binary sharing quiet-core
+│   └── ffi-ios/             # C-ABI static library bridging quiet-core to iOS SwiftUI
 ├── packages/
 │   ├── design-tokens/       # Shared Light/Dark CSS variables, badge palette, typography tokens
-│   └── editor-canvas/       # Standalone Tiptap v3 WYSIWYG canvas, IME guard, view blocks, Markdown serializer
+│   ├── editor-canvas/       # Standalone Tiptap v3 WYSIWYG canvas, IME guard, view blocks, Markdown serializer
+│   └── ios-editor/          # Bundled Tiptap v3 canvas + JS bridge for iOS WKWebView
 ├── apps/
-│   └── desktop/             # Tauri v2 + React + TypeScript + TanStack Virtual desktop app
+│   ├── desktop/             # Tauri v2 + React + TypeScript + TanStack Virtual desktop app
+│   └── ios/                 # Native SwiftUI iOS app (XcodeGen project.yml)
 └── docs/
     ├── DESIGN.md            # Authoritative architecture and UI/UX guide
     ├── DECISIONS.md         # Engineering and milestone scoping decisions
@@ -80,9 +113,9 @@ quiet/
 
 ## Prerequisites
 
-- **Rust** toolchain (`rustc`, `cargo`, `rustfmt`, `clippy`) — tested with Rust 1.97+
+- **Rust** toolchain (`rustc`, `cargo`, `rustfmt`, `clippy`) — tested with Rust 1.97+ (add `aarch64-apple-ios` / `aarch64-apple-ios-sim` for iOS builds)
 - **Node.js** 20+ and **pnpm** 10+
-- **macOS** Xcode Command Line Tools (for Tauri v2 / WebKit desktop builds)
+- **macOS** Xcode (for Tauri v2 desktop builds and iOS SwiftUI builds) + **XcodeGen** (`brew install xcodegen`) for iOS
 
 ## Quick Start
 
@@ -112,7 +145,7 @@ Example CLI workflow:
 
 # Capture a new ULID stream note (or pipe via stdin; --created-at preserves historical dates)
 ./target/release/quiet add "Observed an anomaly in the observatory star chart." --tag novel
-./target/release/quiet add "Migrated memo" --created-at 2024-05-01T09:30:00+08:00 --tag reading --processed
+./target/release/quiet add "Migrated entry" --created-at 2024-05-01T09:30:00+08:00 --tag reading --processed
 
 # Ingest local images into content-addressed assets/<shard>/<hash>.<ext>
 ./target/release/quiet asset add ./cover.png --json
@@ -145,13 +178,13 @@ cat view.yaml | ./target/release/quiet upsert-view pages/Characters.md --view-id
 
 Instead of shipping a brittle one-off importer script, `quiet --help` (and every `quiet <subcommand> --help`) documents Quiet's full workspace contract, input formats, Notion conversion checklist, and examples directly inside the CLI. Just point your AI agent (Claude Code, Codex, Cursor, etc.) at your unzipped export directory and ask:
 
-> "Import `/path/to/Notion-Export` into my Quiet workspace (`~/Documents/Quiet`). Run `quiet --help` first to follow Quiet's workspace contract, ask me which folders/databases should go to Memos (`stream/`) vs Pages (`pages/`), ingest images with `quiet asset add`, and verify with `quiet reindex && quiet check --json`."
+> "Import `/path/to/Notion-Export` into my Quiet workspace (`~/Documents/Quiet`). Run `quiet --help` first to follow Quiet's workspace contract, ask me which folders/databases should go to Thread (`stream/`) vs Pages (`pages/`), ingest images with `quiet asset add`, and verify with `quiet reindex && quiet check --json`."
 
 #### 使用 AI Agent 从 Notion Export / Obsidian / Markdown 导入
 
 Quiet 不内置脆弱的一次性迁移脚本，而是将完整的工作区格式契约、传参规范、Notion 转换注意点与命令示例直接写进了 `quiet --help`（以及每个子命令的 `--help`）。把解压后的导出目录路径发给任意 AI Agent（Claude Code、Codex、Cursor 等）即可：
 
-> 「帮我把 `/path/to/Notion-Export` 导入到 Quiet 工作区（`~/Documents/Quiet`）。先执行 `quiet --help` 了解格式和命令规范，先跟我确认哪些目录/数据库进随笔流（`stream/`）、哪些进页面树（`pages/`），图片用 `quiet asset add` 导入，最后用 `quiet reindex && quiet check --json` 检查确认。」
+> 「帮我把 `/path/to/Notion-Export` 导入到 Quiet 工作区（`~/Documents/Quiet`）。先执行 `quiet --help` 了解格式和命令规范，先跟我确认哪些目录/数据库进 Thread 随笔流（`stream/`）、哪些进页面树（`pages/`），图片用 `quiet asset add` 导入，最后用 `quiet reindex && quiet check --json` 检查确认。」
 
 ### 2. Run the Desktop App (Development)
 
@@ -178,6 +211,22 @@ QUIET_WORKSPACE=~/Documents/Quiet open -n target/release/bundle/macos/Quiet.app
 ```
 
 On macOS, closing the window (`Cmd + W` or red close button) hides the window for instant warm wake on Dock click; `Cmd + Q` quits normally.
+
+### 4. Build & Run the iOS App
+
+```bash
+# Build @quiet/ios-editor bundle, compile libquiet_ffi_ios.a, generate Quiet.xcodeproj, and build for iOS Simulator
+pnpm ios:build
+
+# Open in Xcode to run on iOS Simulator or a physical iPhone
+open apps/ios/Quiet.xcodeproj
+```
+
+For an iOS device build (`aarch64-apple-ios`):
+
+```bash
+pnpm ios:build:device
+```
 
 ## Opening Markdown Files
 
@@ -206,15 +255,15 @@ Quiet 可以按路径打开任意 `.md` / `.markdown` 文件。位于工作区 `
 | `Opt + Click` (page) | Open a page in the editable side peek |
 | `Esc` / `Cmd + Shift + \` | Close the side peek |
 | `Cmd + \` | Collapse / expand sidebar (hover left edge to peek) |
-| `Cmd + J` / `N` | Floating Quick Capture from anywhere / expand inline Quick Capture on Memos |
+| `Cmd + J` / `N` | Floating Quick Capture from anywhere / expand inline Quick Capture on Thread |
 | `Cmd + [` / `Cmd + ]` | Navigate history back / forward |
 | `Cmd + ,` | Open Settings |
-| `Cmd + Shift + P` | Promote the active memo into the `pages/` tree |
+| `Cmd + Shift + P` | Promote the active Thread entry into the `pages/` tree |
 | `Cmd + Shift + ↑` / `↓` | Move current editor block up / down without drag handles |
 
 ## Quality Checks & Benchmarks
 
-Run all Rust and TypeScript verification gates:
+Run all Rust, TypeScript, Desktop, and iOS verification gates:
 
 ```bash
 cargo fmt --check
@@ -223,6 +272,7 @@ cargo test --workspace
 pnpm typecheck
 pnpm test
 pnpm desktop:build
+pnpm ios:build
 ```
 
 Generate a 1,200-entry or 10,000-entry benchmark workspace and measure indexing, cold open, and FTS5 CJK/Pinyin search latencies:
