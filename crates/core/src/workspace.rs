@@ -142,6 +142,12 @@ impl Workspace {
         &self.state_dir
     }
 
+    /// Flushes SQLite WAL frames into the main index database before process exit.
+    pub fn checkpoint_index(&self) -> Result<()> {
+        let db = self.db.lock().expect("index db mutex poisoned");
+        db.checkpoint()
+    }
+
     pub fn self_write_guard(&self) -> Arc<SelfWriteGuard> {
         Arc::clone(&self.self_write_guard)
     }

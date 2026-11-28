@@ -30,6 +30,8 @@ import type {
   SyncProgress,
   SyncReport,
   SyncStatus,
+  UpdateHandoffPayload,
+  UpdateStatus,
   ViewQuerySpec,
   WorkspaceChangeEvent,
   WorkspaceInfoResponse,
@@ -355,6 +357,32 @@ export const api = {
     handler: (event: WorkspaceChangeEvent) => void
   ): Promise<UnlistenFn> {
     return listen<WorkspaceChangeEvent>("workspace-changed", (evt) => {
+      handler(evt.payload);
+    });
+  },
+
+  updaterGetStatus(): Promise<UpdateStatus> {
+    return invoke<UpdateStatus>("updater_get_status");
+  },
+
+  updaterCheckNow(): Promise<UpdateStatus> {
+    return invoke<UpdateStatus>("updater_check_now");
+  },
+
+  updaterDownloadUpdate(): Promise<UpdateStatus> {
+    return invoke<UpdateStatus>("updater_download_update");
+  },
+
+  updaterCommitRestart(appState: Record<string, unknown>): Promise<void> {
+    return invoke<void>("updater_commit_restart", { appState });
+  },
+
+  updaterTakeHandoff(): Promise<UpdateHandoffPayload | null> {
+    return invoke<UpdateHandoffPayload | null>("updater_take_handoff");
+  },
+
+  onUpdaterStatus(handler: (status: UpdateStatus) => void): Promise<UnlistenFn> {
+    return listen<UpdateStatus>("updater-status", (evt) => {
       handler(evt.payload);
     });
   },

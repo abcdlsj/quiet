@@ -53,6 +53,12 @@ impl IndexDb {
         Ok(db)
     }
 
+    /// Flushes the SQLite WAL cleanly before graceful process shutdown / update restart.
+    pub fn checkpoint(&self) -> Result<()> {
+        self.conn.execute_batch("PRAGMA wal_checkpoint(TRUNCATE);")?;
+        Ok(())
+    }
+
     fn ensure_schema(&self) -> Result<()> {
         self.conn.execute_batch(
             "CREATE TABLE IF NOT EXISTS schema_meta (

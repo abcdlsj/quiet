@@ -53,6 +53,20 @@ export type ViewQueryHandler = (
 
 export type AssetUrlResolver = (canonicalSrc: string) => string;
 
+export interface EditorSelectionRange {
+  from: number;
+  to: number;
+}
+
+export interface EditorCanvasHandle {
+  isComposing: () => boolean;
+  hasPendingUploads: () => boolean;
+  /** Flushes any debounced edit and awaits save completion. */
+  flushSave: () => Promise<void>;
+  getSelection: () => EditorSelectionRange | null;
+  restoreSelection: (range: EditorSelectionRange) => void;
+}
+
 export interface EditorCanvasProps {
   /** Stable identifier of the open document (resets editor state when changed). */
   documentId: string;
@@ -119,4 +133,6 @@ export interface EditorCanvasProps {
   openLinksOnTap?: boolean;
   /** Exposes the underlying Tiptap editor instance for host integrations (e.g. iOS native toolbar). */
   onEditorReady?: (editor: import("@tiptap/core").Editor | null) => void;
+  /** Exposes imperative flush / selection / IME-guard helpers for zero-data-loss restarts. */
+  onHandleReady?: (handle: EditorCanvasHandle | null) => void;
 }

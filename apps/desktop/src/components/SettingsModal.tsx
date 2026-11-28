@@ -3,7 +3,7 @@ import { Check, ExternalLink, Monitor, Moon, RotateCcw, Sun, X } from "lucide-re
 import { api } from "../api";
 import { APP_NAME, APP_VERSION, GITHUB_REPO_LABEL, GITHUB_REPO_URL } from "../appMeta";
 import { openLink } from "../utils/links";
-import type { DefaultMarkdownStatus, PageTreeNode, ThemeMode } from "../types";
+import type { DefaultMarkdownStatus, PageTreeNode, ThemeMode, UpdateStatus } from "../types";
 import {
   CONTENT_FONT_PRESETS,
   CONTENT_LEADING_RANGE,
@@ -74,6 +74,9 @@ interface SettingsModalProps {
   onChangeStartupPage?: (next: StartupPageSetting) => void;
   onChangeTypography: (next: TypographySettings) => void;
   onClose: () => void;
+  updateStatus?: UpdateStatus;
+  onCheckForUpdates?: () => void;
+  onActivateUpdate?: () => void;
 }
 
 const THEME_OPTIONS: { id: ThemeMode; label: string; Icon: typeof Sun }[] = [
@@ -105,6 +108,9 @@ export function SettingsModal({
   onChangeTabsEnabled,
   onChangeStartupPage,
   onClose,
+  updateStatus,
+  onCheckForUpdates,
+  onActivateUpdate,
 }: SettingsModalProps) {
   const presence = usePresence(open, MODAL_EXIT_MS);
   const dialogRef = useRef<HTMLDivElement>(null);
@@ -366,15 +372,54 @@ export function SettingsModal({
                   Local-first personal writing &amp; knowledge system.
                 </span>
               </div>
-              <button
-                type="button"
-                className="pill-btn settings-about-link"
-                onClick={() => openLink(GITHUB_REPO_URL)}
-                title={GITHUB_REPO_URL}
-              >
-                <span>GitHub · {GITHUB_REPO_LABEL}</span>
-                <ExternalLink size={ICON_SM} strokeWidth={ICON_STROKE} />
-              </button>
+              <div className="settings-about-actions">
+                {updateStatus && onCheckForUpdates && (
+                  <button
+                    type="button"
+                    className="pill-btn"
+                    disabled={
+                      updateStatus.state === "checking" ||
+                      updateStatus.state === "downloading" ||
+                      updateStatus.state === "verifying" ||
+                      updateStatus.state === "flushing" ||
+                      updateStatus.state === "installing"
+                    }
+                    onClick={() => {
+                      if (
+                        (updateStatus.available || updateStatus.state === "ready_to_restart") &&
+                        onActivateUpdate
+                      ) {
+                        onActivateUpdate();
+                      } else {
+                        onCheckForUpdates();
+                      }
+                    }}
+                  >
+                    {updateStatus.state === "checking"
+                      ? "Checking…"
+                      : updateStatus.state === "downloading"
+                        ? `Downloading ${updateStatus.progress}%`
+                        : updateStatus.state === "verifying"
+                          ? "Verifying…"
+                          : updateStatus.state === "ready_to_restart"
+                            ? `Restart to v${updateStatus.latest}`
+                            : updateStatus.state === "flushing" || updateStatus.state === "installing"
+                              ? "Restarting…"
+                              : updateStatus.available && updateStatus.latest
+                                ? `Update to v${updateStatus.latest}`
+                                : "Check for updates"}
+                  </button>
+                )}
+                <button
+                  type="button"
+                  className="pill-btn settings-about-link"
+                  onClick={() => openLink(GITHUB_REPO_URL)}
+                  title={GITHUB_REPO_URL}
+                >
+                  <span>GitHub · {GITHUB_REPO_LABEL}</span>
+                  <ExternalLink size={ICON_SM} strokeWidth={ICON_STROKE} />
+                </button>
+              </div>
             </div>
           </section>
         </div>

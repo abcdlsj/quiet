@@ -36,7 +36,7 @@ import {
   mergeExternalViewUpdates,
   tiptapToMarkdown,
 } from "./markdown";
-import type { EditorCanvasProps, PastedFileAsset } from "./types";
+import type { EditorCanvasHandle, EditorCanvasProps, PastedFileAsset } from "./types";
 
 const defaultResolveAssetUrl = (src: string) => src;
 
@@ -163,11 +163,14 @@ export function EditorCanvas({
   hideBubbleMenu = false,
   openLinksOnTap = false,
   onEditorReady,
+  onHandleReady,
 }: EditorCanvasProps) {
   const [lightbox, setLightbox] = useState<{ src: string; alt: string } | null>(
     null
   );
   const [uploadingCount, setUploadingCount] = useState(0);
+  const uploadingCountRef = useRef(0);
+  uploadingCountRef.current = uploadingCount;
   const [linkHover, setLinkHover] = useState<LinkHover | null>(null);
   const [linkModifierHeld, setLinkModifierHeld] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
@@ -259,7 +262,7 @@ export function EditorCanvas({
         {
           onFlushSave: (nextMd) => {
             lastSyncedMarkdownRef.current = nextMd;
-            void onSaveRef.current?.(nextMd);
+            return onSaveRef.current?.(nextMd);
           },
           onApplyExternal: (extMd) => {
             applyExternalMarkdown(extMd);
@@ -654,6 +657,42 @@ export function EditorCanvas({
       onEditorReady?.(null);
     };
   }, [editor, onEditorReady]);
+
+  useEffect(() => {
+    if (!onHandleReady) return;
+    const handle: EditorCanvasHandle = {
+      isComposing: () => imeController.isComposing,
+      hasPendingUploads: () => uploadingCountRef.current > 0,
+      flushSave: async () => {
+        if (readOnlyRef.current) return;
+        const ok = await imeController.flushSaveAsync();
+        if (!ok) {
+          throw new Error("Editor is in active IME composition");
+        }
+      },
+      getSelection: () => {
+        const ed = editorRef.current;
+        if (!ed || ed.isDestroyed) return null;
+        return { from: ed.state.selection.from, to: ed.state.selection.to };
+      },
+      restoreSelection: (range) => {
+        const ed = editorRef.current;
+        if (!ed || ed.isDestroyed) return;
+        try {
+          const max = ed.state.doc.content.size;
+          const from = Math.max(0, Math.min(range.from, max));
+          const to = Math.max(from, Math.min(range.to, max));
+          ed.commands.setTextSelection({ from, to });
+        } catch {
+          // Ignore if document content changed externally.
+        }
+      },
+    };
+    onHandleReady(handle);
+    return () => {
+      onHandleReady(null);
+    };
+  }, [imeController, onHandleReady]);
 
   // Toggle editable state if readOnly prop changes.
   useEffect(() => {

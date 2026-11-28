@@ -5,6 +5,7 @@ import {
   useState,
   type DragEvent,
   type MouseEvent,
+  type ReactNode,
 } from "react";
 import {
   ChevronRight,
@@ -69,6 +70,10 @@ interface SidebarProps {
   onSwitchWorkspace: (path: string) => void;
   onStartResize: (evt: MouseEvent) => void;
   onPeekLeave: () => void;
+  /** Optional minimalist update indicator placed in the sidebar footer. */
+  updateSlot?: ReactNode;
+  initialExpandedIds?: Record<string, boolean> | null;
+  onExpandedIdsChange?: (ids: Record<string, boolean>) => void;
 }
 
 const INBOX_PAGE_REL_PATH = "pages/Inbox.md";
@@ -100,9 +105,22 @@ export function Sidebar({
   onSwitchWorkspace,
   onStartResize,
   onPeekLeave,
+  updateSlot,
+  initialExpandedIds,
+  onExpandedIdsChange,
 }: SidebarProps) {
   const feedName = useFeedName();
-  const [expandedIds, setExpandedIds] = useState<Record<string, boolean>>({});
+  const [expandedIds, setExpandedIds] = useState<Record<string, boolean>>(
+    () => initialExpandedIds ?? {}
+  );
+  useEffect(() => {
+    if (initialExpandedIds) {
+      setExpandedIds(initialExpandedIds);
+    }
+  }, [initialExpandedIds]);
+  useEffect(() => {
+    onExpandedIdsChange?.(expandedIds);
+  }, [expandedIds, onExpandedIdsChange]);
   const [workspaceMenuOpen, setWorkspaceMenuOpen] = useState(false);
   const [switching, setSwitching] = useState(false);
   const [reindexing, setReindexing] = useState(false);
@@ -533,6 +551,7 @@ export function Sidebar({
         </div>
 
         <div className="sidebar-footer-actions">
+          {updateSlot}
           <button
             type="button"
             className="icon-btn"

@@ -1,11 +1,14 @@
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, RwLock};
 use std::time::Instant;
 
 mod default_handler;
+mod updater;
 
 use default_handler::DefaultMarkdownStatus;
+use updater::{UpdateHandoffPayload, UpdateManager, UpdateStatus};
 
 use quiet_core::external::{
     complete_markdown_path, has_markdown_extension, read_external_document, save_external_document,
@@ -38,6 +41,9 @@ struct AppState {
     /// has not picked up yet. Drained by `take_pending_open_paths`, so a path is
     /// opened exactly once whether it arrives before or after the UI listens.
     pending_open: Mutex<Vec<String>>,
+    updater: Arc<UpdateManager>,
+    shutdown_flag: Arc<AtomicBool>,
+    auto_sync_busy: Arc<Mutex<()>>,
     started_at: Instant,
 }
 
@@ -1249,12 +1255,19 @@ fn spawn_background_auto_sync(app: AppHandle) {
             std::thread::sleep(std::time::Duration::from_secs(3));
             loop {
                 let state = app.state::<AppState>();
+                if state.shutdown_flag.load(Ordering::SeqCst) {
+                    return;
+                }
                 let ws = state.current_workspace();
                 let mut sleep_secs = 60u64;
 
                 if let Ok(Some(cfg)) = ws.sync_config() {
                     sleep_secs = cfg.poll_interval_secs.clamp(15, 600);
-                    if cfg.enabled {
+                    if cfg.enabled && !state.shutdown_flag.load(Ordering::SeqCst) {
+                        let _busy = state.auto_sync_busy.lock().ok();
+                        if state.shutdown_flag.load(Ordering::SeqCst) {
+                            return;
+                        }
                         if let Ok(report) = ws.sync_now(&SyncOptions::default()) {
                             if report.pulled_files > 0
                                 || report.pulled_deletes > 0
@@ -1272,10 +1285,88 @@ fn spawn_background_auto_sync(app: AppHandle) {
                         }
                     }
                 }
-                std::thread::sleep(std::time::Duration::from_secs(sleep_secs));
+                for _ in 0..sleep_secs {
+                    if state.shutdown_flag.load(Ordering::SeqCst) {
+                        return;
+                    }
+                    std::thread::sleep(std::time::Duration::from_secs(1));
+                }
             }
         })
         .ok();
+}
+
+#[tauri::command]
+fn updater_get_status(state: State<'_, AppState>) -> UpdateStatus {
+    state.updater.status()
+}
+
+#[tauri::command]
+async fn updater_check_now(
+    app: AppHandle,
+    state: State<'_, AppState>,
+) -> Result<UpdateStatus, String> {
+    let mgr = Arc::clone(&state.updater);
+    tauri::async_runtime::spawn_blocking(move || mgr.check_manual(&app))
+        .await
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn updater_download_update(
+    app: AppHandle,
+    state: State<'_, AppState>,
+) -> Result<UpdateStatus, String> {
+    state.updater.start_download(app)
+}
+
+#[tauri::command]
+fn updater_take_handoff(state: State<'_, AppState>) -> Option<UpdateHandoffPayload> {
+    state.updater.take_startup_handoff()
+}
+
+#[tauri::command]
+async fn updater_commit_restart(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    app_state: serde_json::Value,
+) -> Result<(), String> {
+    // 1. Signal background sync to stop and drop filesystem watchers.
+    state.shutdown_flag.store(true, Ordering::SeqCst);
+    {
+        if let Ok(mut w) = state.watcher.lock() {
+            w.take();
+        }
+        if let Ok(mut ew) = state.external_watcher.lock() {
+            ew.take();
+        }
+    }
+
+    // 2. Capture native window geometry before shutdown.
+    let window_geom = updater::capture_window_geometry(&app);
+
+    // 3. Wait briefly for any in-flight auto-sync cycle and checkpoint SQLite WAL.
+    let ws = state.current_workspace();
+    let sync_busy = Arc::clone(&state.auto_sync_busy);
+    let mgr = Arc::clone(&state.updater);
+    let app_for_commit = app.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let deadline = Instant::now() + std::time::Duration::from_secs(3);
+        loop {
+            if sync_busy.try_lock().is_ok() || Instant::now() >= deadline {
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(50));
+        }
+        let _ = ws.checkpoint_index();
+        mgr.commit_restart(&app_for_commit, app_state, window_geom)
+    })
+    .await
+    .map_err(|e| e.to_string())??;
+
+    // 4. Exit cleanly so the detached helper atomically swaps Quiet.app and relaunches.
+    app.exit(0);
+    Ok(())
 }
 
 fn mime_for_path(path: &Path) -> &'static str {
@@ -1309,7 +1400,24 @@ fn mime_for_path(path: &Path) -> &'static str {
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let started_at = Instant::now();
-    let workspace_dir = resolve_workspace_dir(None);
+    let app_data_dir = dirs::data_local_dir()
+        .unwrap_or_else(std::env::temp_dir)
+        .join("app.quiet.desktop");
+    let app_cache_dir = dirs::cache_dir()
+        .unwrap_or_else(std::env::temp_dir)
+        .join("app.quiet.desktop");
+    let updater = Arc::new(UpdateManager::new(
+        env!("CARGO_PKG_VERSION"),
+        app_data_dir,
+        app_cache_dir,
+    ));
+
+    // If relaunched right after an auto-update from a non-default workspace, open it directly.
+    let handoff_workspace = updater
+        .peek_startup_handoff()
+        .and_then(|h| h.app_state.get("workspacePath").and_then(|v| v.as_str()).map(PathBuf::from))
+        .filter(|p| p.is_dir());
+    let workspace_dir = handoff_workspace.unwrap_or_else(|| resolve_workspace_dir(None));
     let workspace =
         Arc::new(Workspace::open(&workspace_dir).expect("failed to initialize quiet workspace"));
 
@@ -1324,6 +1432,9 @@ pub fn run() {
             watcher: Mutex::new(None),
             external_watcher: Mutex::new(None),
             pending_open: Mutex::new(launch_arg_paths()),
+            updater: Arc::clone(&updater),
+            shutdown_flag: Arc::new(AtomicBool::new(false)),
+            auto_sync_busy: Arc::new(Mutex::new(())),
             started_at,
         })
         .register_uri_scheme_protocol("quiet-asset", |ctx, request| {
@@ -1356,9 +1467,23 @@ pub fn run() {
                 *guard = Some(watcher);
             }
 
+            // Restore window geometry before first reveal when relaunched from an update.
+            if let Some(geom) = state
+                .updater
+                .peek_startup_handoff()
+                .and_then(|h| h.window)
+            {
+                updater::apply_window_geometry(&handle, &geom);
+            }
+
             // Reconcile disk changes off the main thread so cold start stays instant.
             spawn_background_reconcile(handle.clone(), ws);
             spawn_background_auto_sync(handle.clone());
+            if std::env::var_os("QUIET_BENCH_REPORT").is_none()
+                && std::env::var_os("QUIET_VERIFY_DIR").is_none()
+            {
+                state.updater.start_background(handle.clone());
+            }
 
             if std::env::var_os("QUIET_BENCH_REPORT").is_some() {
                 bring_main_window_to_front(&handle);
@@ -1469,6 +1594,11 @@ pub fn run() {
             export_sync_pairing,
             import_sync_pairing,
             run_sync_now,
+            updater_get_status,
+            updater_check_now,
+            updater_download_update,
+            updater_commit_restart,
+            updater_take_handoff,
         ])
         .build(tauri::generate_context!())
         .expect("error while building quiet desktop")

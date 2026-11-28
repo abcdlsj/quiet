@@ -4272,3 +4272,57 @@ button.doc-crumb:hover:not(:disabled) {
     transform: translate(-50%, 0);
   }
 }
+
+/* ============================================================================
+ * Minimalist Seamless Auto-Update Pill
+ * ========================================================================== */
+
+.update-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 22px;
+  padding: 0 7px;
+  border: 1px solid var(--border-subtle, rgba(127, 127, 127, 0.22));
+  border-radius: 999px;
+  background: var(--bg-active);
+  color: var(--ink-primary);
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 1;
+  letter-spacing: -0.01em;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color 120ms ease, border-color 120ms ease, opacity 120ms ease;
+}
+
+.update-pill:hover:not(:disabled) {
+  background: var(--bg-hover);
+  border-color: var(--ink-muted);
+}
+
+.update-pill--busy {
+  opacity: 0.78;
+  cursor: default;
+}
+
+.update-pill--ready {
+  border-color: var(--accent, var(--ink-secondary));
+}
+
+.update-pill--error {
+  border-color: #d9534f;
+  color: #d9534f;
+}
+
+.update-pill--compact {
+  height: 20px;
+  padding: 0 6px;
+}
+
+.settings-about-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}

@@ -24,7 +24,9 @@ export {
 export type {
   AssetUploadHandler,
   AssetUrlResolver,
+  EditorCanvasHandle,
   EditorCanvasProps,
+  EditorSelectionRange,
   PastedFileAsset,
   ViewBadgeColor,
   ViewBadgeValue,

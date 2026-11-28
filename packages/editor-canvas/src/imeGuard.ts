@@ -5,7 +5,7 @@
  * selection never loses characters or jumps the caret.
  */
 export interface ImeSyncCallbacks {
-  onFlushSave: (markdown: string) => void;
+  onFlushSave: (markdown: string) => Promise<void> | void;
   onApplyExternal: (markdown: string) => void;
 }
 
@@ -14,6 +14,7 @@ export class ImeSyncController {
   private saveTimer: ReturnType<typeof setTimeout> | null = null;
   private pendingLocalMarkdown: string | null = null;
   private pendingExternalMarkdown: string | null = null;
+  private inFlightSave: Promise<void> | null = null;
   private readonly debounceMs: number;
   private readonly callbacks: ImeSyncCallbacks;
 
@@ -78,8 +79,22 @@ export class ImeSyncController {
     if (this.pendingLocalMarkdown !== null) {
       const toSave = this.pendingLocalMarkdown;
       this.pendingLocalMarkdown = null;
-      this.callbacks.onFlushSave(toSave);
+      this.trackSave(this.callbacks.onFlushSave(toSave));
     }
+  }
+
+  /**
+   * Flushes any debounced edit and awaits both the triggered save and any
+   * already in-flight save promise. Returns `false` if blocked by active IME
+   * composition so callers can defer restart without losing characters.
+   */
+  async flushSaveAsync(): Promise<boolean> {
+    if (this.composing) return false;
+    this.flushSaveNow();
+    if (this.inFlightSave) {
+      await this.inFlightSave;
+    }
+    return true;
   }
 
   reset(): void {
@@ -97,9 +112,20 @@ export class ImeSyncController {
       if (this.pendingLocalMarkdown !== null) {
         const toSave = this.pendingLocalMarkdown;
         this.pendingLocalMarkdown = null;
-        this.callbacks.onFlushSave(toSave);
+        this.trackSave(this.callbacks.onFlushSave(toSave));
       }
     }, this.debounceMs);
+  }
+
+  private trackSave(res: Promise<void> | void): void {
+    if (res && typeof (res as Promise<void>).then === "function") {
+      const wrapped = Promise.resolve(res).finally(() => {
+        if (this.inFlightSave === wrapped) {
+          this.inFlightSave = null;
+        }
+      });
+      this.inFlightSave = wrapped;
+    }
   }
 
   private clearSaveTimer(): void {

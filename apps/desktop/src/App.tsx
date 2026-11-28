@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useReducer, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { PanelLeftOpen } from "lucide-react";
 import { api } from "./api";
@@ -15,6 +15,9 @@ import { SearchModal } from "./components/SearchModal";
 import { SettingsModal } from "./components/SettingsModal";
 import { SidePeek } from "./components/SidePeek";
 import { TabBar } from "./components/TabBar";
+import { UpdatePill } from "./components/UpdatePill";
+import { FlushRegistry, type QuietHandoffState } from "./state/updateHandoff";
+import { useAutoUpdate } from "./state/useAutoUpdate";
 import {
   INITIAL_PEEK,
   computePeekLayout,
@@ -194,6 +197,9 @@ export function App() {
   const [sidebarWidth, setSidebarWidth] = useState(230);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [sidebarPeeking, setSidebarPeeking] = useState(false);
+  const [restoredHandoff, setRestoredHandoff] = useState<QuietHandoffState | null>(null);
+  const sidebarExpandedIdsRef = useRef<Record<string, boolean>>({});
+  const flushRegistry = useMemo(() => new FlushRegistry(), []);
 
   // Navigation history stack (back button / Cmd+[ / Cmd+]) initialized from last saved startup page
   const initialRouteRef = useRef<ActiveRoute | null>(null);
@@ -788,6 +794,80 @@ export function App() {
   const showToast = useCallback((message: string) => {
     setToast({ id: Date.now(), message });
   }, []);
+
+  const captureRootHandoff = useCallback((): Record<string, unknown> => {
+    return {
+      workspacePath,
+      activeRoute,
+      navHistory,
+      tabs,
+      activeTabKey,
+      peekDocId: peek.phase === "open" ? peekDocId : null,
+      sidebarWidth,
+      sidebarCollapsed,
+      sidebarExpandedIds: sidebarExpandedIdsRef.current,
+    } satisfies QuietHandoffState;
+  }, [
+    activeRoute,
+    activeTabKey,
+    navHistory,
+    peek.phase,
+    peekDocId,
+    sidebarCollapsed,
+    sidebarWidth,
+    tabs,
+    workspacePath,
+  ]);
+
+  const {
+    status: updateStatus,
+    triggerUpdate: handleActivateUpdate,
+    checkNow: handleCheckForUpdates,
+  } = useAutoUpdate({
+    registry: flushRegistry,
+    captureRootState: captureRootHandoff,
+    onToast: showToast,
+  });
+
+  // Consume one-shot update-handoff.json before startupPage overrides route.
+  const handoffCheckedRef = useRef(false);
+  useEffect(() => {
+    if (handoffCheckedRef.current || typeof api.updaterTakeHandoff !== "function") return;
+    handoffCheckedRef.current = true;
+    api
+      .updaterTakeHandoff()
+      .then((handoff) => {
+        if (!handoff || !handoff.app_state) return;
+        const st = handoff.app_state as QuietHandoffState;
+        hasUserNavigatedRef.current = true;
+        if (typeof st.sidebarWidth === "number" && st.sidebarWidth >= 180) {
+          setSidebarWidth(st.sidebarWidth);
+        }
+        if (typeof st.sidebarCollapsed === "boolean") {
+          setSidebarCollapsed(st.sidebarCollapsed);
+        }
+        if (st.navHistory && Array.isArray(st.navHistory.entries) && st.navHistory.entries.length > 0) {
+          setNavHistory(st.navHistory);
+        } else if (st.activeRoute) {
+          setNavHistory(createHistory(st.activeRoute));
+        }
+        if (Array.isArray(st.tabs) && st.tabs.length > 0) {
+          setTabs(st.tabs);
+          if (st.activeTabKey) setActiveTabKey(st.activeTabKey);
+        }
+        if (st.peekDocId) {
+          openPeek(st.peekDocId);
+        }
+        if (st.quickCaptureDraft?.open) {
+          setCaptureModalOpen(true);
+        }
+        setRestoredHandoff(st);
+        if (handoff.to_version) {
+          showToast(`Updated to v${handoff.to_version}`);
+        }
+      })
+      .catch(() => {});
+  }, [openPeek, showToast]);
 
   useEffect(() => {
     if (!toast) return;
@@ -1544,6 +1624,15 @@ export function App() {
           onSwitchWorkspace={(path) => void handleSwitchWorkspace(path)}
           onStartResize={handleStartResize}
           onPeekLeave={() => setSidebarPeeking(false)}
+          updateSlot={
+            !sidebarCollapsed ? (
+              <UpdatePill status={updateStatus} onActivate={() => void handleActivateUpdate()} compact />
+            ) : null
+          }
+          initialExpandedIds={restoredHandoff?.sidebarExpandedIds ?? null}
+          onExpandedIdsChange={(ids) => {
+            sidebarExpandedIdsRef.current = ids;
+          }}
         />
 
         <main className="main-canvas">
@@ -1578,6 +1667,9 @@ export function App() {
             )}
             <div className="canvas-titlebar-spacer" data-tauri-drag-region />
             <div className="canvas-titlebar-actions">
+              {sidebarCollapsed && (
+                <UpdatePill status={updateStatus} onActivate={() => void handleActivateUpdate()} />
+              )}
               {activeRoute.view === "external" && (
                 <>
                   <FollowExternalMenu
@@ -1656,6 +1748,16 @@ export function App() {
                     setPromoteModalOpen(true);
                   }}
                   onOpenEntry={(rec, inPeek) => openPage(rec.id, inPeek)}
+                  flushRegistry={flushRegistry}
+                  initialScrollTop={restoredHandoff?.streamScrollTop ?? null}
+                  initialInlineDraft={restoredHandoff?.inlineCaptureDraft ?? null}
+                  onRestoredStreamState={() =>
+                    setRestoredHandoff((prev) =>
+                      prev
+                        ? { ...prev, streamScrollTop: undefined, inlineCaptureDraft: undefined }
+                        : null
+                    )
+                  }
                 />
               ) : activeRoute.view === "external" ? (
                 <ExternalFileView
@@ -1681,6 +1783,16 @@ export function App() {
                   onCreateSubpage={(pid) => handleCreatePage(pid)}
                   pageTree={pageTree}
                   onOpenStream={() => navigate({ view: "stream" })}
+                  flushRegistry={flushRegistry}
+                  initialScrollTop={restoredHandoff?.primaryScrollTop ?? null}
+                  initialSelection={restoredHandoff?.primarySelection ?? null}
+                  onRestoredViewState={() =>
+                    setRestoredHandoff((prev) =>
+                      prev
+                        ? { ...prev, primaryScrollTop: undefined, primarySelection: undefined }
+                        : null
+                    )
+                  }
                 />
               )}
             </section>
@@ -1714,6 +1826,16 @@ export function App() {
                     closePeek();
                     navigate({ view: "stream" });
                   }}
+                  flushRegistry={flushRegistry}
+                  initialScrollTop={restoredHandoff?.peekScrollTop ?? null}
+                  initialSelection={restoredHandoff?.peekSelection ?? null}
+                  onRestoredViewState={() =>
+                    setRestoredHandoff((prev) =>
+                      prev
+                        ? { ...prev, peekScrollTop: undefined, peekSelection: undefined }
+                        : null
+                    )
+                  }
                 />
               </SidePeek>
             )}
@@ -1733,6 +1855,13 @@ export function App() {
           open={captureModalOpen}
           onClose={() => setCaptureModalOpen(false)}
           onSubmit={handleAddStreamEntry}
+          flushRegistry={flushRegistry}
+          restoredDraft={restoredHandoff?.quickCaptureDraft ?? null}
+          onConsumeRestoredDraft={() =>
+            setRestoredHandoff((prev) =>
+              prev ? { ...prev, quickCaptureDraft: undefined } : null
+            )
+          }
         />
 
         <SettingsModal
@@ -1753,6 +1882,9 @@ export function App() {
           onChangeTabsEnabled={handleChangeTabsEnabled}
           onChangeStartupPage={handleChangeStartupPage}
           onClose={() => setSettingsOpen(false)}
+          updateStatus={updateStatus}
+          onCheckForUpdates={() => void handleCheckForUpdates()}
+          onActivateUpdate={() => void handleActivateUpdate()}
         />
 
         <PromoteModal

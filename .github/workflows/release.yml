@@ -133,6 +133,24 @@ jobs:
           path: dist-artifacts
           merge-multiple: true
 
+      - name: Generate signed update manifest (latest.json)
+        env:
+          UPDATE_SIGNING_KEY: ${{ secrets.UPDATE_SIGNING_KEY }}
+        run: |
+          TAG="${{ github.event.inputs.tag || github.ref_name }}"
+          VERSION="${TAG#v}"
+          python3 scripts/generate-update-manifest.py \
+            --app quiet \
+            --repo "${{ github.repository }}" \
+            --tag "${TAG}" \
+            --version "${VERSION}" \
+            --bundle-id app.quiet.desktop \
+            --bundle-name Quiet.app \
+            --min-os 13.0 \
+            --out-dir dist-artifacts \
+            --asset "darwin-aarch64=dist-artifacts/Quiet_${TAG}_macos_arm64.app.zip" \
+            --asset "darwin-x86_64=dist-artifacts/Quiet_${TAG}_macos_x64.app.zip"
+
       - name: Generate SHA256SUMS
         run: |
           cd dist-artifacts

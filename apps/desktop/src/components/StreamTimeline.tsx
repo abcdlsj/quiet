@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { EditorCanvas, ImageLightbox } from "@quiet/editor-canvas";
+import { EditorCanvas, ImageLightbox, type EditorCanvasHandle } from "@quiet/editor-canvas";
+import type { FlushRegistry } from "../state/updateHandoff";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import {
   ArrowUpRight,
@@ -65,6 +66,10 @@ interface StreamTimelineProps {
   onPromoteEntry?: (record: DocumentRecord) => void;
   /** Opens the note as its own full detail page (`openInPeek` with ⌥). */
   onOpenEntry?: (record: DocumentRecord, openInPeek: boolean) => void;
+  flushRegistry?: FlushRegistry;
+  initialScrollTop?: number | null;
+  initialInlineDraft?: { expanded: boolean; title: string; body: string } | null;
+  onRestoredStreamState?: () => void;
 }
 
 export function StreamTimeline({
@@ -85,6 +90,10 @@ export function StreamTimeline({
   onSelectEntry,
   onPromoteEntry,
   onOpenEntry,
+  flushRegistry,
+  initialScrollTop,
+  initialInlineDraft,
+  onRestoredStreamState,
 }: StreamTimelineProps) {
   const feedName = useFeedName();
   const dateFormat = useDateFormat();
@@ -92,15 +101,83 @@ export function StreamTimeline({
   const [metaMenuOpen, setMetaMenuOpen] = useState(false);
   const metaMenuRef = useRef<HTMLDivElement>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
+  const inlineEditHandleRef = useRef<EditorCanvasHandle | null>(null);
+  const inlineCaptureHandleRef = useRef<EditorCanvasHandle | null>(null);
 
   // Quick capture bar stays collapsed to 1 line and NEVER steals focus on startup (DESIGN.md §7.1).
-  const [captureExpanded, setCaptureExpanded] = useState(false);
+  const [captureExpanded, setCaptureExpanded] = useState(
+    () => Boolean(initialInlineDraft?.expanded)
+  );
+  const captureExpandedRef = useRef(captureExpanded);
+  captureExpandedRef.current = captureExpanded;
   const [captureSessionId, setCaptureSessionId] = useState(0);
-  const [draft, setDraft] = useState("");
-  const draftRef = useRef("");
-  const [titleDraft, setTitleDraft] = useState("");
-  const titleDraftRef = useRef("");
+  const [draft, setDraft] = useState(() => initialInlineDraft?.body ?? "");
+  const draftRef = useRef(draft);
+  const [titleDraft, setTitleDraft] = useState(() => initialInlineDraft?.title ?? "");
+  const titleDraftRef = useRef(titleDraft);
   const [submitting, setSubmitting] = useState(false);
+
+  useEffect(() => {
+    if (!initialInlineDraft) return;
+    if (initialInlineDraft.expanded) setCaptureExpanded(true);
+    if (initialInlineDraft.body) {
+      draftRef.current = initialInlineDraft.body;
+      setDraft(initialInlineDraft.body);
+      setCaptureSessionId((n) => n + 1);
+    }
+    if (initialInlineDraft.title) {
+      titleDraftRef.current = initialInlineDraft.title;
+      setTitleDraft(initialInlineDraft.title);
+    }
+  }, [initialInlineDraft]);
+
+  useEffect(() => {
+    if (!flushRegistry) return;
+    return flushRegistry.register({
+      id: "stream-timeline",
+      getBlockingReason: () => {
+        if (inlineEditHandleRef.current?.isComposing() || inlineCaptureHandleRef.current?.isComposing()) {
+          return "IME composition in progress";
+        }
+        if (
+          inlineEditHandleRef.current?.hasPendingUploads() ||
+          inlineCaptureHandleRef.current?.hasPendingUploads()
+        ) {
+          return "Uploading attachment";
+        }
+        return null;
+      },
+      flushBeforeRestart: async () => {
+        await inlineEditHandleRef.current?.flushSave();
+      },
+      captureState: () => {
+        const hasDraft = Boolean(draftRef.current.trim() || titleDraftRef.current.trim());
+        return {
+          streamScrollTop: scrollRef.current?.scrollTop ?? 0,
+          ...(hasDraft || captureExpandedRef.current
+            ? {
+                inlineCaptureDraft: {
+                  expanded: captureExpandedRef.current,
+                  title: titleDraftRef.current,
+                  body: draftRef.current,
+                },
+              }
+            : {}),
+        };
+      },
+    });
+  }, [flushRegistry]);
+
+  useEffect(() => {
+    if (initialScrollTop == null && !initialInlineDraft) return;
+    const raf = window.requestAnimationFrame(() => {
+      if (typeof initialScrollTop === "number" && scrollRef.current) {
+        scrollRef.current.scrollTop = initialScrollTop;
+      }
+      onRestoredStreamState?.();
+    });
+    return () => window.cancelAnimationFrame(raf);
+  }, [initialInlineDraft, initialScrollTop, onRestoredStreamState]);
 
   // Review mode (Random Walk / On This Day)
   const [reviewMode, setReviewMode] = useState<ReviewMode | null>(null);
@@ -428,13 +505,16 @@ export function StreamTimeline({
                   <div className="inline-capture-editor">
                     <EditorCanvas
                       documentId={`inline-capture-${captureSessionId}`}
-                      markdown=""
+                      markdown={draft}
                       compact
                       autoFocus
                       placeholder="Write a thought..."
                       onChange={(nextMd) => {
                         draftRef.current = nextMd;
                         setDraft(nextMd);
+                      }}
+                      onHandleReady={(h) => {
+                        inlineCaptureHandleRef.current = h;
                       }}
                       onUploadImage={uploadWorkspaceAsset}
                       onReadClipboardImage={readNativeClipboardImage}
@@ -716,6 +796,9 @@ export function StreamTimeline({
                               ? (href, inPeek) => onOpenInternalLink(href, record.rel_path, inPeek)
                               : undefined
                           }
+                          onHandleReady={(h) => {
+                            inlineEditHandleRef.current = h;
+                          }}
                         />
                       </div>
                     ) : isExpanded ? (
@@ -740,6 +823,9 @@ export function StreamTimeline({
                               ? (href, inPeek) => onOpenInternalLink(href, record.rel_path, inPeek)
                               : undefined
                           }
+                          onHandleReady={(h) => {
+                            inlineEditHandleRef.current = h;
+                          }}
                         />
                       </div>
                     ) : (

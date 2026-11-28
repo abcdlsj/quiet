@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
-import { EditorCanvas } from "@quiet/editor-canvas";
+import { EditorCanvas, type EditorCanvasHandle } from "@quiet/editor-canvas";
+import type { FlushRegistry } from "../state/updateHandoff";
 import { MODAL_EXIT_MS } from "../state/motion";
 import { usePresence } from "../state/usePresence";
 import { useFeedName } from "../settings/feedName";
@@ -16,12 +17,18 @@ interface QuickCaptureModalProps {
   open: boolean;
   onClose: () => void;
   onSubmit: (content: string, tags: string[], title?: string) => Promise<void>;
+  flushRegistry?: FlushRegistry;
+  restoredDraft?: { title: string; tags: string; body: string } | null;
+  onConsumeRestoredDraft?: () => void;
 }
 
 export function QuickCaptureModal({
   open,
   onClose,
   onSubmit,
+  flushRegistry,
+  restoredDraft,
+  onConsumeRestoredDraft,
 }: QuickCaptureModalProps) {
   const feedName = useFeedName();
   const presence = usePresence(open, MODAL_EXIT_MS);
@@ -31,17 +38,63 @@ export function QuickCaptureModal({
   const [title, setTitle] = useState("");
   const titleRef = useRef("");
   const [tagsText, setTagsText] = useState("");
+  const tagsRef = useRef("");
+  tagsRef.current = tagsText;
+  const openRef = useRef(open);
+  openRef.current = open;
+  const editorHandleRef = useRef<EditorCanvasHandle | null>(null);
+  const [initialMarkdown, setInitialMarkdown] = useState("");
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
     if (!open) return;
+    if (restoredDraft) {
+      contentRef.current = restoredDraft.body;
+      titleRef.current = restoredDraft.title;
+      setContent(restoredDraft.body);
+      setInitialMarkdown(restoredDraft.body);
+      setTitle(restoredDraft.title);
+      setTagsText(restoredDraft.tags);
+      setSessionId((n) => n + 1);
+      onConsumeRestoredDraft?.();
+      return;
+    }
     contentRef.current = "";
     titleRef.current = "";
     setContent("");
+    setInitialMarkdown("");
     setTitle("");
     setTagsText("");
     setSessionId((n) => n + 1);
-  }, [open]);
+  }, [onConsumeRestoredDraft, open, restoredDraft]);
+
+  useEffect(() => {
+    if (!flushRegistry) return;
+    return flushRegistry.register({
+      id: "quick-capture-modal",
+      getBlockingReason: () => {
+        if (!openRef.current) return null;
+        if (editorHandleRef.current?.isComposing()) return "IME composition in progress";
+        if (editorHandleRef.current?.hasPendingUploads()) return "Uploading attachment";
+        return null;
+      },
+      captureState: () => {
+        if (!openRef.current) return {};
+        const hasDraft = Boolean(
+          contentRef.current.trim() || titleRef.current.trim() || tagsRef.current.trim()
+        );
+        if (!hasDraft) return {};
+        return {
+          quickCaptureDraft: {
+            open: true,
+            title: titleRef.current,
+            tags: tagsRef.current,
+            body: contentRef.current,
+          },
+        };
+      },
+    });
+  }, [flushRegistry]);
 
   if (presence === "unmounted") return null;
 
@@ -77,13 +130,16 @@ export function QuickCaptureModal({
         <div className="capture-modal-editor">
           <EditorCanvas
             documentId={`quick-capture-${sessionId}`}
-            markdown=""
+            markdown={initialMarkdown}
             compact
             autoFocus
             placeholder={`Write a note to ${feedName}...`}
             onChange={(nextMd) => {
               contentRef.current = nextMd;
               setContent(nextMd);
+            }}
+            onHandleReady={(h) => {
+              editorHandleRef.current = h;
             }}
             onUploadImage={uploadWorkspaceAsset}
             onReadClipboardImage={readNativeClipboardImage}

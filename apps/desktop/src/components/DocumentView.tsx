@@ -6,7 +6,12 @@ import {
   useState,
   type CSSProperties,
 } from "react";
-import { EditorCanvas } from "@quiet/editor-canvas";
+import {
+  EditorCanvas,
+  type EditorCanvasHandle,
+  type EditorSelectionRange,
+} from "@quiet/editor-canvas";
+import type { FlushRegistry } from "../state/updateHandoff";
 import {
   ChevronDown,
   ChevronRight,
@@ -61,6 +66,14 @@ interface DocumentViewProps {
   pageTree?: PageTreeNode[];
   /** Navigates to the note feed timeline (breadcrumb root for threads). */
   onOpenStream?: () => void;
+  /** Optional zero-data-loss restart registry for flushing debounced edits. */
+  flushRegistry?: FlushRegistry;
+  /** One-shot scroll position restored after an update restart. */
+  initialScrollTop?: number | null;
+  /** One-shot ProseMirror selection restored after an update restart. */
+  initialSelection?: EditorSelectionRange | null;
+  /** Called once one-shot scroll/selection restoration has been applied. */
+  onRestoredViewState?: () => void;
 }
 
 export function resolveDesktopAssetUrl(canonicalSrc: string): string {
@@ -100,6 +113,10 @@ export function DocumentView({
   onExpandPeek,
   pageTree,
   onOpenStream,
+  flushRegistry,
+  initialScrollTop,
+  initialSelection,
+  onRestoredViewState,
 }: DocumentViewProps) {
   const feedName = useFeedName();
   const dateFormat = useDateFormat();
@@ -111,10 +128,66 @@ export function DocumentView({
   const [backlinksOpen, setBacklinksOpen] = useState(false);
   const [calmTyping, setCalmTyping] = useState(false);
   const [titleDraft, setTitleDraft] = useState("");
+  const titleDraftRef = useRef("");
+  titleDraftRef.current = titleDraft;
   const calmTimerRef = useRef<number | null>(null);
   const measureRef = useRef<HTMLDivElement>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
+  const editorHandleRef = useRef<EditorCanvasHandle | null>(null);
+  const detailRef = useRef(detail);
+  detailRef.current = detail;
+  const onSaveDocRef = useRef(onSaveDocument);
+  onSaveDocRef.current = onSaveDocument;
   const shownDocId = detail?.record.id ?? null;
+
+  useEffect(() => {
+    if (!flushRegistry) return;
+    const prefix = isPeek ? "peek" : "primary";
+    return flushRegistry.register({
+      id: `document-${prefix}`,
+      getBlockingReason: () => {
+        const handle = editorHandleRef.current;
+        if (handle?.isComposing()) return "IME composition in progress";
+        if (handle?.hasPendingUploads()) return "Uploading attachment";
+        return null;
+      },
+      flushBeforeRestart: async () => {
+        if (readOnly) return;
+        await editorHandleRef.current?.flushSave();
+        const cur = detailRef.current;
+        const save = onSaveDocRef.current;
+        if (cur && save) {
+          const trimmed = titleDraftRef.current.trim();
+          if (trimmed && trimmed !== cur.record.title) {
+            await save(cur.record.id, cur.body_markdown, trimmed);
+          }
+        }
+      },
+      captureState: () => {
+        const scrollTop = scrollRef.current?.scrollTop ?? 0;
+        const selection = editorHandleRef.current?.getSelection() ?? null;
+        return isPeek
+          ? { peekScrollTop: scrollTop, peekSelection: selection }
+          : { primaryScrollTop: scrollTop, primarySelection: selection };
+      },
+    });
+  }, [flushRegistry, isPeek, readOnly]);
+
+  // Apply one-shot scroll & selection restoration after update restart.
+  useEffect(() => {
+    if (!shownDocId) return;
+    if (initialScrollTop == null && initialSelection == null) return;
+    const raf = window.requestAnimationFrame(() => {
+      if (typeof initialScrollTop === "number" && scrollRef.current) {
+        scrollRef.current.scrollTop = initialScrollTop;
+      }
+      if (initialSelection) {
+        editorHandleRef.current?.restoreSelection(initialSelection);
+      }
+      onRestoredViewState?.();
+    });
+    return () => window.cancelAnimationFrame(raf);
+  }, [initialScrollTop, initialSelection, onRestoredViewState, shownDocId]);
 
   // Page open: fade the column up with a composited (transform/opacity) Web
   // Animation whenever a different document is shown. The editor instance is
@@ -366,6 +439,9 @@ export function DocumentView({
               ? (href, inPeek) => onOpenInternalLink(href, record.rel_path, inPeek)
               : undefined
           }
+          onHandleReady={(h) => {
+            editorHandleRef.current = h;
+          }}
         />
 
         {/* Automatic borderless child chapters list for parent pages (DESIGN.md §7.2); toggleable per page */}
