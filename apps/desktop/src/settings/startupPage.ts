@@ -1,6 +1,6 @@
 /**
  * Customizable startup home view (`Settings → Workspace`).
- * Users may start on their note feed (Threads/Memos) or any workspace Page.
+ * Users may start on their note feed (Thread) or any workspace Page.
  * Stored per workspace path so switching workspaces never leaks stale page IDs.
  */
 import type { ActiveRoute, PageTreeNode } from "../types";

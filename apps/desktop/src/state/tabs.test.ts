@@ -79,7 +79,7 @@ describe("multi-tab state helpers", () => {
         children: [],
       },
     ];
-    const synced = syncTabTitles(cleaned.tabs, "Memos", tree);
-    expect(synced.map((t) => t.title)).toEqual(["Memos", "New Title"]);
+    const synced = syncTabTitles(cleaned.tabs, "Thread", tree);
+    expect(synced.map((t) => t.title)).toEqual(["Thread", "New Title"]);
   });
 });

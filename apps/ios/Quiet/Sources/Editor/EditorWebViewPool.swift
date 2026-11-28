@@ -1,0 +1,402 @@
+import Foundation
+import SwiftUI
+import UIKit
+import WebKit
+
+/// Custom `WKWebView` subclass that mounts Quiet's native 40pt frosted-glass
+/// keyboard toolbar cleanly above the iOS software keyboard.
+final class QuietEditorWebView: WKWebView {
+    let customToolbar = QuietKeyboardToolbar()
+
+    override var inputAccessoryView: UIView? {
+        customToolbar
+    }
+}
+
+/// Serves bundled `@quiet/ios-editor` static files via `quiet-app://localhost/...`
+/// so ES modules load cleanly with zero `file://` CORS issues.
+private final class BundleSchemeHandler: NSObject, WKURLSchemeHandler {
+    private let rootURL: URL?
+
+    override init() {
+        self.rootURL = Bundle.main.resourceURL?.appendingPathComponent("EditorBundle", isDirectory: true)
+        super.init()
+    }
+
+    func webView(_ webView: WKWebView, start urlSchemeTask: WKURLSchemeTask) {
+        guard let url = urlSchemeTask.request.url, let rootURL else {
+            urlSchemeTask.didFailWithError(URLError(.fileDoesNotExist))
+            return
+        }
+
+        var path = url.path
+        if path.isEmpty || path == "/" {
+            path = "/index.html"
+        }
+        let cleanRel = path.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
+        let fileURL = rootURL.appendingPathComponent(cleanRel).standardizedFileURL
+
+        guard fileURL.path.hasPrefix(rootURL.standardizedFileURL.path),
+              let data = try? Data(contentsOf: fileURL)
+        else {
+            urlSchemeTask.didFailWithError(URLError(.fileDoesNotExist))
+            return
+        }
+
+        let mime = Self.mimeType(for: fileURL.pathExtension)
+        let response = HTTPURLResponse(
+            url: url,
+            statusCode: 200,
+            httpVersion: "HTTP/1.1",
+            headerFields: [
+                "Content-Type": mime,
+                "Content-Length": "\(data.count)",
+                "Cache-Control": "no-cache",
+                "Access-Control-Allow-Origin": "*",
+            ]
+        )!
+        urlSchemeTask.didReceive(response)
+        urlSchemeTask.didReceive(data)
+        urlSchemeTask.didFinish()
+    }
+
+    func webView(_ webView: WKWebView, stop urlSchemeTask: WKURLSchemeTask) {}
+
+    private static func mimeType(for ext: String) -> String {
+        switch ext.lowercased() {
+        case "html": return "text/html; charset=utf-8"
+        case "js", "mjs": return "application/javascript; charset=utf-8"
+        case "css": return "text/css; charset=utf-8"
+        case "svg": return "image/svg+xml"
+        case "png": return "image/png"
+        case "jpg", "jpeg": return "image/jpeg"
+        case "webp": return "image/webp"
+        case "woff2": return "font/woff2"
+        default: return "application/octet-stream"
+        }
+    }
+}
+
+/// Serves workspace images directly from disk (`assets/<shard>/<hash>.<ext>`)
+/// via `quiet-asset://localhost/...` with zero base64 overhead (`DESIGN.md` §8.1).
+private final class WorkspaceAssetSchemeHandler: NSObject, WKURLSchemeHandler {
+    weak var client: QuietCoreClient?
+
+    func webView(_ webView: WKWebView, start urlSchemeTask: WKURLSchemeTask) {
+        guard let url = urlSchemeTask.request.url, let client else {
+            urlSchemeTask.didFailWithError(URLError(.fileDoesNotExist))
+            return
+        }
+
+        let rel = url.path.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
+        guard let absPath = client.resolveAssetPathSync(rel),
+              let data = try? Data(contentsOf: URL(fileURLWithPath: absPath))
+        else {
+            urlSchemeTask.didFailWithError(URLError(.fileDoesNotExist))
+            return
+        }
+
+        let ext = (absPath as NSString).pathExtension.lowercased()
+        let mime: String = switch ext {
+        case "png": "image/png"
+        case "jpg", "jpeg": "image/jpeg"
+        case "webp": "image/webp"
+        case "gif": "image/gif"
+        case "svg": "image/svg+xml"
+        case "heic": "image/heic"
+        case "pdf": "application/pdf"
+        default: "application/octet-stream"
+        }
+
+        let response = HTTPURLResponse(
+            url: url,
+            statusCode: 200,
+            httpVersion: "HTTP/1.1",
+            headerFields: [
+                "Content-Type": mime,
+                "Content-Length": "\(data.count)",
+                "Cache-Control": "public, max-age=31536000, immutable",
+                "Access-Control-Allow-Origin": "*",
+            ]
+        )!
+        urlSchemeTask.didReceive(response)
+        urlSchemeTask.didReceive(data)
+        urlSchemeTask.didFinish()
+    }
+
+    func webView(_ webView: WKWebView, stop urlSchemeTask: WKURLSchemeTask) {}
+}
+
+struct EditorBridgeCallbacks {
+    var onSave: ((String, String, String?) -> Void)?
+    var onOpenSubpage: ((String) -> Void)?
+    var onOpenBacklink: ((String) -> Void)?
+    var onOpenInternalLink: ((String) -> Void)?
+    var onOpenExternalLink: ((URL) -> Void)?
+    var onTapProperties: (() -> Void)?
+    var onTapAddSubpage: (() -> Void)?
+    var onPickImage: (() -> Void)?
+}
+
+/// Pre-warmed single `WKWebView` instance pool (`docs/DESIGN.md` §2.3).
+/// Initialized silently during launch so opening any document takes <20ms
+/// with zero white flash.
+@MainActor
+final class EditorWebViewPool: NSObject, WKScriptMessageHandler, WKNavigationDelegate {
+    static let shared = EditorWebViewPool()
+
+    let webView: QuietEditorWebView
+    private let assetHandler = WorkspaceAssetSchemeHandler()
+    private weak var client: QuietCoreClient?
+
+    private var isReady = false
+    private var pendingDocumentJSON: String?
+    private var pendingAppearanceJSON: String?
+    var callbacks = EditorBridgeCallbacks()
+
+    private override init() {
+        let config = WKWebViewConfiguration()
+        config.allowsInlineMediaPlayback = true
+        config.setURLSchemeHandler(BundleSchemeHandler(), forURLScheme: "quiet-app")
+        config.setURLSchemeHandler(assetHandler, forURLScheme: "quiet-asset")
+
+        let ucc = WKUserContentController()
+        config.userContentController = ucc
+
+        let wv = QuietEditorWebView(frame: CGRect(x: 0, y: 0, width: 390, height: 844), configuration: config)
+        wv.isOpaque = false
+        wv.backgroundColor = .clear
+        wv.scrollView.backgroundColor = .clear
+        wv.scrollView.keyboardDismissMode = .interactive
+        wv.scrollView.contentInsetAdjustmentBehavior = .never
+        wv.allowsBackForwardNavigationGestures = false
+        self.webView = wv
+
+        super.init()
+
+        wv.navigationDelegate = self
+        ucc.add(self, name: "quietBridge")
+        wv.customToolbar.onCommand = { [weak self] cmd in
+            self?.execCommand(cmd)
+        }
+        wv.customToolbar.onPickImage = { [weak self] in
+            self?.callbacks.onPickImage?()
+        }
+    }
+
+    func warmUp() {
+        guard webView.url == nil else { return }
+        if let url = URL(string: "quiet-app://localhost/index.html") {
+            webView.load(URLRequest(url: url))
+        }
+    }
+
+    func attach(client: QuietCoreClient) {
+        self.client = client
+        self.assetHandler.client = client
+    }
+
+    func applyAppearance(settings: QuietSettings) {
+        let payload: [String: Any] = [
+            "theme": settings.theme.rawValue,
+            "contentFont": settings.contentFont.rawValue,
+            "contentSize": settings.contentSize,
+            "contentLeading": settings.contentLeading,
+        ]
+        guard let data = try? JSONSerialization.data(withJSONObject: payload),
+              let json = String(data: data, encoding: .utf8)
+        else { return }
+
+        pendingAppearanceJSON = json
+        if isReady {
+            webView.evaluateJavaScript("window.__quietIOS?.applyAppearance(\(json));")
+        }
+    }
+
+    func load(detail: DocumentDetail, readOnly: Bool = false) {
+        let subpages: [[String: Any]] = detail.children.map { child in
+            [
+                "id": child.id,
+                "title": child.displayTitle,
+                "excerpt": child.excerpt,
+                "charCount": child.totalCharCount,
+                "childCount": child.children.count,
+            ]
+        }
+        let backlinks: [[String: Any]] = detail.backlinks.map { bl in
+            [
+                "sourceId": bl.sourceId,
+                "sourceTitle": bl.sourceTitle,
+                "contextLine": bl.contextLine,
+            ]
+        }
+        let payload: [String: Any] = [
+            "id": detail.record.id,
+            "kind": detail.record.kind.rawValue,
+            "title": detail.record.title,
+            "markdown": detail.bodyMarkdown,
+            "tags": detail.record.tags,
+            "createdLabel": QuietFormatting.shortDate(detail.record.createdMs),
+            "charCount": detail.record.charCount,
+            "readOnly": readOnly,
+            "subpages": subpages,
+            "backlinks": backlinks,
+        ]
+        guard let data = try? JSONSerialization.data(withJSONObject: payload),
+              let json = String(data: data, encoding: .utf8)
+        else { return }
+
+        pendingDocumentJSON = json
+        if isReady {
+            webView.evaluateJavaScript("window.__quietIOS?.loadDocument(\(json));")
+        } else {
+            warmUp()
+        }
+    }
+
+    func execCommand(_ cmd: String, arg: Any? = nil) {
+        guard isReady else { return }
+        if let arg,
+           let data = try? JSONSerialization.data(withJSONObject: arg),
+           let json = String(data: data, encoding: .utf8)
+        {
+            webView.evaluateJavaScript("window.__quietIOS?.execCommand(\"\(cmd)\", \(json));")
+        } else {
+            webView.evaluateJavaScript("window.__quietIOS?.execCommand(\"\(cmd)\");")
+        }
+    }
+
+    func insertImage(canonicalSrc: String, alt: String = "") {
+        execCommand("insertImage", arg: ["canonicalSrc": canonicalSrc, "alt": alt])
+    }
+
+    func flushSave() {
+        execCommand("flushSave")
+    }
+
+    func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
+        guard let body = message.body as? [String: Any],
+              let type = body["type"] as? String
+        else { return }
+
+        switch type {
+        case "ready":
+            isReady = true
+            NSLog("[QuietEditor] Bridge ready")
+            if let appearance = pendingAppearanceJSON {
+                webView.evaluateJavaScript("window.__quietIOS?.applyAppearance(\(appearance));")
+            }
+            if let doc = pendingDocumentJSON {
+                webView.evaluateJavaScript("window.__quietIOS?.loadDocument(\(doc));")
+            }
+
+        case "jsError":
+            NSLog("[QuietEditor] JS error: %@", String(describing: body["message"] ?? ""))
+
+        case "save":
+            if let docId = body["documentId"] as? String,
+               let markdown = body["markdown"] as? String
+            {
+                let title = body["title"] as? String
+                callbacks.onSave?(docId, markdown, title)
+            }
+
+        case "selectionState":
+            let state = EditorSelectionState(
+                headingLevel: body["headingLevel"] as? Int ?? 0,
+                isBold: body["isBold"] as? Bool ?? false,
+                isItalic: body["isItalic"] as? Bool ?? false,
+                isHighlight: body["isHighlight"] as? Bool ?? false,
+                isBulletList: body["isBulletList"] as? Bool ?? false,
+                isTaskList: body["isTaskList"] as? Bool ?? false,
+                isBlockquote: body["isBlockquote"] as? Bool ?? false,
+                isCode: body["isCode"] as? Bool ?? false,
+                canUndo: body["canUndo"] as? Bool ?? false,
+                canRedo: body["canRedo"] as? Bool ?? false,
+                isFocused: body["isFocused"] as? Bool ?? false
+            )
+            webView.customToolbar.update(state: state)
+
+        case "openSubpage":
+            if let id = body["id"] as? String {
+                callbacks.onOpenSubpage?(id)
+            }
+
+        case "openBacklink":
+            if let id = body["id"] as? String {
+                callbacks.onOpenBacklink?(id)
+            }
+
+        case "openInternalLink":
+            if let href = body["href"] as? String {
+                callbacks.onOpenInternalLink?(href)
+            }
+
+        case "openExternalLink":
+            if let raw = body["url"] as? String, let url = URL(string: raw) {
+                callbacks.onOpenExternalLink?(url)
+            }
+
+        case "tapProperties":
+            callbacks.onTapProperties?()
+
+        case "tapAddSubpage":
+            callbacks.onTapAddSubpage?()
+
+        case "queryView":
+            if let requestId = body["requestId"] as? String,
+               let spec = body["spec"] as? [String: Any],
+               let client
+            {
+                Task { [weak self] in
+                    let rowsJSON = await client.queryViewRowsJSON(spec: spec)
+                    await MainActor.run {
+                        self?.webView.evaluateJavaScript(
+                            "window.__quietIOS?.resolveViewQuery(\"\(requestId)\", \(rowsJSON));"
+                        )
+                    }
+                }
+            }
+
+        default:
+            break
+        }
+    }
+
+    func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
+        NSLog("[QuietEditor] didFail: %@", error.localizedDescription)
+    }
+
+    func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
+        NSLog("[QuietEditor] didFailProvisional: %@", error.localizedDescription)
+    }
+}
+
+/// SwiftUI bridge hosting the shared pre-warmed `WKWebView` cleanly in any document screen.
+struct PrewarmedEditorContainer: UIViewRepresentable {
+    func makeUIView(context: Context) -> UIView {
+        let host = UIView()
+        host.backgroundColor = .clear
+        attachWebView(to: host)
+        return host
+    }
+
+    func updateUIView(_ uiView: UIView, context: Context) {
+        attachWebView(to: uiView)
+    }
+
+    private func attachWebView(to host: UIView) {
+        let wv = EditorWebViewPool.shared.webView
+        if wv.superview !== host {
+            wv.removeFromSuperview()
+            wv.translatesAutoresizingMaskIntoConstraints = false
+            host.addSubview(wv)
+            NSLayoutConstraint.activate([
+                wv.leadingAnchor.constraint(equalTo: host.leadingAnchor),
+                wv.trailingAnchor.constraint(equalTo: host.trailingAnchor),
+                wv.topAnchor.constraint(equalTo: host.topAnchor),
+                wv.bottomAnchor.constraint(equalTo: host.bottomAnchor),
+            ])
+        }
+    }
+}

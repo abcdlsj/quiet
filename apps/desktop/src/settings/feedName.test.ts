@@ -47,9 +47,9 @@ describe("feed name setting", () => {
 
   it("round-trips presets and custom names through storage", () => {
     const storage = memoryStorage();
-    saveFeedName("Memos", storage);
-    expect(storage.data.get(FEED_NAME_STORAGE_KEY)).toBe("Memos");
-    expect(loadFeedName(storage)).toBe("Memos");
+    saveFeedName("Journal", storage);
+    expect(storage.data.get(FEED_NAME_STORAGE_KEY)).toBe("Journal");
+    expect(loadFeedName(storage)).toBe("Journal");
 
     saveFeedName("  随笔流  ", storage);
     expect(loadFeedName(storage)).toBe("随笔流");
@@ -62,7 +62,6 @@ describe("feed name setting", () => {
 
   it("recognises presets", () => {
     expect(isFeedNamePreset("Thread")).toBe(true);
-    expect(isFeedNamePreset("Memos")).toBe(true);
     expect(isFeedNamePreset("Journal")).toBe(false);
   });
 });

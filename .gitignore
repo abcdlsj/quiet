@@ -13,6 +13,10 @@ dist
 # Tauri generated artifacts
 apps/desktop/src-tauri/gen/schemas/*.json
 
+# iOS generated Xcode project & bundled web editor output
+apps/ios/Quiet.xcodeproj/
+apps/ios/Quiet/Resources/EditorBundle/
+
 # Local runtime / workspace test data
 .internal/
 *.db

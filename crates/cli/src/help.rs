@@ -14,7 +14,7 @@ picks up changes live.";
 pub const ROOT_AFTER_LONG_HELP: &str = "\
 WORKSPACE LAYOUT & FORMAT CONTRACT:
   stream/YYYY-MM/<ULID>.md
-      Time-ordered quick notes (UI: Memos / Threads).
+      Time-ordered quick notes (UI: Thread).
       Use `quiet add --created-at <TS>` so the ULID and YYYY-MM folder match
       the note's original timestamp (preserves timeline & activity heatmap).
 
@@ -64,7 +64,7 @@ MARKDOWN & FRONTMATTER FORMATS:
 
 IMPORTING FROM NOTION EXPORT / OBSIDIAN / MARKDOWN (AGENT WORKFLOW):
   1. Inspect the exported folder first. Confirm with the user which folders or
-     databases map to `stream/` (Memos) vs `pages/` (Page tree) vs ```` ```view ````
+     databases map to `stream/` (Thread) vs `pages/` (Page tree) vs ```` ```view ````
      tables.
   2. For large exports (>20 files), write and run a local script calling `quiet`
      CLI (or writing `.md` files + `quiet asset add` + `quiet reindex`) instead
@@ -80,7 +80,7 @@ IMPORTING FROM NOTION EXPORT / OBSIDIAN / MARKDOWN (AGENT WORKFLOW):
      - Convert `<aside>...</aside>` callouts to `> [!NOTE]` / `> [!TIP]`.
      - Flatten `<details><summary>...</summary>...</details>` into headings/lists.
      - Ensure every `pages/<Dir>/` folder has a companion `pages/<Dir>.md`.
-     - Pass `--processed` when importing historical memos into `stream/` so they
+     - Pass `--processed` when importing historical entries into `stream/` so they
        do not flood `quiet list-unprocessed`.
   4. Finalize & verify:
      quiet reindex && quiet check --json && quiet stats --json
@@ -107,10 +107,10 @@ INPUT FORMATS:
                 `tags`, `agent_processed`) must use their dedicated flags.
 
 EXAMPLES:
-  # Capture a new memo now
+  # Capture a new thread note now
   quiet add \"Observed a signal anomaly.\" --tag novel --tag draft
 
-  # Import a historical memo from stdin (e.g. migrated from Notion/Flomo)
+  # Import a historical thread note from stdin (e.g. migrated from Notion/Flomo)
   cat note.md | quiet add --created-at 2024-05-01T09:30:00+08:00 \\
       --tag reading --prop source=notion --processed
 

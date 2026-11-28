@@ -1,12 +1,15 @@
 {
   "name": "quiet",
-  "version": "0.2.2",
+  "version": "0.3.0",
   "private": true,
   "description": "Local-first personal writing and knowledge system",
   "scripts": {
     "desktop:dev": "pnpm --filter @quiet/desktop dev",
     "desktop:build": "pnpm --filter @quiet/desktop build",
     "desktop:tauri": "pnpm --filter @quiet/desktop tauri",
+    "ios:editor:build": "pnpm --filter @quiet/ios-editor build",
+    "ios:build": "bash scripts/build-ios.sh sim",
+    "ios:build:device": "bash scripts/build-ios.sh device",
     "test": "pnpm -r test",
     "typecheck": "pnpm -r typecheck",
     "install:mac": "bash scripts/install-macos.sh"

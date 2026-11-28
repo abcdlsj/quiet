@@ -1,0 +1,4 @@
+module QuietFFI {
+    header "quiet_ffi.h"
+    export *
+}

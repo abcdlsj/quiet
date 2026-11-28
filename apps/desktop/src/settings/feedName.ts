@@ -8,7 +8,7 @@
  */
 import { createContext, useContext } from "react";
 
-export const FEED_NAME_PRESETS = ["Thread", "Memos"] as const;
+export const FEED_NAME_PRESETS = ["Thread"] as const;
 export const DEFAULT_FEED_NAME = FEED_NAME_PRESETS[0];
 export const FEED_NAME_MAX_LENGTH = 24;
 export const FEED_NAME_STORAGE_KEY = "quiet.feedName";

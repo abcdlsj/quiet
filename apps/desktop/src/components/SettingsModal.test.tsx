@@ -63,12 +63,11 @@ function renderSettings(feedName: string, onChangeFeedName = vi.fn()) {
 }
 
 describe("Settings feed name", () => {
-  it("selects a preset", () => {
-    const onChange = renderSettings("Thread");
-    expect(screen.getByRole("radio", { name: "Thread" }).getAttribute("aria-checked")).toBe("true");
-    expect(screen.queryByLabelText("Custom feed name")).toBeNull();
-    fireEvent.click(screen.getByRole("radio", { name: "Memos" }));
-    expect(onChange).toHaveBeenCalledWith("Memos");
+  it("defaults to Thread and switches back from custom", () => {
+    const onChange = renderSettings("Journal");
+    expect(screen.getByRole("radio", { name: "Custom" }).getAttribute("aria-checked")).toBe("true");
+    fireEvent.click(screen.getByRole("radio", { name: "Thread" }));
+    expect(onChange).toHaveBeenCalledWith("Thread");
   });
 
   it("applies a sanitized custom name live and falls back to Thread when empty", () => {
@@ -90,7 +89,7 @@ describe("Settings feed name", () => {
   });
 
   it("resets the feed name with the other defaults", () => {
-    const onChange = renderSettings("Memos");
+    const onChange = renderSettings("Journal");
     fireEvent.click(screen.getByRole("button", { name: /Reset to defaults/ }));
     expect(onChange).toHaveBeenCalledWith("Thread");
   });
@@ -98,7 +97,7 @@ describe("Settings feed name", () => {
 
 describe("Settings default Markdown app", () => {
   it("shows Set as default button and switches to Default badge on success", async () => {
-    renderSettings("Memos");
+    renderSettings("Thread");
 
     const btn = await screen.findByRole("button", { name: "Set as default" });
     expect(screen.getByText(/currently TextEdit/)).toBeTruthy();
@@ -119,7 +118,7 @@ describe("Settings default Markdown app", () => {
       primary_uti: "net.daringfireball.markdown",
     });
 
-    renderSettings("Memos");
+    renderSettings("Thread");
     await waitFor(() => {
       expect(screen.getByRole("status").textContent).toContain("Default");
     });
@@ -131,7 +130,7 @@ describe("Settings default Markdown app", () => {
       new Error("Quiet.app is not registered with macOS Launch Services yet (OSStatus -10814).")
     );
 
-    renderSettings("Memos");
+    renderSettings("Thread");
     const btn = await screen.findByRole("button", { name: "Set as default" });
     fireEvent.click(btn);
 
@@ -183,7 +182,7 @@ describe("Settings workspace startup page & tabs", () => {
         open
         theme="system"
         typography={{ ...DEFAULT_TYPOGRAPHY }}
-        feedName="Memos"
+        feedName="Thread"
         tabsEnabled={false}
         startupPage={{ kind: "stream" }}
         pageTree={[
@@ -219,7 +218,7 @@ describe("Settings workspace startup page & tabs", () => {
     );
 
     const trigger = screen.getByRole("combobox", { name: "Startup page" });
-    expect(trigger.textContent).toContain("Memos");
+    expect(trigger.textContent).toContain("Thread");
     fireEvent.click(trigger);
 
     // Nested child page is rendered in the custom hierarchical tree popover

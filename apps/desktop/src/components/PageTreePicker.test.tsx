@@ -48,7 +48,7 @@ describe("PageTreePicker", () => {
     render(
       <PageTreePicker
         ariaLabel="Startup page"
-        rootOption={{ value: "__stream__", label: "Memos", hint: "Timeline", icon: "stream" }}
+        rootOption={{ value: "__stream__", label: "Thread", hint: "Timeline", icon: "stream" }}
         pageTree={TREE}
         value="__stream__"
         onChange={onChange}

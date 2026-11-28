@@ -3,11 +3,12 @@ resolver = "2"
 members = [
     "crates/core",
     "crates/cli",
+    "crates/ffi-ios",
     "apps/desktop/src-tauri",
 ]
 
 [workspace.package]
-version = "0.2.2"
+version = "0.3.0"
 edition = "2021"
 license = "MIT"
 authors = ["Quiet Contributors"]

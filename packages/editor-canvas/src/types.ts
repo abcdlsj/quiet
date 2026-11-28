@@ -113,4 +113,10 @@ export interface EditorCanvasProps {
   onOpenInternalLink?: (href: string, openInPeek: boolean) => void;
   /** Optional autoFocus flag (defaults to false to honor DESIGN.md §7.1). */
   autoFocus?: boolean;
+  /** Hides the desktop hover/selection bubble menu (e.g. iOS uses native keyboard toolbar). */
+  hideBubbleMenu?: boolean;
+  /** Opens links on plain click/tap without requiring Cmd/Ctrl (for touch devices). */
+  openLinksOnTap?: boolean;
+  /** Exposes the underlying Tiptap editor instance for host integrations (e.g. iOS native toolbar). */
+  onEditorReady?: (editor: import("@tiptap/core").Editor | null) => void;
 }

@@ -1,0 +1,217 @@
+import SwiftUI
+import UIKit
+
+/// Quiet Design Tokens translated directly from `packages/design-tokens/tokens.css`
+/// (`docs/DESIGN.md` §6.2 & §6.3) for native SwiftUI rendering.
+enum QuietPalette {
+    static func dynamic(light: UInt32, dark: UInt32, alphaLight: CGFloat = 1, alphaDark: CGFloat = 1) -> Color {
+        Color(uiColor: UIColor { trait in
+            let isDark = trait.userInterfaceStyle == .dark
+            let hex = isDark ? dark : light
+            let alpha = isDark ? alphaDark : alphaLight
+            let r = CGFloat((hex >> 16) & 0xFF) / 255.0
+            let g = CGFloat((hex >> 8) & 0xFF) / 255.0
+            let b = CGFloat(hex & 0xFF) / 255.0
+            return UIColor(red: r, green: g, blue: b, alpha: alpha)
+        })
+    }
+
+    // Core surfaces
+    static let bgCanvas = dynamic(light: 0xFFFFFF, dark: 0x191919)
+    static let bgCanvasWarm = dynamic(light: 0xFBFBFA, dark: 0x191919)
+    static let bgSurface = dynamic(light: 0xF7F7F5, dark: 0x202020)
+    static let bgHover = dynamic(light: 0xEFEFED, dark: 0x262626)
+    static let bgActive = dynamic(light: 0xE8E7E4, dark: 0x2F2F2F)
+    static let bgElevated = dynamic(light: 0xFFFFFF, dark: 0x242424)
+
+    // Ink hierarchy
+    static let inkPrimary = dynamic(light: 0x37352F, dark: 0xD4D4D4)
+    static let inkSecondary = dynamic(light: 0x787774, dark: 0x9B9A97)
+    static let inkMuted = dynamic(light: 0x9B9A97, dark: 0x6E6E6E)
+    static let hairline = dynamic(light: 0xE9E9E7, dark: 0x2C2C2C)
+
+    // Primary button / FAB contrast
+    static let fabBg = dynamic(light: 0x37352F, dark: 0xE8E7E4)
+    static let fabInk = dynamic(light: 0xFFFFFF, dark: 0x191919)
+
+    // Search match highlight
+    static let highlightBg = dynamic(light: 0xFEF3C7, dark: 0xD9730D, alphaLight: 1.0, alphaDark: 0.28)
+    static let highlightInk = dynamic(light: 0x37352F, dark: 0xF3E8D8)
+
+    // Destructive accent (matches --callout-caution-ink)
+    static let danger = dynamic(light: 0xC4322B, dark: 0xEC6A62)
+
+    // Activity heatmap single-hue green ramp
+    static func heatColor(level: Int) -> Color {
+        switch level {
+        case 1: return dynamic(light: 0x8FBF9B, dark: 0x2F5A40)
+        case 2: return dynamic(light: 0x68A279, dark: 0x3F7A55)
+        case 3: return dynamic(light: 0x4A865F, dark: 0x56A06F)
+        case 4: return dynamic(light: 0x2F6547, dark: 0x82C79C)
+        default: return dynamic(light: 0xEBEBE9, dark: 0x262626)
+        }
+    }
+}
+
+enum QuietBadgeColor: String, CaseIterable {
+    case gray, blue, green, amber, purple, rose
+
+    var background: Color {
+        switch self {
+        case .gray: return QuietPalette.dynamic(light: 0xF1F1EF, dark: 0x2A2A28)
+        case .amber: return QuietPalette.dynamic(light: 0xFAEBDD, dark: 0x3B2C1E)
+        case .green: return QuietPalette.dynamic(light: 0xEDF3EC, dark: 0x223228)
+        case .blue: return QuietPalette.dynamic(light: 0xE7F3F8, dark: 0x1E2E38)
+        case .purple: return QuietPalette.dynamic(light: 0xF6F3F9, dark: 0x2F2538)
+        case .rose: return QuietPalette.dynamic(light: 0xFAF1F5, dark: 0x38242E)
+        }
+    }
+
+    var foreground: Color {
+        switch self {
+        case .gray: return QuietPalette.dynamic(light: 0x787774, dark: 0x9B9A97)
+        case .amber: return QuietPalette.dynamic(light: 0xD9730D, dark: 0xE59A4C)
+        case .green: return QuietPalette.dynamic(light: 0x448361, dark: 0x6AB089)
+        case .blue: return QuietPalette.dynamic(light: 0x337EA9, dark: 0x63A4CC)
+        case .purple: return QuietPalette.dynamic(light: 0x9065B0, dark: 0xB088CC)
+        case .rose: return QuietPalette.dynamic(light: 0xC14C8A, dark: 0xD47AA8)
+        }
+    }
+
+    /// Mirrors `badgeColorForTag` in `apps/desktop/src/utils/format.ts` so tags
+    /// render with identical colors across macOS and iOS.
+    static func forTag(_ tag: String) -> QuietBadgeColor {
+        var hash: UInt32 = 0
+        for codeUnit in tag.utf16 {
+            hash = hash &* 31 &+ UInt32(codeUnit)
+        }
+        let palette: [QuietBadgeColor] = [.gray, .blue, .green, .amber, .purple, .rose]
+        return palette[Int(hash % UInt32(palette.count))]
+    }
+}
+
+struct QuietBadge: View {
+    let text: String
+    var color: QuietBadgeColor? = nil
+    var removable: Bool = false
+    var onRemove: (() -> Void)? = nil
+
+    private var resolvedColor: QuietBadgeColor {
+        color ?? QuietBadgeColor.forTag(text)
+    }
+
+    var body: some View {
+        HStack(spacing: 4) {
+            Text(text)
+                .font(.system(size: 12, weight: .medium))
+                .lineLimit(1)
+            if removable, let onRemove {
+                Button(action: onRemove) {
+                    Image(systemName: "xmark")
+                        .font(.system(size: 9, weight: .bold))
+                }
+                .buttonStyle(.plain)
+            }
+        }
+        .foregroundStyle(resolvedColor.foreground)
+        .padding(.horizontal, 6)
+        .padding(.vertical, 2.5)
+        .background(
+            RoundedRectangle(cornerRadius: 4, style: .continuous)
+                .fill(resolvedColor.background)
+        )
+    }
+}
+
+enum QuietFormatting {
+    private static let timestampFormatter: DateFormatter = {
+        let df = DateFormatter()
+        df.locale = Locale(identifier: "en_US_POSIX")
+        df.dateFormat = "MMM d, yyyy, HH:mm"
+        return df
+    }()
+
+    private static let shortDateFormatter: DateFormatter = {
+        let df = DateFormatter()
+        df.locale = Locale(identifier: "en_US_POSIX")
+        df.dateFormat = "MMM d, yyyy"
+        return df
+    }()
+
+    private static let numberFormatter: NumberFormatter = {
+        let nf = NumberFormatter()
+        nf.numberStyle = .decimal
+        nf.locale = Locale(identifier: "en_US")
+        return nf
+    }()
+
+    static func timestamp(_ ms: Int64) -> String {
+        let date = Date(timeIntervalSince1970: TimeInterval(ms) / 1000.0)
+        return timestampFormatter.string(from: date)
+    }
+
+    static func shortDate(_ ms: Int64) -> String {
+        let date = Date(timeIntervalSince1970: TimeInterval(ms) / 1000.0)
+        return shortDateFormatter.string(from: date)
+    }
+
+    static func count(_ value: Int) -> String {
+        numberFormatter.string(from: NSNumber(value: value)) ?? "\(value)"
+    }
+
+    static func monthLabel(_ ym: String) -> String {
+        ym.replacingOccurrences(of: "-", with: " · ")
+    }
+
+    static func byteSize(_ bytes: UInt64) -> String {
+        ByteCountFormatter.string(fromByteCount: Int64(bytes), countStyle: .file)
+    }
+
+    /// Converts an FTS5 `<mark>...</mark>` snippet into an `AttributedString`
+    /// with Quiet's warm amber/cream highlight wash.
+    static func highlightedSnippet(_ snippet: String) -> AttributedString {
+        var result = AttributedString()
+        var cursor = snippet.startIndex
+
+        while let startRange = snippet.range(of: "<mark>", range: cursor..<snippet.endIndex),
+              let endRange = snippet.range(of: "</mark>", range: startRange.upperBound..<snippet.endIndex)
+        {
+            if cursor < startRange.lowerBound {
+                var plain = AttributedString(String(snippet[cursor..<startRange.lowerBound]))
+                plain.foregroundColor = QuietPalette.inkSecondary
+                result.append(plain)
+            }
+            var marked = AttributedString(String(snippet[startRange.upperBound..<endRange.lowerBound]))
+            marked.backgroundColor = QuietPalette.highlightBg
+            marked.foregroundColor = QuietPalette.highlightInk
+            result.append(marked)
+            cursor = endRange.upperBound
+        }
+
+        if cursor < snippet.endIndex {
+            var tail = AttributedString(String(snippet[cursor..<snippet.endIndex]))
+            tail.foregroundColor = QuietPalette.inkSecondary
+            result.append(tail)
+        }
+
+        return result
+    }
+}
+
+enum QuietHaptics {
+    static func lightImpact() {
+        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+    }
+
+    static func mediumImpact() {
+        UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+    }
+
+    static func selectionChanged() {
+        UISelectionFeedbackGenerator().selectionChanged()
+    }
+
+    static func success() {
+        UINotificationFeedbackGenerator().notificationOccurred(.success)
+    }
+}

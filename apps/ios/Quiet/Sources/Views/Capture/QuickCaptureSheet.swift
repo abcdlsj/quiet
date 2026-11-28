@@ -1,0 +1,288 @@
+import PhotosUI
+import SwiftUI
+
+private struct AttachedCaptureImage: Identifiable {
+    let id = UUID()
+    let relPath: String
+    let thumbnail: UIImage
+}
+
+/// Native iOS half-sheet Quick Capture (`docs/DESIGN.md` §7.4).
+/// Launches immediately with keyboard active while preserving the underlying
+/// timeline's scroll position untouched.
+struct QuickCaptureSheet: View {
+    @Environment(QuietStore.self) private var store
+    @Environment(\.dismiss) private var dismiss
+
+    @State private var titleText = ""
+    @State private var bodyText = ""
+    @State private var showTitleField = false
+    @State private var tags: [String] = []
+    @State private var showTagInput = false
+    @State private var pendingTag = ""
+    @State private var attachments: [AttachedCaptureImage] = []
+    @State private var selectedPhoto: PhotosPickerItem?
+    @State private var isSaving = false
+
+    @FocusState private var isBodyFocused: Bool
+    @FocusState private var isTagFocused: Bool
+
+    private var canSubmit: Bool {
+        !bodyText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || !attachments.isEmpty
+    }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            // Top bar
+            HStack {
+                Button("Cancel") {
+                    dismiss()
+                }
+                .font(.system(size: 15))
+                .foregroundStyle(QuietPalette.inkSecondary)
+
+                Spacer()
+
+                Text("New Entry")
+                    .font(.system(size: 14, weight: .semibold))
+                    .foregroundStyle(QuietPalette.inkPrimary)
+
+                Spacer()
+
+                Button {
+                    Task { await submit() }
+                } label: {
+                    Text(isSaving ? "Saving…" : "Save")
+                        .font(.system(size: 14, weight: .semibold))
+                        .foregroundStyle(canSubmit ? QuietPalette.fabInk : QuietPalette.inkMuted)
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 6)
+                        .background(
+                            Capsule(style: .continuous)
+                                .fill(canSubmit ? QuietPalette.fabBg : QuietPalette.bgSurface)
+                        )
+                }
+                .disabled(!canSubmit || isSaving)
+                .buttonStyle(.plain)
+            }
+            .padding(.horizontal, 18)
+            .padding(.top, 16)
+            .padding(.bottom, 10)
+
+            Rectangle()
+                .fill(QuietPalette.hairline)
+                .frame(height: 0.5)
+
+            ScrollView {
+                VStack(alignment: .leading, spacing: 10) {
+                    if showTitleField {
+                        TextField("Title (optional)", text: $titleText)
+                            .font(.system(size: 18, weight: .semibold))
+                            .foregroundStyle(QuietPalette.inkPrimary)
+                            .padding(.top, 4)
+                    }
+
+                    ZStack(alignment: .topLeading) {
+                        if bodyText.isEmpty {
+                            Text("Write a thought…")
+                                .font(store.settings.contentFont.swiftUIFont(size: CGFloat(store.settings.contentSize)))
+                                .foregroundStyle(QuietPalette.inkMuted)
+                                .padding(.top, 8)
+                                .padding(.leading, 5)
+                                .allowsHitTesting(false)
+                        }
+
+                        TextEditor(text: $bodyText)
+                            .font(store.settings.contentFont.swiftUIFont(size: CGFloat(store.settings.contentSize)))
+                            .foregroundStyle(QuietPalette.inkPrimary)
+                            .scrollContentBackground(.hidden)
+                            .frame(minHeight: 136)
+                            .focused($isBodyFocused)
+                    }
+
+                    if !attachments.isEmpty {
+                        ScrollView(.horizontal, showsIndicators: false) {
+                            HStack(spacing: 8) {
+                                ForEach(attachments) { item in
+                                    ZStack(alignment: .topTrailing) {
+                                        Image(uiImage: item.thumbnail)
+                                            .resizable()
+                                            .scaledToFill()
+                                            .frame(width: 72, height: 72)
+                                            .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+
+                                        Button {
+                                            attachments.removeAll { $0.id == item.id }
+                                        } label: {
+                                            Image(systemName: "xmark.circle.fill")
+                                                .font(.system(size: 16))
+                                                .foregroundStyle(.white)
+                                                .shadow(radius: 2)
+                                        }
+                                        .offset(x: 4, y: -4)
+                                    }
+                                }
+                            }
+                            .padding(.vertical, 4)
+                        }
+                    }
+
+                    if !tags.isEmpty || showTagInput {
+                        ScrollView(.horizontal, showsIndicators: false) {
+                            HStack(spacing: 6) {
+                                ForEach(tags, id: \.self) { tag in
+                                    QuietBadge(text: tag, removable: true) {
+                                        tags.removeAll { $0 == tag }
+                                    }
+                                }
+
+                                if showTagInput {
+                                    TextField("tag", text: $pendingTag)
+                                        .font(.system(size: 13))
+                                        .textInputAutocapitalization(.never)
+                                        .autocorrectionDisabled()
+                                        .frame(width: 88)
+                                        .padding(.horizontal, 8)
+                                        .padding(.vertical, 4)
+                                        .background(
+                                            RoundedRectangle(cornerRadius: 6, style: .continuous)
+                                                .fill(QuietPalette.bgSurface)
+                                        )
+                                        .focused($isTagFocused)
+                                        .onSubmit { commitPendingTag() }
+                                }
+                            }
+                        }
+                    }
+
+                    // Quick tag suggestions from existing workspace tags
+                    let suggestions = store.knownTags.filter { !tags.contains($0) }.prefix(6)
+                    if showTagInput && !suggestions.isEmpty {
+                        ScrollView(.horizontal, showsIndicators: false) {
+                            HStack(spacing: 6) {
+                                ForEach(Array(suggestions), id: \.self) { tag in
+                                    Button {
+                                        QuietHaptics.lightImpact()
+                                        tags.append(tag)
+                                    } label: {
+                                        QuietBadge(text: "+ \(tag)", color: QuietBadgeColor.forTag(tag))
+                                    }
+                                    .buttonStyle(.plain)
+                                }
+                            }
+                        }
+                    }
+                }
+                .padding(.horizontal, 18)
+                .padding(.top, 10)
+                .padding(.bottom, 16)
+            }
+
+            Rectangle()
+                .fill(QuietPalette.hairline)
+                .frame(height: 0.5)
+
+            // Bottom quick action strip pinned right above keyboard
+            HStack(spacing: 14) {
+                Button {
+                    QuietHaptics.lightImpact()
+                    withAnimation(.easeOut(duration: 0.16)) {
+                        showTitleField.toggle()
+                    }
+                } label: {
+                    Image(systemName: "textformat.size")
+                        .font(.system(size: 15, weight: .medium))
+                        .foregroundStyle(showTitleField ? QuietPalette.inkPrimary : QuietPalette.inkSecondary)
+                }
+                .accessibilityLabel("Toggle optional title")
+
+                Button {
+                    QuietHaptics.lightImpact()
+                    withAnimation(.easeOut(duration: 0.16)) {
+                        showTagInput.toggle()
+                        if showTagInput { isTagFocused = true }
+                    }
+                } label: {
+                    Image(systemName: "number")
+                        .font(.system(size: 15, weight: .medium))
+                        .foregroundStyle((showTagInput || !tags.isEmpty) ? QuietPalette.inkPrimary : QuietPalette.inkSecondary)
+                }
+                .accessibilityLabel("Add tags")
+
+                PhotosPicker(selection: $selectedPhoto, matching: .images) {
+                    Image(systemName: "photo")
+                        .font(.system(size: 15, weight: .medium))
+                        .foregroundStyle(QuietPalette.inkSecondary)
+                }
+                .accessibilityLabel("Attach photo")
+
+                Spacer()
+
+                Text("\(QuietFormatting.count(bodyText.count)) chars")
+                    .font(.system(size: 12))
+                    .monospacedDigit()
+                    .foregroundStyle(QuietPalette.inkMuted)
+            }
+            .padding(.horizontal, 18)
+            .padding(.vertical, 10)
+            .background(QuietPalette.bgSurface)
+        }
+        .background(QuietPalette.bgCanvas)
+        .presentationDetents([.medium, .large])
+        .presentationDragIndicator(.visible)
+        .presentationCornerRadius(20)
+        .onAppear {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) {
+                isBodyFocused = true
+            }
+        }
+        .onChange(of: selectedPhoto) { _, item in
+            guard let item else { return }
+            Task {
+                await attachPhoto(item)
+                selectedPhoto = nil
+            }
+        }
+    }
+
+    private func commitPendingTag() {
+        let clean = pendingTag.trimmingCharacters(in: .whitespacesAndNewlines)
+            .trimmingCharacters(in: CharacterSet(charactersIn: "#"))
+        if !clean.isEmpty && !tags.contains(clean) {
+            tags.append(clean)
+        }
+        pendingTag = ""
+    }
+
+    private func attachPhoto(_ item: PhotosPickerItem) async {
+        guard let rawData = try? await item.loadTransferable(type: Data.self),
+              let uiImage = UIImage(data: rawData)
+        else { return }
+        let ext = item.supportedContentTypes.first?.preferredFilenameExtension ?? "jpg"
+        if let uploaded = await store.saveImageAsset(data: rawData, ext: ext) {
+            attachments.append(AttachedCaptureImage(relPath: uploaded.relPath, thumbnail: uiImage))
+            QuietHaptics.lightImpact()
+        }
+    }
+
+    private func submit() async {
+        commitPendingTag()
+        var finalBody = bodyText.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !attachments.isEmpty {
+            let mdImages = attachments.map { "![](\($0.relPath))" }.joined(separator: "\n\n")
+            finalBody = finalBody.isEmpty ? mdImages : "\(finalBody)\n\n\(mdImages)"
+        }
+        guard !finalBody.isEmpty else { return }
+
+        isSaving = true
+        let created = await store.addThreadEntry(
+            content: finalBody,
+            title: titleText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : titleText,
+            tags: tags
+        )
+        isSaving = false
+        if created != nil {
+            dismiss()
+        }
+    }
+}

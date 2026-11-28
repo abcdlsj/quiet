@@ -1,0 +1,223 @@
+/*
+ * Quiet iOS Editor Canvas Overrides
+ * Preserves Quiet's calm Notion-inspired warmth while adapting spacing,
+ * hit targets, and scrolling for single-column iPhone screens.
+ */
+
+html,
+body,
+#root {
+  margin: 0;
+  padding: 0;
+  min-height: 100%;
+  background: var(--bg-canvas);
+  color: var(--ink-primary);
+  font-family: var(--font-ui);
+  -webkit-font-smoothing: antialiased;
+  -webkit-text-size-adjust: 100%;
+  -webkit-tap-highlight-color: transparent;
+  overscroll-behavior-y: auto;
+}
+
+.ios-doc-shell {
+  padding: 12px 20px calc(120px + env(safe-area-inset-bottom, 0px));
+  max-width: 720px;
+  margin: 0 auto;
+  box-sizing: border-box;
+}
+
+.ios-doc-title {
+  width: 100%;
+  border: none;
+  outline: none;
+  resize: none;
+  overflow: hidden;
+  background: transparent;
+  color: var(--ink-primary);
+  font-family: var(--font-ui);
+  font-size: 28px;
+  font-weight: 700;
+  line-height: 1.25;
+  letter-spacing: -0.02em;
+  padding: 0;
+  margin: 0 0 10px;
+  box-sizing: border-box;
+}
+
+.ios-doc-title::placeholder {
+  color: var(--ink-muted);
+}
+
+.ios-meta-strip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 8px;
+  margin: 0 0 20px;
+  padding: 6px 0 12px;
+  border-bottom: 0.5px solid var(--hairline-subtle);
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--ink-secondary);
+  cursor: pointer;
+}
+
+.ios-meta-dot {
+  color: var(--ink-muted);
+}
+
+.ios-meta-more {
+  margin-left: auto;
+  color: var(--ink-muted);
+  font-size: 12px;
+}
+
+/* Override desktop -36px left-margin heading indicator so mobile has full prose width */
+.quiet-prosemirror .quiet-heading-active::before {
+  display: none;
+}
+
+.quiet-prosemirror {
+  min-height: 260px;
+}
+
+/* Make task checkboxes & touch targets comfortable on iPhone */
+.quiet-prosemirror ul[data-type="taskList"] > li > label input[type="checkbox"] {
+  width: 18px;
+  height: 18px;
+}
+
+/* Ensure declarative view tables scroll horizontally cleanly on narrow iPhone screens */
+.quiet-view-block {
+  margin: 18px 0;
+  border-radius: 10px;
+  overflow: hidden;
+}
+
+.quiet-view-table-wrap {
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+}
+
+.quiet-editor-root img.quiet-editor-image {
+  max-width: 100%;
+  height: auto;
+  border-radius: 8px;
+}
+
+/* Bottom sections inside the unified scroll canvas: Subpages & Backlinks */
+.ios-section {
+  margin-top: 32px;
+  padding-top: 18px;
+  border-top: 0.5px solid var(--hairline-subtle);
+}
+
+.ios-section-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 10px;
+}
+
+.ios-section-title {
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--ink-secondary);
+}
+
+.ios-section-action {
+  border: none;
+  background: var(--bg-sidebar);
+  color: var(--ink-primary);
+  font-family: var(--font-ui);
+  font-size: 12px;
+  font-weight: 500;
+  padding: 4px 10px;
+  border-radius: 999px;
+  cursor: pointer;
+}
+
+.ios-subpage-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.ios-subpage-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  text-align: left;
+  border: none;
+  background: transparent;
+  padding: 12px 10px;
+  border-radius: 8px;
+  color: var(--ink-primary);
+  font-family: var(--font-ui);
+  cursor: pointer;
+}
+
+.ios-subpage-row:active {
+  background: var(--bg-hover);
+}
+
+.ios-subpage-main {
+  min-width: 0;
+  flex: 1;
+}
+
+.ios-subpage-name {
+  font-size: 15px;
+  font-weight: 500;
+  color: var(--ink-primary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ios-subpage-excerpt {
+  margin-top: 2px;
+  font-size: 13px;
+  color: var(--ink-secondary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ios-subpage-meta {
+  flex-shrink: 0;
+  font-size: 12px;
+  color: var(--ink-muted);
+}
+
+.ios-backlink-row {
+  display: block;
+  width: 100%;
+  text-align: left;
+  border: none;
+  background: var(--bg-sidebar);
+  padding: 10px 12px;
+  border-radius: 8px;
+  margin-bottom: 6px;
+  cursor: pointer;
+}
+
+.ios-backlink-title {
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--ink-primary);
+}
+
+.ios-backlink-ctx {
+  margin-top: 3px;
+  font-size: 12px;
+  color: var(--ink-secondary);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}

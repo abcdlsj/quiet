@@ -44,7 +44,7 @@ enum Commands {
     #[command(after_long_help = help::REINDEX_AFTER_HELP)]
     Reindex,
 
-    /// Add a new ULID stream entry (Memos) from argument or stdin
+    /// Add a new ULID stream entry (Thread) from argument or stdin
     #[command(after_long_help = help::ADD_AFTER_HELP)]
     Add {
         /// Note Markdown content; omit to read from stdin

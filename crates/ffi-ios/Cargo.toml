@@ -1,0 +1,18 @@
+[package]
+name = "quiet-ffi-ios"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[lib]
+name = "quiet_ffi_ios"
+crate-type = ["staticlib", "rlib"]
+
+[dependencies]
+chrono.workspace = true
+quiet-core = { path = "../core" }
+serde.workspace = true
+serde_json.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true

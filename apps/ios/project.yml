@@ -1,0 +1,55 @@
+name: Quiet
+options:
+  bundleIdPrefix: app.quiet
+  deploymentTarget:
+    iOS: "18.0"
+  xcodeVersion: "16.0"
+  createIntermediateGroups: true
+
+settings:
+  base:
+    MARKETING_VERSION: "0.3.0"
+    CURRENT_PROJECT_VERSION: "1"
+    SWIFT_VERSION: "5.10"
+    TARGETED_DEVICE_FAMILY: "1,2"
+    SUPPORTS_MACCATALYST: false
+    IPHONEOS_DEPLOYMENT_TARGET: "18.0"
+    SWIFT_INCLUDE_PATHS: "$(PROJECT_DIR)/../../crates/ffi-ios/include"
+    HEADER_SEARCH_PATHS: "$(PROJECT_DIR)/../../crates/ffi-ios/include"
+    "LIBRARY_SEARCH_PATHS[sdk=iphonesimulator*][arch=arm64]": "$(PROJECT_DIR)/../../target/aarch64-apple-ios-sim/release"
+    "LIBRARY_SEARCH_PATHS[sdk=iphonesimulator*][arch=x86_64]": "$(PROJECT_DIR)/../../target/x86_64-apple-ios/release"
+    "LIBRARY_SEARCH_PATHS[sdk=iphoneos*]": "$(PROJECT_DIR)/../../target/aarch64-apple-ios/release"
+    OTHER_LDFLAGS: "-lquiet_ffi_ios -lc++ -liconv"
+
+targets:
+  Quiet:
+    type: application
+    platform: iOS
+    sources:
+      - path: Quiet/Sources
+      - path: Quiet/Assets.xcassets
+      - path: Quiet/Resources/EditorBundle
+        type: folder
+        buildPhase: resources
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: app.quiet.ios
+        PRODUCT_NAME: Quiet
+        INFOPLIST_FILE: Quiet/Info.plist
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        GENERATE_INFOPLIST_FILE: false
+        CODE_SIGN_STYLE: Automatic
+        LD_RUNPATH_SEARCH_PATHS: "@executable_path/Frameworks"
+    dependencies:
+      - sdk: WebKit.framework
+      - sdk: Security.framework
+      - sdk: PhotosUI.framework
+      - sdk: UniformTypeIdentifiers.framework
+
+schemes:
+  Quiet:
+    build:
+      targets:
+        Quiet: all
+    run:
+      config: Debug

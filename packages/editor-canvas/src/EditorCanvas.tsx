@@ -160,6 +160,9 @@ export function EditorCanvas({
   onSubmitShortcut,
   onEscape,
   autoFocus = false,
+  hideBubbleMenu = false,
+  openLinksOnTap = false,
+  onEditorReady,
 }: EditorCanvasProps) {
   const [lightbox, setLightbox] = useState<{ src: string; alt: string } | null>(
     null
@@ -200,6 +203,8 @@ export function EditorCanvas({
   onEscapeRef.current = onEscape;
   const readOnlyRef = useRef(readOnly);
   readOnlyRef.current = readOnly;
+  const openLinksOnTapRef = useRef(openLinksOnTap);
+  openLinksOnTapRef.current = openLinksOnTap;
 
   // Tracks last markdown synchronized with disk/parent to distinguish self-updates
   // from external CLI / Agent updates.
@@ -539,7 +544,7 @@ export function EditorCanvas({
               // against the app origin and become "http" URLs.
               const rawHref = link.getAttribute("href");
               const url = toOpenableUrl(rawHref);
-              if (url && hasLinkModifier(evt)) {
+              if (url && (hasLinkModifier(evt) || openLinksOnTapRef.current)) {
                 onOpenLinkRef.current?.(url);
                 return true;
               }
@@ -548,7 +553,7 @@ export function EditorCanvas({
                 !url &&
                 isInternalMarkdownHref(rawHref) &&
                 onOpenInternalLinkRef.current &&
-                (hasLinkModifier(evt) || readOnlyRef.current)
+                (hasLinkModifier(evt) || readOnlyRef.current || openLinksOnTapRef.current)
               ) {
                 onOpenInternalLinkRef.current(rawHref, evt.altKey);
                 return true;
@@ -643,6 +648,13 @@ export function EditorCanvas({
 
   editorRef.current = editor;
 
+  useEffect(() => {
+    onEditorReady?.(editor ?? null);
+    return () => {
+      onEditorReady?.(null);
+    };
+  }, [editor, onEditorReady]);
+
   // Toggle editable state if readOnly prop changes.
   useEffect(() => {
     if (editor && !editor.isDestroyed) {
@@ -718,7 +730,7 @@ export function EditorCanvas({
         </div>
       )}
 
-      {!readOnly && <SelectionBubbleMenu editor={editor} />}
+      {!readOnly && !hideBubbleMenu && <SelectionBubbleMenu editor={editor} />}
 
       <EditorContent editor={editor} />
 

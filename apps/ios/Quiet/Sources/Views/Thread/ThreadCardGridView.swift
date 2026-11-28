@@ -1,0 +1,142 @@
+import SwiftUI
+
+/// 2-column balanced masonry card grid for iPhone (`card-grid-dark.jpg` adapted for touch).
+struct ThreadCardGridView: View {
+    @Environment(QuietStore.self) private var store
+
+    let items: [DocumentRecord]
+    let onOpen: (DocumentRecord) -> Void
+    let onPromote: (DocumentRecord) -> Void
+    let onDelete: (DocumentRecord) -> Void
+    let onLoadMore: (DocumentRecord) -> Void
+
+    private var columns: ([DocumentRecord], [DocumentRecord]) {
+        var left: [DocumentRecord] = []
+        var right: [DocumentRecord] = []
+        var leftWeight = 0
+        var rightWeight = 0
+
+        for item in items {
+            let weight = min(220, item.excerpt.count) + (item.title.isEmpty ? 0 : 35) + (item.images.isEmpty ? 0 : 110)
+            if leftWeight <= rightWeight {
+                left.append(item)
+                leftWeight += weight + 40
+            } else {
+                right.append(item)
+                rightWeight += weight + 40
+            }
+        }
+        return (left, right)
+    }
+
+    var body: some View {
+        let (leftItems, rightItems) = columns
+
+        HStack(alignment: .top, spacing: 10) {
+            LazyVStack(spacing: 10) {
+                ForEach(leftItems) { record in
+                    ThreadGridCard(
+                        record: record,
+                        onOpen: { onOpen(record) },
+                        onPromote: { onPromote(record) },
+                        onDelete: { onDelete(record) }
+                    )
+                    .onAppear { onLoadMore(record) }
+                }
+            }
+
+            LazyVStack(spacing: 10) {
+                ForEach(rightItems) { record in
+                    ThreadGridCard(
+                        record: record,
+                        onOpen: { onOpen(record) },
+                        onPromote: { onPromote(record) },
+                        onDelete: { onDelete(record) }
+                    )
+                    .onAppear { onLoadMore(record) }
+                }
+            }
+        }
+    }
+}
+
+private struct ThreadGridCard: View {
+    @Environment(QuietStore.self) private var store
+
+    let record: DocumentRecord
+    let onOpen: () -> Void
+    let onPromote: () -> Void
+    let onDelete: () -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            if let firstImage = record.images.first {
+                AsyncWorkspaceThumbnail(relPath: firstImage)
+                    .frame(height: 100)
+                    .frame(maxWidth: .infinity)
+                    .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+            }
+
+            if !record.title.isEmpty {
+                Text(record.title)
+                    .font(.system(size: 14.5, weight: .semibold))
+                    .foregroundStyle(QuietPalette.inkPrimary)
+                    .lineLimit(2)
+            }
+
+            if !record.excerpt.isEmpty {
+                Text(record.excerpt)
+                    .font(store.settings.contentFont.swiftUIFont(size: 13.5))
+                    .lineSpacing(4)
+                    .foregroundStyle(QuietPalette.inkPrimary)
+                    .lineLimit(6)
+                    .multilineTextAlignment(.leading)
+            }
+
+            if !record.tags.isEmpty {
+                HStack(spacing: 4) {
+                    ForEach(record.tags.prefix(2), id: \.self) { tag in
+                        QuietBadge(text: tag)
+                    }
+                }
+            }
+
+            HStack {
+                Text(QuietFormatting.shortDate(record.createdMs))
+                    .font(.system(size: 10.5))
+                    .monospacedDigit()
+                    .foregroundStyle(QuietPalette.inkMuted)
+                Spacer(minLength: 4)
+                Text("\(QuietFormatting.count(record.charCount))")
+                    .font(.system(size: 10.5))
+                    .monospacedDigit()
+                    .foregroundStyle(QuietPalette.inkMuted)
+            }
+            .padding(.top, 2)
+        }
+        .padding(12)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(
+            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                .fill(QuietPalette.bgSurface)
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                .stroke(QuietPalette.hairline, lineWidth: 0.6)
+        )
+        .contentShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+        .onTapGesture(perform: onOpen)
+        .contextMenu {
+            Button(action: onOpen) {
+                Label("Open & Edit", systemImage: "pencil")
+            }
+            Button(action: onPromote) {
+                Label("Promote to Page…", systemImage: "arrow.up.right.square")
+            }
+            Divider()
+            Button(role: .destructive, action: onDelete) {
+                Label("Delete", systemImage: "trash")
+            }
+        }
+    }
+}

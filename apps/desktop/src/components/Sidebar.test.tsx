@@ -185,8 +185,8 @@ describe("Sidebar feed label", () => {
   it("shows Thread by default and the configured name from context", () => {
     const { rerender } = render(renderSidebar());
     expect(screen.getByText("Thread")).toBeTruthy();
-    rerender(<FeedNameContext.Provider value="Memos">{renderSidebar()}</FeedNameContext.Provider>);
-    expect(screen.getByText("Memos")).toBeTruthy();
+    rerender(<FeedNameContext.Provider value="Journal">{renderSidebar()}</FeedNameContext.Provider>);
+    expect(screen.getByText("Journal")).toBeTruthy();
     expect(screen.queryByText("Thread")).toBeNull();
   });
 });

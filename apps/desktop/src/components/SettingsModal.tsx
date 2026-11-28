@@ -402,8 +402,9 @@ export function SettingsModal({
 }
 
 /**
- * Feed name: two presets plus a custom name. The text field keeps the raw draft
- * (so typing a space is not eaten) while the sanitized name applies live.
+ * Feed name: default preset ("Thread") plus an editable custom name. The text
+ * field keeps the raw draft (so typing a space is not eaten) while the
+ * sanitized name applies live.
  */
 function FeedNameRow({ value, onChange }: { value: string; onChange: (name: string) => void }) {
   const [custom, setCustom] = useState(() => !isFeedNamePreset(value));
