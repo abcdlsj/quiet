@@ -27,6 +27,7 @@ import type {
   StreamListResult,
   SyncOptions,
   SyncPairingPayload,
+  SyncProgress,
   SyncReport,
   SyncStatus,
   ViewQuerySpec,
@@ -306,6 +307,10 @@ export const api = {
 
   runSyncNow(options?: SyncOptions): Promise<SyncReport> {
     return invoke<SyncReport>("run_sync_now", { options: options ?? null });
+  },
+
+  onSyncProgress(handler: (progress: SyncProgress) => void): Promise<UnlistenFn> {
+    return listen<SyncProgress>("sync-progress", (evt) => handler(evt.payload));
   },
 
   onDragDropHover(handler: (hovering: boolean) => void): Promise<UnlistenFn> {

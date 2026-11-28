@@ -37,8 +37,8 @@ pub use model::{
     WorkspaceChangeEvent, WorkspaceStats,
 };
 pub use sync::{
-    MediaSyncPolicy, S3SyncConfig, SyncConflict, SyncOptions, SyncPairingPayload, SyncReport,
-    SyncStatus,
+    MediaSyncPolicy, S3SyncConfig, SyncConflict, SyncOptions, SyncPairingPayload, SyncProgress,
+    SyncReport, SyncStatus,
 };
 pub use watcher::WorkspaceWatcher;
 pub use workspace::{resolve_workspace_dir, resolve_workspace_state_dir, Workspace};

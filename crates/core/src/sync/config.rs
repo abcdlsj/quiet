@@ -422,6 +422,18 @@ pub struct SyncConflict {
     pub detected_ms: i64,
 }
 
+/// Real-time sync progress update emitted during long transfers (CLI / Desktop / iOS).
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct SyncProgress {
+    /// Phase identifier: `"listing"`, `"pulling_ops"`, `"pulling_assets"`,
+    /// `"pushing_blobs"`, `"pushing_assets"`, `"committing"`, `"compacting"`.
+    pub phase: String,
+    pub done: usize,
+    pub total: usize,
+    pub bytes_done: u64,
+    pub bytes_total: u64,
+}
+
 /// Summary report returned after each sync run.
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct SyncReport {

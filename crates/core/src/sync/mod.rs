@@ -11,9 +11,10 @@ use std::path::PathBuf;
 pub use config::{
     default_device_name, delete_sync_config, export_pairing_payload, generate_device_id,
     generate_encryption_key, import_pairing_uri, load_sync_config, render_qr_svg, save_sync_config,
-    MediaSyncPolicy, S3SyncConfig, SyncConflict, SyncOptions, SyncPairingPayload, SyncReport,
-    SyncStatus, DEFAULT_MEDIA_CACHE_MAX_BYTES, DEFAULT_POLL_INTERVAL_SECS,
+    MediaSyncPolicy, S3SyncConfig, SyncConflict, SyncOptions, SyncPairingPayload, SyncProgress,
+    SyncReport, SyncStatus, DEFAULT_MEDIA_CACHE_MAX_BYTES, DEFAULT_POLL_INTERVAL_SECS,
 };
+pub use engine::SyncProgressFn;
 pub use transport::{InMemoryTransport, RemoteObjectInfo, S3Transport, SyncTransport};
 
 use crate::error::{QuietError, Result};
@@ -74,6 +75,15 @@ impl Workspace {
 
     /// Runs a full sync cycle using the workspace's saved S3/R2 configuration.
     pub fn sync_now(&self, options: &SyncOptions) -> Result<SyncReport> {
+        self.sync_now_with_progress(options, None)
+    }
+
+    /// Runs a full sync cycle with an optional real-time progress callback.
+    pub fn sync_now_with_progress(
+        &self,
+        options: &SyncOptions,
+        progress: Option<&SyncProgressFn<'_>>,
+    ) -> Result<SyncReport> {
         let _guard = self.lock_sync();
         let cfg = load_sync_config(self.state_dir())?.ok_or_else(|| {
             QuietError::InvalidInput(
@@ -82,7 +92,7 @@ impl Workspace {
             )
         })?;
         let transport = S3Transport::new(cfg.clone())?;
-        engine::run_sync(self, &transport, &cfg, options)
+        engine::run_sync(self, &transport, &cfg, options, progress)
     }
 
     /// Runs a sync cycle against an injected `SyncTransport` (used by tests & custom backends).
@@ -93,7 +103,7 @@ impl Workspace {
         options: &SyncOptions,
     ) -> Result<SyncReport> {
         let _guard = self.lock_sync();
-        engine::run_sync(self, transport, config, options)
+        engine::run_sync(self, transport, config, options, None)
     }
 
     /// Resolves a workspace asset path, downloading it on demand from remote storage if it is

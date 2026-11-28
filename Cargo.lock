@@ -3463,7 +3463,7 @@ dependencies = [
 
 [[package]]
 name = "quiet-cli"
-version = "0.5.0"
+version = "0.5.1"
 dependencies = [
  "chrono",
  "clap",
@@ -3475,7 +3475,7 @@ dependencies = [
 
 [[package]]
 name = "quiet-core"
-version = "0.5.0"
+version = "0.5.1"
 dependencies = [
  "base64 0.22.1",
  "blake3",
@@ -3505,7 +3505,7 @@ dependencies = [
 
 [[package]]
 name = "quiet-desktop"
-version = "0.5.0"
+version = "0.5.1"
 dependencies = [
  "png",
  "quiet-core",
@@ -3519,7 +3519,7 @@ dependencies = [
 
 [[package]]
 name = "quiet-ffi-ios"
-version = "0.5.0"
+version = "0.5.1"
 dependencies = [
  "chrono",
  "quiet-core",

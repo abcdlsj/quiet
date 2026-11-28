@@ -5,6 +5,7 @@ import type {
   MediaSyncPolicy,
   S3SyncConfig,
   SyncPairingPayload,
+  SyncProgress,
   SyncReport,
   SyncStatus,
 } from "../types";
@@ -78,6 +79,7 @@ export function SyncSettingsSection({ open }: { open: boolean }) {
   const [importUri, setImportUri] = useState("");
   const [showImport, setShowImport] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
+  const [progress, setProgress] = useState<SyncProgress | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [copiedUri, setCopiedUri] = useState(false);
@@ -103,11 +105,29 @@ export function SyncSettingsSection({ open }: { open: boolean }) {
   useEffect(() => {
     if (!open) {
       setPairing(null);
+      setProgress(null);
       setError(null);
       setNotice(null);
       return;
     }
     void loadState();
+    let unlisten: (() => void) | undefined;
+    let active = true;
+    if (typeof api.onSyncProgress === "function") {
+      api
+        .onSyncProgress((p) => {
+          if (active) setProgress(p);
+        })
+        .then((fn) => {
+          if (active) unlisten = fn;
+          else fn();
+        })
+        .catch(() => {});
+    }
+    return () => {
+      active = false;
+      unlisten?.();
+    };
   }, [open]);
 
   const activeProviderMeta =
@@ -168,6 +188,7 @@ export function SyncSettingsSection({ open }: { open: boolean }) {
 
   const handleSyncNow = async () => {
     setBusy("sync");
+    setProgress(null);
     setError(null);
     setNotice(null);
     try {
@@ -189,6 +210,7 @@ export function SyncSettingsSection({ open }: { open: boolean }) {
       setError(err instanceof Error ? err.message : String(err));
     } finally {
       setBusy(null);
+      setProgress(null);
     }
   };
 
@@ -306,7 +328,13 @@ export function SyncSettingsSection({ open }: { open: boolean }) {
                   onClick={() => void handleSyncNow()}
                 >
                   <RefreshCw size={ICON_SM} strokeWidth={ICON_STROKE} />
-                  <span>{busy === "sync" ? "Syncing…" : "Sync now"}</span>
+                  <span>
+                    {busy === "sync"
+                      ? progress && progress.total > 0
+                        ? `Syncing ${progress.done}/${progress.total}…`
+                        : "Syncing…"
+                      : "Sync now"}
+                  </span>
                 </button>
                 <button
                   type="button"

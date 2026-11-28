@@ -10,7 +10,8 @@
 
 ## Features
 
-- **Plain files you own.** Every note and page is a Markdown file with YAML frontmatter. Quiet keeps a SQLite (WAL) index next to them, and that index can always be rebuilt from the files.
+- **Plain files you own.** Every note and page is a Markdown file with YAML frontmatter. Quiet keeps its SQLite (WAL) derived index and sync state *outside* the workspace directory (in OS app data), so the vault stays 100% clean for iCloud Drive, Syncthing, or Git and the index can always be rebuilt from disk.
+- **Serverless cross-device sync (Cloudflare R2 / S3).** Built-in lock-free Log-Structured CAS sync with optional XChaCha20-Poly1305 end-to-end encryption, semantic 3-way merge, parallel asset uploads, one-scan Desktop → iPhone QR pairing, and on-demand 1 GB LRU image caching on iOS.
 - **Thread and pages.** Quick thoughts go into **Thread**, a time-ordered feed of short notes (rename it to anything you like in Settings; on disk it stays the `thread/` folder). Longer work lives in a tree of pages that nest without a depth limit and can be reordered by drag and drop. Any Thread entry can be promoted into a page.
 - **Calm, Notion-style editor.** A Tiptap v3 WYSIWYG canvas with careful CJK typography, IME-safe input, image paste stored as content-addressed assets, GitHub-style callouts, and declarative `view` tables inside documents.
 - **Full page view and side peek.** Pages open with a breadcrumb trail and a properties area. Opt+Click opens any page in an editable side peek that slides in from the right.
@@ -23,7 +24,8 @@
 
 ## 功能概览
 
-- **文件归你所有。** 每条随笔、每个页面都是带 YAML 头信息的 Markdown 文件。Quiet 在旁边维护一份 SQLite（WAL）派生索引，随时可以从磁盘重建。
+- **文件归你所有。** 每条随笔、每个页面都是带 YAML 头信息的 Markdown 文件。Quiet 将 SQLite（WAL）派生索引与同步状态统一存放在**工作区目录之外**（系统应用数据目录），因此工作区可安全配合 iCloud Drive / Syncthing / Git 使用，且索引随时可从磁盘重建。
+- **免运维跨设备同步（Cloudflare R2 / S3）。** 内置无锁 Log-Structured CAS 增量同步，支持 XChaCha20-Poly1305 端到端加密、语义三路合并、并发大图上传、桌面端生成二维码供 iPhone 扫码一键配对，以及 iPhone 端原图按需流式加载与 1 GB LRU 缓存。
 - **Thread 与页面树。** 零散想法记进按时间流淌的 **Thread**（可在设置里自定义显示名称，磁盘上始终为 `thread/` 目录）；长篇写作放在页面树里，层级不限，支持拖拽排序。任意一条 Thread 记录都能一键升格为结构化页面。
 - **安静的编辑器。** 基于 Tiptap v3 的所见即所得画布，为中文混排做了细致调校，输入法组字防吞字；图片按 BLAKE3 内容哈希直存本地 `assets/`，文档内可嵌入 Callout 与声明式 `view` 漂亮表格。
 - **完整页面与侧边预览。** 桌面端支持面包屑、属性区与 `Opt + Click` 右侧可编辑 Side Peek；移动端采用 58pt 舒适行高推进层级与左缘右滑返回。
@@ -235,7 +237,7 @@ Quiet can open any `.md` / `.markdown` file by path. Files under the workspace's
 - **CLI:** `quiet open notes/draft.md`, or the shorthand `quiet notes/draft.md` (when the argument is an existing file and not a subcommand). The path is resolved against the current directory and handed to the app with `open -a Quiet` (falls back to bundle id `app.quiet.desktop`). Set `QUIET_APP=/path/to/Quiet.app` to target a specific build.
 - **Finder & Default App:** drag a Markdown file onto the Quiet window or Dock icon, right-click **Open With > Quiet**, or use **Settings → System → Default Markdown app** on macOS to register Quiet for double-clicking `.md` files.
 - **Open Dialog & `Cmd + K`:** press `Cmd + O` to pick a file from Finder, or type a path in `Cmd + K` starting with `/`, `~`, `./`, `../`, or ending with `.md`.
-- **Recently Viewed:** click the small history icon in the top-right titlebar to jump back to recently viewed pages and temporary files (persisted per workspace in `.internal/recent.json`).
+- **Recently Viewed:** click the small history icon in the top-right titlebar to jump back to recently viewed pages and temporary files (persisted per workspace in Quiet's local app data directory).
 
 ### 打开任意 Markdown 文件
 
@@ -244,7 +246,89 @@ Quiet 可以按路径打开任意 `.md` / `.markdown` 文件。位于工作区 `
 - **命令行：** `quiet open notes/draft.md`，或简写 `quiet notes/draft.md`（参数是已存在的文件且不是子命令名时生效）。路径按当前目录解析，再通过 `open -a Quiet` 交给桌面端（找不到时改用 bundle id `app.quiet.desktop`）。设置 `QUIET_APP=/path/to/Quiet.app` 可指定某个构建。
 - **访达与默认应用：** 将 Markdown 文件拖入 Quiet 窗口或程序坞图标、右键「打开方式 > Quiet」，或在 macOS **设置 → System → Default Markdown app** 中一键设为 `.md` 默认预览应用。
 - **打开对话框与 `Cmd + K`：** 按 `Cmd + O` 唤起系统文件选择框，或在 `Cmd + K` 中输入以 `/`、`~`、`./`、`../` 开头或以 `.md` 结尾的路径。
-- **最近查看历史：** 点击窗口右上角的轻量历史图标，可快速跳回当前工作区最近查看过的页面和临时文件（本地持久化在 `.internal/recent.json`）。
+- **最近查看历史：** 点击窗口右上角的轻量历史图标，可快速跳回当前工作区最近查看过的页面和临时文件（按工作区保存在本机应用数据目录中）。
+
+## Cross-Device Sync (Cloudflare R2 / S3)
+
+Quiet supports **serverless cross-device sync** across macOS, iPhone, and the `quiet` CLI using **Cloudflare R2** (10 GB storage + zero egress fees on the free tier) or any S3-compatible bucket (AWS S3, MinIO, Aliyun OSS, Tencent COS). Because local derived state (`index.db`, recent views, sync state) lives *outside* the workspace folder, you can also safely use **iCloud Drive** (enable iOS 18's *Keep Downloaded*), **Syncthing**, or **Git**.
+
+### Quick Setup with Cloudflare R2
+
+1. **Create an R2 bucket via Wrangler CLI** (no global install needed):
+
+   ```bash
+   pnpm dlx wrangler login
+   pnpm dlx wrangler r2 bucket create quiet-vault
+   ```
+
+   Note your **Account ID** printed by `pnpm dlx wrangler whoami`; your S3 API endpoint is:
+   `https://<ACCOUNT_ID>.r2.cloudflarestorage.com`
+
+2. **Create a bucket-scoped R2 API Token**:
+   - Open Cloudflare Dashboard → **R2 Object Storage** → **Manage R2 API Tokens** → **Create API Token**.
+   - Choose **Object Read & Write** and scope it to **`quiet-vault`**.
+   - Copy the generated **Access Key ID** and **Secret Access Key**.
+
+3. **Connect Quiet (CLI or Desktop — both share the same local config)**:
+
+   ```bash
+   quiet sync init \
+     --provider r2 \
+     --endpoint "https://<ACCOUNT_ID>.r2.cloudflarestorage.com" \
+     --bucket quiet-vault \
+     --access-key "<ACCESS_KEY_ID>" \
+     --secret-key "<SECRET_ACCESS_KEY>" \
+     --encrypt
+
+   # Run the initial sync (uploads assets concurrently with live progress)
+   quiet sync
+   ```
+
+   Or open Quiet Desktop → **Settings (`Cmd + ,`) → Sync · Cloudflare R2 / S3** → click **Generate** for a 256-bit XChaCha20-Poly1305 E2EE key → **Test connection** → **Save** → **Sync now**.
+
+4. **Pair iPhone in 3 seconds**:
+   - On macOS Desktop, open **Settings → Sync → Pair iPhone** to display a pairing QR code (or run `quiet sync export-uri`).
+   - On iPhone, open **Settings → Sync → Scan Pairing QR Code** (or **Paste Pairing URI…**). Quiet iOS automatically imports the bucket credentials & E2EE key and enables **On-demand (1 GB LRU)** image caching so large desktop attachments don't fill your phone.
+
+### 跨设备同步配置指南（Cloudflare R2 / S3）
+
+Quiet 支持在 macOS、iPhone 与 `quiet` CLI 之间通过 **Cloudflare R2**（免费额度 10 GB 存储、零出口流量费）或任意 S3 兼容对象存储（AWS S3、MinIO、阿里云 OSS、腾讯云 COS）实现**零服务端跨设备同步**。同时，由于 SQLite 索引与运行态全部存放在工作区外，直接用 **iCloud Drive**（建议开启 iOS 18 文件夹「保持下载」）、**Syncthing** 或 **Git** 也是完全安全的。
+
+1. **用 Wrangler CLI 一行创建 R2 Bucket**（无需全局安装）：
+
+   ```bash
+   pnpm dlx wrangler login
+   pnpm dlx wrangler r2 bucket create quiet-vault
+   ```
+
+   通过 `pnpm dlx wrangler whoami` 查看你的 `Account ID`，对应的 S3 API Endpoint 为：
+   `https://<ACCOUNT_ID>.r2.cloudflarestorage.com`（注意不要填 `*.r2.dev` 公开域名）。
+
+2. **创建最小权限 R2 API Token**：
+   - 打开 Cloudflare 控制台 → **R2 Object Storage** → **Manage R2 API Tokens** → **Create API Token**。
+   - 权限选 **Object Read & Write**，在 **Specify bucket(s)** 中仅勾选 **`quiet-vault`**。
+   - 创建完成后复制 **`Access Key ID`** 与 **`Secret Access Key`**。
+
+3. **在 CLI 或桌面端完成配置**（两者共享本机同一份配置）：
+
+   ```bash
+   quiet sync init \
+     --provider r2 \
+     --endpoint "https://<ACCOUNT_ID>.r2.cloudflarestorage.com" \
+     --bucket quiet-vault \
+     --access-key "<ACCESS_KEY_ID>" \
+     --secret-key "<SECRET_ACCESS_KEY>" \
+     --encrypt
+
+   # 执行首次全量同步（支持 6 并发大图上传与实时进度显示）
+   quiet sync
+   ```
+
+   也可以直接在桌面端 `Cmd + ,` → **Sync · Cloudflare R2 / S3** 填写信息，点击 **Generate** 生成 256-bit 端到端加密密钥 → **Test connection** → **Save** → **Sync now**。
+
+4. **iPhone 扫码一键配对**：
+   - 桌面端进入 **Settings → Sync → Pair iPhone** 展示配对二维码（或终端执行 `quiet sync export-uri`）。
+   - iPhone 端进入 **Settings → Sync → Scan Pairing QR Code** 扫码即可自动导入凭据与 E2EE 密钥，并默认启用 **On-demand (1 GB LRU)** 按需图片缓存，避免桌面端大图占满手机存储。
 
 ## Desktop Shortcuts
 

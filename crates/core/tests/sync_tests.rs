@@ -352,3 +352,32 @@ fn large_doc_blob_and_snapshot_compaction_bootstrap_third_device() {
     let read_back = ws_c.read_document(&big_page.id).unwrap();
     assert_eq!(read_back.body_markdown.trim(), big_body.trim());
 }
+
+#[test]
+fn cross_process_file_lock_blocks_overlapping_sync() {
+    let transport = InMemoryTransport::new();
+    let dir = TempDir::new().unwrap();
+    let ws = Workspace::open(dir.path()).unwrap();
+    let cfg = test_config("dev1", "Mac", None, MediaSyncPolicy::Eager);
+
+    // Simulate another process holding `state_dir/sync/sync.lock`.
+    let lock_path = ws.state_dir().join("sync/sync.lock");
+    let held_lock = fs::OpenOptions::new()
+        .create(true)
+        .read(true)
+        .write(true)
+        .truncate(false)
+        .open(&lock_path)
+        .unwrap();
+    held_lock.try_lock().unwrap();
+
+    let err = ws
+        .sync_with_transport(&transport, &cfg, &SyncOptions::default())
+        .unwrap_err();
+    assert!(err.to_string().contains("already running"));
+
+    drop(held_lock);
+    // Once released, sync succeeds immediately.
+    ws.sync_with_transport(&transport, &cfg, &SyncOptions::default())
+        .unwrap();
+}

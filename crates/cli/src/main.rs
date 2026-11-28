@@ -2,7 +2,7 @@ mod help;
 
 use std::ffi::OsString;
 use std::fs;
-use std::io::{self, IsTerminal, Read};
+use std::io::{self, IsTerminal, Read, Write};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
@@ -12,7 +12,8 @@ use quiet_core::external::validate_markdown_file;
 use quiet_core::frontmatter::RESERVED_FRONTMATTER_KEYS;
 use quiet_core::sync::{
     default_device_name, generate_device_id, generate_encryption_key, MediaSyncPolicy,
-    S3SyncConfig, SyncOptions, DEFAULT_MEDIA_CACHE_MAX_BYTES, DEFAULT_POLL_INTERVAL_SECS,
+    S3SyncConfig, SyncOptions, SyncProgress, DEFAULT_MEDIA_CACHE_MAX_BYTES,
+    DEFAULT_POLL_INTERVAL_SECS,
 };
 use quiet_core::workspace::{ms_to_rfc3339, parse_timestamp_ms};
 use quiet_core::{
@@ -1160,12 +1161,33 @@ fn run(cli: Cli) -> Result<ExitCode, Box<dyn std::error::Error>> {
                     }
                 }
                 None => {
-                    let report = ws.sync_now(&SyncOptions {
-                        dry_run,
-                        compact,
-                        pull_only,
-                        push_only,
-                    })?;
+                    let is_tty = io::stderr().is_terminal();
+                    let progress_printer = |p: SyncProgress| {
+                        let line = format_sync_progress(&p);
+                        if is_tty {
+                            let _ = write!(io::stderr(), "\r\x1b[2K{line}");
+                            let _ = io::stderr().flush();
+                        } else if p.total == 0 || p.done == 0 || p.done == p.total {
+                            let _ = writeln!(io::stderr(), "{line}");
+                        }
+                    };
+                    let progress_cb: Option<&quiet_core::sync::SyncProgressFn<'_>> =
+                        if json { None } else { Some(&progress_printer) };
+
+                    let res = ws.sync_now_with_progress(
+                        &SyncOptions {
+                            dry_run,
+                            compact,
+                            pull_only,
+                            push_only,
+                        },
+                        progress_cb,
+                    );
+                    if !json && is_tty {
+                        let _ = write!(io::stderr(), "\r\x1b[2K");
+                        let _ = io::stderr().flush();
+                    }
+                    let report = res?;
                     if json {
                         println!("{}", serde_json::to_string_pretty(&report)?);
                     } else {
@@ -1196,6 +1218,49 @@ fn run(cli: Cli) -> Result<ExitCode, Box<dyn std::error::Error>> {
     }
 
     Ok(ExitCode::SUCCESS)
+}
+
+fn format_sync_progress(p: &SyncProgress) -> String {
+    let label = match p.phase.as_str() {
+        "listing" => "checking remote ops…",
+        "pulling_ops" => "pulling ops",
+        "pulling_assets" => "downloading assets",
+        "pushing_blobs" => "uploading large docs",
+        "pushing_assets" => "uploading assets",
+        "committing" => "committing batch",
+        "compacting" => "compacting snapshot",
+        other => other,
+    };
+    if p.total == 0 {
+        return format!("[sync] {label}");
+    }
+    if p.bytes_total > 0 {
+        format!(
+            "[sync] {label} {}/{} ({} / {})",
+            p.done,
+            p.total,
+            format_bytes_human(p.bytes_done),
+            format_bytes_human(p.bytes_total),
+        )
+    } else {
+        format!("[sync] {label} {}/{}", p.done, p.total)
+    }
+}
+
+fn format_bytes_human(bytes: u64) -> String {
+    const KB: f64 = 1024.0;
+    const MB: f64 = 1024.0 * 1024.0;
+    const GB: f64 = 1024.0 * 1024.0 * 1024.0;
+    let b = bytes as f64;
+    if b >= GB {
+        format!("{:.2} GB", b / GB)
+    } else if b >= MB {
+        format!("{:.1} MB", b / MB)
+    } else if b >= KB {
+        format!("{:.1} KB", b / KB)
+    } else {
+        format!("{bytes} B")
+    }
 }
 
 fn parse_media_policy(raw: &str) -> Result<MediaSyncPolicy, Box<dyn std::error::Error>> {

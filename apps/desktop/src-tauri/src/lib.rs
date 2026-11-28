@@ -1208,10 +1208,16 @@ async fn run_sync_now(
 ) -> Result<SyncReport, String> {
     let ws = state.current_workspace();
     let opts = options.unwrap_or_default();
-    let report =
-        tauri::async_runtime::spawn_blocking(move || ws.sync_now(&opts).map_err(|e| e.to_string()))
-            .await
-            .map_err(|e| e.to_string())??;
+    let emit_app = app.clone();
+    let report = tauri::async_runtime::spawn_blocking(move || {
+        let on_progress = |p: quiet_core::SyncProgress| {
+            let _ = emit_app.emit("sync-progress", p);
+        };
+        ws.sync_now_with_progress(&opts, Some(&on_progress))
+            .map_err(|e| e.to_string())
+    })
+    .await
+    .map_err(|e| e.to_string())??;
 
     if !report.dry_run
         && (report.pulled_files > 0

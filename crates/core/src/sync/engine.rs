@@ -9,8 +9,10 @@
 //! - Eager (Desktop/CLI) or On-Demand + LRU cache (iOS) media asset synchronization.
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
-use std::fs;
+use std::fs::{self, File, OpenOptions, TryLockError};
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
+use std::sync::Mutex;
 use std::time::{Instant, SystemTime, UNIX_EPOCH};
 
 use chrono::Utc;
@@ -23,7 +25,7 @@ use crate::frontmatter::{parse_document, render_document};
 use crate::fs_atomic::{atomic_write_bytes, blake3_hex, normalize_rel_path, resolve_safe_path};
 use crate::order::merge_order_json_bytes;
 use crate::sync::config::{
-    MediaSyncPolicy, S3SyncConfig, SyncConflict, SyncOptions, SyncReport, SyncStatus,
+    MediaSyncPolicy, S3SyncConfig, SyncConflict, SyncOptions, SyncProgress, SyncReport, SyncStatus,
 };
 use crate::sync::crypto::{decode_encryption_key, decode_frame, encode_frame};
 use crate::sync::hlc::HlcClock;
@@ -31,11 +33,16 @@ use crate::sync::transport::SyncTransport;
 use crate::workspace::{classify_rel_path, is_hidden_or_temp, resolve_doc_id, Workspace};
 
 const INLINE_TEXT_LIMIT: usize = 64 * 1024; // 64 KiB
+const SYNC_CONCURRENCY: usize = 6;
 const COMPACT_OP_THRESHOLD: usize = 150;
 const COMPACT_KEEP_RECENT_OPS: usize = 10;
 const TRASH_RETENTION_SECS: u64 = 30 * 24 * 3600;
 const STATE_REL_PATH: &str = "sync/state.json";
+const LOCK_REL_PATH: &str = "sync/sync.lock";
 const MAX_STORED_CONFLICTS: usize = 50;
+
+/// Progress callback invoked from sync worker threads.
+pub type SyncProgressFn<'a> = dyn Fn(SyncProgress) + Send + Sync + 'a;
 
 /// Wire payload stored inside `ops/<hlc>.qop`.
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -241,11 +248,15 @@ pub fn build_sync_status(ws: &Workspace, config: Option<&S3SyncConfig>) -> Resul
 }
 
 /// Runs a complete pull -> merge -> push -> optional-compact cycle against `transport`.
+///
+/// Acquires an exclusive cross-process lock (`state_dir/sync/sync.lock`) so CLI and
+/// Desktop background auto-sync never duplicate heavy uploads concurrently.
 pub fn run_sync(
     ws: &Workspace,
     transport: &dyn SyncTransport,
     config: &S3SyncConfig,
     options: &SyncOptions,
+    progress: Option<&SyncProgressFn<'_>>,
 ) -> Result<SyncReport> {
     let started = Instant::now();
     let cfg = config.normalized_and_validated()?;
@@ -253,6 +264,8 @@ pub fn run_sync(
         Some(k) => Some(decode_encryption_key(k)?),
         None => None,
     };
+
+    let _file_lock = acquire_sync_file_lock(ws.state_dir())?;
 
     let mut state = load_sync_state(ws.state_dir())?;
     let mut report = SyncReport {
@@ -266,6 +279,7 @@ pub fn run_sync(
         &cfg,
         enc_key.as_ref(),
         options,
+        progress,
         &mut state,
         &mut report,
     );
@@ -297,12 +311,104 @@ pub fn run_sync(
     }
 }
 
+fn acquire_sync_file_lock(state_dir: &Path) -> Result<File> {
+    let lock_path = state_dir.join(LOCK_REL_PATH);
+    if let Some(parent) = lock_path.parent() {
+        fs::create_dir_all(parent)?;
+    }
+    let file = OpenOptions::new()
+        .create(true)
+        .read(true)
+        .write(true)
+        .truncate(false)
+        .open(&lock_path)?;
+    match file.try_lock() {
+        Ok(()) => Ok(file),
+        Err(TryLockError::WouldBlock) => Err(QuietError::Sync(
+            "another sync is already running for this workspace".to_string(),
+        )),
+        Err(TryLockError::Error(err)) => Err(QuietError::Io(err)),
+    }
+}
+
+fn emit_progress(
+    cb: Option<&SyncProgressFn<'_>>,
+    phase: &str,
+    done: usize,
+    total: usize,
+    bytes_done: u64,
+    bytes_total: u64,
+) {
+    if let Some(f) = cb {
+        f(SyncProgress {
+            phase: phase.to_string(),
+            done,
+            total,
+            bytes_done,
+            bytes_total,
+        });
+    }
+}
+
+/// Runs `work` over `items` across up to `concurrency` scoped threads, aborting on the first error.
+fn run_parallel<T, F>(items: &[T], concurrency: usize, work: F) -> Result<()>
+where
+    T: Sync,
+    F: Fn(&T) -> Result<()> + Sync,
+{
+    if items.is_empty() {
+        return Ok(());
+    }
+    let workers = concurrency.max(1).min(items.len());
+    if workers == 1 {
+        for item in items {
+            work(item)?;
+        }
+        return Ok(());
+    }
+
+    let next_idx = AtomicUsize::new(0);
+    let first_err: Mutex<Option<QuietError>> = Mutex::new(None);
+
+    std::thread::scope(|s| {
+        for _ in 0..workers {
+            s.spawn(|| loop {
+                if first_err
+                    .lock()
+                    .expect("parallel err mutex poisoned")
+                    .is_some()
+                {
+                    break;
+                }
+                let idx = next_idx.fetch_add(1, Ordering::Relaxed);
+                if idx >= items.len() {
+                    break;
+                }
+                if let Err(err) = work(&items[idx]) {
+                    let mut guard = first_err.lock().expect("parallel err mutex poisoned");
+                    if guard.is_none() {
+                        *guard = Some(err);
+                    }
+                    break;
+                }
+            });
+        }
+    });
+
+    if let Some(err) = first_err.into_inner().expect("parallel err mutex poisoned") {
+        return Err(err);
+    }
+    Ok(())
+}
+
+#[allow(clippy::too_many_arguments)]
 fn execute_sync_phases(
     ws: &Workspace,
     transport: &dyn SyncTransport,
     cfg: &S3SyncConfig,
     enc_key: Option<&[u8; 32]>,
     options: &SyncOptions,
+    progress: Option<&SyncProgressFn<'_>>,
     state: &mut SyncState,
     report: &mut SyncReport,
 ) -> Result<()> {
@@ -356,19 +462,42 @@ fn execute_sync_phases(
         }
 
         // List all active ops and filter out already-applied keys (clock-skew safe!).
+        emit_progress(progress, "listing", 0, 0, 0, 0);
         let mut remote_ops = transport.list_keys("ops/")?;
         remote_ops.sort_by(|a, b| a.key.cmp(&b.key));
         active_remote_ops_count = remote_ops.len();
 
-        for obj in remote_ops {
-            if !obj.key.ends_with(".qop") || state.applied_ops.contains(&obj.key) {
-                continue;
-            }
-            let Some(raw) = transport.get_object(&obj.key)? else {
-                continue;
-            };
-            let decoded = decode_frame(&obj.key, &raw, enc_key)?;
-            let batch: OpBatch = serde_json::from_slice(&decoded)?;
+        let unseen_op_keys: Vec<String> = remote_ops
+            .into_iter()
+            .filter(|obj| obj.key.ends_with(".qop") && !state.applied_ops.contains(&obj.key))
+            .map(|obj| obj.key)
+            .collect();
+
+        // Fetch and decrypt unseen op batches concurrently, then replay in strict HLC order.
+        let fetched_batches: Mutex<BTreeMap<String, OpBatch>> = Mutex::new(BTreeMap::new());
+        if !unseen_op_keys.is_empty() {
+            let total_ops = unseen_op_keys.len();
+            let done_ops = AtomicUsize::new(0);
+            emit_progress(progress, "pulling_ops", 0, total_ops, 0, 0);
+            run_parallel(&unseen_op_keys, SYNC_CONCURRENCY, |op_key| {
+                if let Some(raw) = transport.get_object(op_key)? {
+                    let decoded = decode_frame(op_key, &raw, enc_key)?;
+                    let batch: OpBatch = serde_json::from_slice(&decoded)?;
+                    fetched_batches
+                        .lock()
+                        .expect("fetched batches mutex poisoned")
+                        .insert(op_key.clone(), batch);
+                }
+                let done = done_ops.fetch_add(1, Ordering::Relaxed) + 1;
+                emit_progress(progress, "pulling_ops", done, total_ops, 0, 0);
+                Ok(())
+            })?;
+        }
+
+        for (op_key, batch) in fetched_batches
+            .into_inner()
+            .expect("fetched batches mutex poisoned")
+        {
             state.clock.observe(&batch.hlc);
             report.pulled_ops += 1;
 
@@ -450,7 +579,7 @@ fn execute_sync_phases(
                 }
             }
 
-            newly_applied_ops.push(obj.key);
+            newly_applied_ops.push(op_key);
         }
 
         // Detect cross-path renames in this remote batch by matching `doc_id` between
@@ -729,7 +858,8 @@ fn execute_sync_phases(
             }
         }
 
-        // Register remote assets and download eagerly on Desktop/CLI (lazy on iOS).
+        // Register remote assets and download eagerly on Desktop/CLI in parallel (lazy on iOS).
+        let mut eager_downloads: Vec<(String, RemoteAssetMeta)> = Vec::new();
         for (rel_path, meta) in incoming_assets {
             if !is_valid_asset_rel_path(&rel_path) {
                 continue;
@@ -749,19 +879,33 @@ fn execute_sync_phases(
                 if !already_cached {
                     report.pulled_assets += 1;
                     if !options.dry_run {
-                        let blob_key = media_blob_key(&meta.hash, &meta.ext);
-                        if let Some(raw) = transport.get_object(&blob_key)? {
-                            let bytes = decode_frame(&blob_key, &raw, enc_key)?;
-                            if blake3_hex(&bytes) != meta.hash {
-                                return Err(QuietError::Sync(format!(
-                                    "asset BLAKE3 integrity mismatch for `{rel_path}`"
-                                )));
-                            }
-                            atomic_write_bytes(ws.root(), &rel_path, &bytes, None)?;
-                        }
+                        eager_downloads.push((rel_path, meta));
                     }
                 }
             }
+        }
+        if !eager_downloads.is_empty() {
+            let total = eager_downloads.len();
+            let total_bytes: u64 = eager_downloads.iter().map(|(_, m)| m.size).sum();
+            let done_count = AtomicUsize::new(0);
+            let done_bytes = AtomicU64::new(0);
+            emit_progress(progress, "pulling_assets", 0, total, 0, total_bytes);
+            run_parallel(&eager_downloads, SYNC_CONCURRENCY, |(rel_path, meta)| {
+                let blob_key = media_blob_key(&meta.hash, &meta.ext);
+                if let Some(raw) = transport.get_object(&blob_key)? {
+                    let bytes = decode_frame(&blob_key, &raw, enc_key)?;
+                    if blake3_hex(&bytes) != meta.hash {
+                        return Err(QuietError::Sync(format!(
+                            "asset BLAKE3 integrity mismatch for `{rel_path}`"
+                        )));
+                    }
+                    atomic_write_bytes(ws.root(), rel_path, &bytes, None)?;
+                }
+                let done = done_count.fetch_add(1, Ordering::Relaxed) + 1;
+                let b_done = done_bytes.fetch_add(meta.size, Ordering::Relaxed) + meta.size;
+                emit_progress(progress, "pulling_assets", done, total, b_done, total_bytes);
+                Ok(())
+            })?;
         }
 
         if !options.dry_run {
@@ -785,6 +929,7 @@ fn execute_sync_phases(
         let mut deleted_base_paths: Vec<String> = Vec::new();
         let mut uploaded_assets: Vec<RemoteAssetMeta> = Vec::new();
 
+        let mut large_text_uploads: Vec<(String, Vec<u8>)> = Vec::new();
         for f in local_files {
             seen_paths.insert(f.rel_path.clone());
             let unchanged = state
@@ -801,9 +946,8 @@ fn execute_sync_phases(
                 (Some(f.bytes.clone()), None)
             } else {
                 let key = text_blob_key(&f.content_hash);
-                if !options.dry_run && !transport.head_object(&key)? {
-                    let frame = encode_frame(&key, &f.bytes, true, enc_key)?;
-                    transport.put_object(&key, &frame, "application/octet-stream")?;
+                if !options.dry_run {
+                    large_text_uploads.push((key.clone(), f.bytes.clone()));
                 }
                 (None, Some(key))
             };
@@ -829,6 +973,25 @@ fn execute_sync_phases(
             ));
         }
 
+        if !large_text_uploads.is_empty() {
+            let total = large_text_uploads.len();
+            let total_bytes: u64 = large_text_uploads.iter().map(|(_, b)| b.len() as u64).sum();
+            let done_count = AtomicUsize::new(0);
+            let done_bytes = AtomicU64::new(0);
+            emit_progress(progress, "pushing_blobs", 0, total, 0, total_bytes);
+            run_parallel(&large_text_uploads, SYNC_CONCURRENCY, |(key, bytes)| {
+                if !transport.head_object(key)? {
+                    let frame = encode_frame(key, bytes, true, enc_key)?;
+                    transport.put_object(key, &frame, "application/octet-stream")?;
+                }
+                let done = done_count.fetch_add(1, Ordering::Relaxed) + 1;
+                let b_done = done_bytes.fetch_add(bytes.len() as u64, Ordering::Relaxed)
+                    + bytes.len() as u64;
+                emit_progress(progress, "pushing_blobs", done, total, b_done, total_bytes);
+                Ok(())
+            })?;
+        }
+
         for (base_path, base_meta) in &state.base_files {
             if !seen_paths.contains(base_path) {
                 report.pushed_deletes += 1;
@@ -842,20 +1005,36 @@ fn execute_sync_phases(
             }
         }
 
-        // Upload any new local assets not yet registered on remote (BLAKE3 deduplicated).
-        for asset in local_assets {
-            if state.remote_assets.contains_key(&asset.rel_path) {
-                continue;
-            }
-            report.pushed_assets += 1;
-            let blob_key = media_blob_key(&asset.hash, &asset.ext);
-            if !options.dry_run && !transport.head_object(&blob_key)? {
-                let abs = resolve_safe_path(ws.root(), &asset.rel_path)?;
-                let raw = fs::read(&abs)?;
-                // Media files (PNG/JPG/WebP/PDF) are already compressed; skip zstd to save CPU.
-                let frame = encode_frame(&blob_key, &raw, false, enc_key)?;
-                transport.put_object(&blob_key, &frame, "application/octet-stream")?;
-            }
+        // Upload any new local assets in parallel (BLAKE3 deduplicated via HEAD).
+        let pending_assets: Vec<LocalScannedAsset> = local_assets
+            .into_iter()
+            .filter(|a| !state.remote_assets.contains_key(&a.rel_path))
+            .collect();
+        report.pushed_assets = pending_assets.len();
+
+        if !pending_assets.is_empty() && !options.dry_run {
+            let total = pending_assets.len();
+            let total_bytes: u64 = pending_assets.iter().map(|a| a.size).sum();
+            let done_count = AtomicUsize::new(0);
+            let done_bytes = AtomicU64::new(0);
+            emit_progress(progress, "pushing_assets", 0, total, 0, total_bytes);
+            run_parallel(&pending_assets, SYNC_CONCURRENCY, |asset| {
+                let blob_key = media_blob_key(&asset.hash, &asset.ext);
+                if !transport.head_object(&blob_key)? {
+                    let abs = resolve_safe_path(ws.root(), &asset.rel_path)?;
+                    let raw = fs::read(&abs)?;
+                    // Media files (PNG/JPG/WebP/PDF) are already compressed; skip zstd to save CPU.
+                    let frame = encode_frame(&blob_key, &raw, false, enc_key)?;
+                    transport.put_object(&blob_key, &frame, "application/octet-stream")?;
+                }
+                let done = done_count.fetch_add(1, Ordering::Relaxed) + 1;
+                let b_done = done_bytes.fetch_add(asset.size, Ordering::Relaxed) + asset.size;
+                emit_progress(progress, "pushing_assets", done, total, b_done, total_bytes);
+                Ok(())
+            })?;
+        }
+
+        for asset in pending_assets {
             let entry_hlc = state.clock.tick(&cfg.device_id);
             outgoing_entries.push(SyncOpEntry::UpsertAsset {
                 rel_path: asset.rel_path.clone(),
@@ -875,6 +1054,8 @@ fn execute_sync_phases(
         }
 
         if !outgoing_entries.is_empty() && !options.dry_run {
+            let entry_count = outgoing_entries.len();
+            emit_progress(progress, "committing", 0, entry_count, 0, 0);
             let batch_hlc = state.clock.tick(&cfg.device_id);
             let op_key = format!("ops/{batch_hlc}.qop");
             let batch = OpBatch {
@@ -887,6 +1068,14 @@ fn execute_sync_phases(
             let json = serde_json::to_vec(&batch)?;
             let frame = encode_frame(&op_key, &json, true, enc_key)?;
             transport.put_object(&op_key, &frame, "application/octet-stream")?;
+            emit_progress(
+                progress,
+                "committing",
+                entry_count,
+                entry_count,
+                frame.len() as u64,
+                frame.len() as u64,
+            );
 
             state.applied_ops.insert(op_key);
             active_remote_ops_count += 1;
@@ -917,7 +1106,9 @@ fn execute_sync_phases(
         && !options.push_only
         && (options.compact || active_remote_ops_count >= COMPACT_OP_THRESHOLD);
     if should_compact {
+        emit_progress(progress, "compacting", 0, 1, 0, 0);
         compact_remote_ops(ws, transport, cfg, enc_key, state)?;
+        emit_progress(progress, "compacting", 1, 1, 0, 0);
         report.compacted = true;
     }
 

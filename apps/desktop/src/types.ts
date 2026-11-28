@@ -305,3 +305,11 @@ export interface SyncPairingPayload {
   qr_svg: string;
   encrypted: boolean;
 }
+
+export interface SyncProgress {
+  phase: string;
+  done: number;
+  total: number;
+  bytes_done: number;
+  bytes_total: number;
+}

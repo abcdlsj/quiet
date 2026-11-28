@@ -314,7 +314,7 @@ struct SettingsSheetView: View {
 
                 Section("About") {
                     VStack(alignment: .leading, spacing: 4) {
-                        Text("Quiet for iOS · v0.5.0")
+                        Text("Quiet for iOS · v0.5.1")
                             .font(.system(size: 14, weight: .semibold))
                             .foregroundStyle(QuietPalette.inkPrimary)
                         Text("Local-first Markdown writing & knowledge system powered by Rust Core, SQLite FTS5, and Tiptap.")
