@@ -425,6 +425,9 @@ fn execute_sync_phases(
         let mut newly_applied_ops: Vec<String> = Vec::new();
 
         // Fresh-device bootstrap from latest snapshot when local has no applied ops yet.
+        let is_fresh_bootstrap = state.applied_ops.is_empty()
+            && state.latest_snapshot.is_none()
+            && state.base_files.is_empty();
         if state.applied_ops.is_empty() && state.latest_snapshot.is_none() {
             let mut snapshots = transport.list_keys("snapshots/")?;
             snapshots.sort_by(|a, b| a.key.cmp(&b.key));
@@ -580,6 +583,18 @@ fn execute_sync_phases(
             }
 
             newly_applied_ops.push(op_key);
+        }
+
+        // When joining an existing remote vault for the first time (whether via QR pairing
+        // or manual R2/S3 config), prune untouched first-launch starter docs BEFORE applying
+        // remote ops so they never conflict with remote pages or pollute other devices.
+        if is_fresh_bootstrap
+            && !options.dry_run
+            && (!effective_ops.is_empty() || !incoming_assets.is_empty())
+            && ws.prune_untouched_starter_docs().unwrap_or(0) > 0
+        {
+            local_mutated = true;
+            order_mutated = true;
         }
 
         // Detect cross-path renames in this remote batch by matching `doc_id` between

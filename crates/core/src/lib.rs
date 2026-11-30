@@ -16,6 +16,7 @@ pub mod inbox;
 pub mod index;
 pub mod model;
 pub mod order;
+pub mod starter;
 pub mod sync;
 pub mod watcher;
 pub mod workspace;
@@ -36,6 +37,7 @@ pub use model::{
     StreamListOptions, StreamListResult, UnprocessedItem, UpdateDocumentOptions, ViewQuerySpec,
     WorkspaceChangeEvent, WorkspaceStats,
 };
+pub use starter::{StarterSeedFile, StarterSeedManifest, StarterSeedResult};
 pub use sync::{
     MediaSyncPolicy, S3SyncConfig, SyncConflict, SyncOptions, SyncPairingPayload, SyncProgress,
     SyncReport, SyncStatus,

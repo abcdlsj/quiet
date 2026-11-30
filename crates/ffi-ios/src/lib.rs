@@ -510,6 +510,10 @@ fn dispatch(ws: &Workspace, op: &str, payload: &str) -> Result<Value, String> {
             ws.clear_recent_views().map_err(|e| e.to_string())?;
             Ok(json!({ "cleared": true }))
         }
+        "seed_starter_workspace" => to_val(
+            ws.seed_starter_workspace_if_needed()
+                .map_err(|e| e.to_string())?,
+        ),
         "seed_sample_workspace" => {
             let seeded = sample_seed::seed_sample_workspace(ws).map_err(|e| e.to_string())?;
             Ok(json!({
@@ -548,7 +552,19 @@ mod tests {
             assert!(!handle.is_null());
             assert!(err_ptr.is_null());
 
-            // Seed sample data
+            // First-launch starter seed creates 1 welcome thread entry + 1 Markdown guide page
+            let starter = call_json(handle, "seed_starter_workspace", "{}");
+            assert_eq!(starter["ok"], true);
+            assert_eq!(starter["data"]["seeded"], true);
+            assert_eq!(starter["data"]["stream_count"], 1);
+            assert_eq!(starter["data"]["page_count"], 1);
+
+            // Second starter seed call is a no-op
+            let starter_again = call_json(handle, "seed_starter_workspace", "{}");
+            assert_eq!(starter_again["ok"], true);
+            assert_eq!(starter_again["data"]["seeded"], false);
+
+            // Seed rich screenshot demo sample data separately
             let seeded = call_json(handle, "seed_sample_workspace", "{}");
             assert_eq!(seeded["ok"], true);
             assert!(seeded["data"]["stream_count"].as_u64().unwrap() >= 10);

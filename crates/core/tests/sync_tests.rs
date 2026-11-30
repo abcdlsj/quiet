@@ -381,3 +381,149 @@ fn cross_process_file_lock_blocks_overlapping_sync() {
     ws.sync_with_transport(&transport, &cfg, &SyncOptions::default())
         .unwrap();
 }
+
+#[test]
+fn starter_seed_runs_once_and_never_reappears_after_delete() {
+    let dir = TempDir::new().unwrap();
+    let ws = Workspace::open(dir.path()).unwrap();
+
+    let first = ws.seed_starter_workspace_if_needed().unwrap();
+    assert!(first.seeded);
+    assert_eq!(first.stream_count, 1);
+    assert_eq!(first.page_count, 1);
+
+    // Calling again is a no-op.
+    let second = ws.seed_starter_workspace_if_needed().unwrap();
+    assert!(!second.seeded);
+
+    // User deletes both starter documents.
+    let stream_items = ws.list_stream(&StreamListOptions::default()).unwrap().items;
+    assert_eq!(stream_items.len(), 1);
+    ws.delete_document(&stream_items[0].id).unwrap();
+
+    let pages = ws.page_tree().unwrap();
+    assert_eq!(pages.len(), 1);
+    ws.delete_document(&pages[0].id).unwrap();
+
+    let empty_stats = ws.stats().unwrap();
+    assert_eq!(empty_stats.stream_count, 0);
+    assert_eq!(empty_stats.page_count, 0);
+
+    // Reopening the workspace and running startup seed again must NOT recreate deleted starter docs.
+    let ws_reopened = Workspace::open(dir.path()).unwrap();
+    let third = ws_reopened.seed_starter_workspace_if_needed().unwrap();
+    assert!(!third.seeded);
+    assert_eq!(third.stream_count, 0);
+    assert_eq!(third.page_count, 0);
+}
+
+#[test]
+fn fresh_ios_with_starter_docs_syncing_macos_never_pollutes_macos() {
+    let transport = InMemoryTransport::new();
+    let key = generate_encryption_key();
+
+    // Existing macOS workspace with real user notes.
+    let dir_mac = TempDir::new().unwrap();
+    let ws_mac = Workspace::open(dir_mac.path()).unwrap();
+    let cfg_mac = test_config(
+        "mac01",
+        "MacBook",
+        Some(key.clone()),
+        MediaSyncPolicy::Eager,
+    );
+    ws_mac
+        .add_stream_entry("Mac 上真实的工作笔记", &["work".into()])
+        .unwrap();
+    ws_mac.create_page("项目方案", None).unwrap();
+
+    let r_mac = ws_mac
+        .sync_with_transport(&transport, &cfg_mac, &SyncOptions::default())
+        .unwrap();
+    assert_eq!(r_mac.pushed_files, 3); // 1 thread + 1 page + pages/_order.json
+
+    // Fresh iOS install seeds the 2 starter docs, then connects to the same bucket.
+    let dir_ios = TempDir::new().unwrap();
+    let ws_ios = Workspace::open(dir_ios.path()).unwrap();
+    let seeded = ws_ios.seed_starter_workspace_if_needed().unwrap();
+    assert!(seeded.seeded);
+    assert_eq!(seeded.stream_count, 1);
+    assert_eq!(seeded.page_count, 1);
+
+    let cfg_ios = test_config("ios01", "iPhone", Some(key), MediaSyncPolicy::OnDemand);
+    let r_ios = ws_ios
+        .sync_with_transport(&transport, &cfg_ios, &SyncOptions::default())
+        .unwrap();
+
+    // Untouched starter docs are pruned before pull & push -> zero pushed files, zero conflicts!
+    assert_eq!(r_ios.pushed_files, 0);
+    assert_eq!(r_ios.pulled_files, 3);
+    assert!(r_ios.conflicts.is_empty());
+
+    // macOS syncs again and sees zero incoming starter docs.
+    let r_mac2 = ws_mac
+        .sync_with_transport(&transport, &cfg_mac, &SyncOptions::default())
+        .unwrap();
+    assert_eq!(r_mac2.pulled_files, 0);
+    assert_eq!(r_mac2.pushed_files, 0);
+    assert_eq!(ws_mac.stats().unwrap().stream_count, 1);
+    assert_eq!(ws_mac.stats().unwrap().page_count, 1);
+    assert_eq!(ws_ios.stats().unwrap().stream_count, 1);
+    assert_eq!(ws_ios.stats().unwrap().page_count, 1);
+}
+
+#[test]
+fn pairing_prunes_untouched_starter_docs_but_preserves_user_edits_and_new_notes() {
+    let transport = InMemoryTransport::new();
+    let key = generate_encryption_key();
+
+    let dir_mac = TempDir::new().unwrap();
+    let ws_mac = Workspace::open(dir_mac.path()).unwrap();
+    let cfg_mac = test_config("mac01", "MacBook", Some(key), MediaSyncPolicy::Eager);
+    ws_mac.save_sync_config(&cfg_mac).unwrap();
+    let pairing = ws_mac.export_sync_pairing().unwrap();
+    ws_mac.add_stream_entry("Mac 笔记", &[]).unwrap();
+    ws_mac
+        .sync_with_transport(&transport, &cfg_mac, &SyncOptions::default())
+        .unwrap();
+
+    // Fresh iOS install seeds starter docs; user edits the Markdown guide AND writes a new note,
+    // leaving the welcome Thread entry untouched.
+    let dir_ios = TempDir::new().unwrap();
+    let ws_ios = Workspace::open(dir_ios.path()).unwrap();
+    ws_ios.seed_starter_workspace_if_needed().unwrap();
+
+    let guide_page = ws_ios.page_tree().unwrap().pop().unwrap();
+    ws_ios
+        .save_document_body(&guide_page.id, "我自己在参考文档里记的笔记\n", None)
+        .unwrap();
+    ws_ios
+        .add_stream_entry("在手机上新写的真实随笔", &["real".into()])
+        .unwrap();
+
+    // Import pairing URI from macOS (prunes untouched welcome doc, keeps edited guide & real note).
+    let imported_cfg = ws_ios
+        .import_sync_pairing(&pairing.uri, Some("iPhone"), MediaSyncPolicy::OnDemand)
+        .unwrap();
+
+    let ios_after_pair = ws_ios.stats().unwrap();
+    assert_eq!(ios_after_pair.stream_count, 1); // welcome entry pruned, real entry kept
+    assert_eq!(ios_after_pair.page_count, 1); // edited guide kept
+
+    // Sync iOS -> remote -> macOS.
+    let r_ios = ws_ios
+        .sync_with_transport(&transport, &imported_cfg, &SyncOptions::default())
+        .unwrap();
+    assert!(r_ios.conflicts.is_empty());
+
+    let r_mac = ws_mac
+        .sync_with_transport(&transport, &cfg_mac, &SyncOptions::default())
+        .unwrap();
+    assert!(r_mac.conflicts.is_empty());
+
+    // Both workspaces now contain: Mac 笔记 + 在手机上新写的真实随笔 (2 thread entries) + edited guide (1 page).
+    assert_eq!(ws_mac.stats().unwrap().stream_count, 2);
+    assert_eq!(ws_mac.stats().unwrap().page_count, 1);
+    assert!(ws_mac.search("真实随笔", 10).unwrap().len() == 1);
+    assert!(ws_mac.search("参考文档里记的笔记", 10).unwrap().len() == 1);
+    assert!(ws_mac.search("欢迎使用 Quiet", 10).unwrap().is_empty());
+}

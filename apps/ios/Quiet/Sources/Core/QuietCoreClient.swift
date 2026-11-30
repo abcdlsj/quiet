@@ -350,6 +350,12 @@ final class QuietCoreClient: @unchecked Sendable {
         let _: [RecentViewEntry]? = try? await call("record_recent_view", payload: payload)
     }
 
+    func seedStarterWorkspace() async throws -> Bool {
+        struct Res: Decodable { let seeded: Bool; let stream_count: Int; let page_count: Int }
+        let res: Res = try await call("seed_starter_workspace")
+        return res.seeded
+    }
+
     func seedSampleWorkspace() async throws {
         struct Res: Decodable { let stream_count: Int; let page_count: Int }
         let _: Res = try await call("seed_sample_workspace")

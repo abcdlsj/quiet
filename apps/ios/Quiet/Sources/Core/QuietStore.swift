@@ -134,7 +134,7 @@ final class QuietStore {
 
             let currentStats = try await newClient.stats()
             if seedIfEmpty && currentStats.streamCount == 0 && currentStats.pageCount == 0 {
-                try await newClient.seedSampleWorkspace()
+                _ = try await newClient.seedStarterWorkspace()
             }
 
             await refreshAll()
@@ -247,6 +247,7 @@ final class QuietStore {
         guard let client else { return false }
         do {
             _ = try await client.importSyncPairing(uri: uri, deviceName: UIDevice.current.name)
+            await refreshAll()
             await refreshSyncStatus()
             QuietHaptics.success()
             showToast("Paired · syncing now…")

@@ -1,7 +1,6 @@
-//! Curated bilingual sample workspace seeded on first launch when a local
-//! iOS workspace is empty, letting the user immediately experience Quiet's
-//! calm reading stream, activity heatmap, month scrubber, page hierarchy,
-//! callouts, and declarative `view` tables.
+//! Curated bilingual literary showcase dataset (《呐喊》 & Pride and Prejudice)
+//! used for App Store / README screenshots and manual "Add Sample Notes & Pages"
+//! exploration, kept separate from the minimal two-document first-launch starter seed.
 
 use chrono::{Duration, Utc};
 use quiet_core::{AddStreamOptions, CreatePageOptions, Result, Workspace};

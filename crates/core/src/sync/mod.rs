@@ -62,6 +62,8 @@ impl Workspace {
     }
 
     /// Imports a `quiet-sync://v1/...` pairing URI and saves it with a fresh device identity.
+    /// Also removes untouched first-launch starter onboarding docs so pairing with an existing
+    /// desktop workspace never pushes starter docs into the shared bucket.
     pub fn import_sync_pairing(
         &self,
         uri: &str,
@@ -70,7 +72,9 @@ impl Workspace {
     ) -> Result<S3SyncConfig> {
         let _guard = self.lock_sync();
         let cfg = import_pairing_uri(uri, device_name, media_policy)?;
-        save_sync_config(self.state_dir(), &cfg)
+        let saved = save_sync_config(self.state_dir(), &cfg)?;
+        let _ = self.prune_untouched_starter_docs();
+        Ok(saved)
     }
 
     /// Runs a full sync cycle using the workspace's saved S3/R2 configuration.
