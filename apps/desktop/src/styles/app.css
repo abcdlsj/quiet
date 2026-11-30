@@ -3561,7 +3561,7 @@ kbd {
 }
 
 .settings-preview-title {
-  margin-bottom: 4px;
+  margin-bottom: 6px;
   font-family: var(--font-content);
   font-size: var(--text-h3);
   line-height: 1.5;
@@ -3575,6 +3575,10 @@ kbd {
   line-height: var(--content-leading);
   text-autospace: normal;
   line-break: strict;
+}
+
+.settings-preview-body + .settings-preview-body {
+  margin-top: 8px;
 }
 
 .settings-footer {

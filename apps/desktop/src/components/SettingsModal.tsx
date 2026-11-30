@@ -14,7 +14,10 @@ import {
   type FontPreset,
   type TypographySettings,
 } from "../settings/typography";
-import { resolveTypographyPreview } from "../settings/typographyPreview";
+import {
+  TYPOGRAPHY_PREVIEW_LINES,
+  TYPOGRAPHY_PREVIEW_TITLE,
+} from "../settings/typographyPreview";
 import {
   DEFAULT_FEED_NAME,
   FEED_NAME_MAX_LENGTH,
@@ -340,15 +343,14 @@ export function SettingsModal({
               onChange={(contentLeading) => update({ contentLeading })}
             />
 
-            {(() => {
-              const preview = resolveTypographyPreview();
-              return (
-                <div className="settings-preview" aria-label="Content preview" lang={preview.lang}>
-                  <div className="settings-preview-title">{preview.title}</div>
-                  <p className="settings-preview-body">{preview.body}</p>
-                </div>
-              );
-            })()}
+            <div className="settings-preview" aria-label="Content preview">
+              <div className="settings-preview-title">{TYPOGRAPHY_PREVIEW_TITLE}</div>
+              {TYPOGRAPHY_PREVIEW_LINES.map(({ lang, text }) => (
+                <p key={lang} className="settings-preview-body" lang={lang}>
+                  {text}
+                </p>
+              ))}
+            </div>
           </section>
 
           <SyncSettingsSection open={open} />

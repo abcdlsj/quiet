@@ -107,16 +107,17 @@ struct SettingsSheetView: View {
                             .tint(QuietPalette.inkPrimary)
                     }
 
-                    // Live locale-aware typography preview (Lu Xun for Chinese, Jane Austen for English)
-                    let preview = Self.typographyPreviewSample()
-                    VStack(alignment: .leading, spacing: 6) {
-                        Text(preview.title)
+                    // Live multilingual typography preview (Chinese + English + Japanese simultaneously)
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text("Preview · 预览 · プレビュー")
                             .font(.system(size: 13, weight: .semibold))
                             .foregroundStyle(QuietPalette.inkSecondary)
-                        Text(preview.body)
-                            .font(settings.contentFont.swiftUIFont(size: CGFloat(settings.contentSize)))
-                            .lineSpacing(max(2, CGFloat(settings.contentSize) * CGFloat(settings.contentLeading - 1.25)))
-                            .foregroundStyle(QuietPalette.inkPrimary)
+                        ForEach(Self.typographyPreviewLines, id: \.self) { line in
+                            Text(line)
+                                .font(settings.contentFont.swiftUIFont(size: CGFloat(settings.contentSize)))
+                                .lineSpacing(max(2, CGFloat(settings.contentSize) * CGFloat(settings.contentLeading - 1.25)))
+                                .foregroundStyle(QuietPalette.inkPrimary)
+                        }
                     }
                     .padding(12)
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -315,7 +316,7 @@ struct SettingsSheetView: View {
 
                 Section("About") {
                     VStack(alignment: .leading, spacing: 4) {
-                        Text("Quiet for iOS · v0.5.1")
+                        Text("Quiet for iOS · v0.5.3")
                             .font(.system(size: 14, weight: .semibold))
                             .foregroundStyle(QuietPalette.inkPrimary)
                         Text("Local-first Markdown writing & knowledge system powered by Rust Core, SQLite FTS5, and Tiptap.")
@@ -355,30 +356,11 @@ struct SettingsSheetView: View {
         }
     }
 
-    private static func typographyPreviewSample() -> (title: String, body: String) {
-        let primary = (Locale.preferredLanguages.first ?? Locale.current.identifier)
-            .lowercased()
-            .split(whereSeparator: { $0 == "-" || $0 == "_" })
-            .first
-            .map(String.init) ?? ""
-        switch primary {
-        case "zh":
-            return (
-                "呐喊 · Preview",
-                "我在年青时候也曾经做过许多梦，后来大半忘却了，但自己也并不以为可惜。所谓回忆者，虽说可以使人欢欣，有时也不免使人寂寞。"
-            )
-        case "ja":
-            return (
-                "吾輩は猫である · Preview",
-                "吾輩は猫である。名前はまだ無い。どこで生れたかとんと見当がつかぬ。何でも薄暗いじめじめした所でニャーニャー泣いていた事だけは記憶している。"
-            )
-        default:
-            return (
-                "Pride and Prejudice · Preview",
-                "It is a truth universally acknowledged, that a single man in possession of a good fortune, must be in want of a wife. However little known the feelings or views of such a man may be on his first entering a neighbourhood, this truth is well fixed."
-            )
-        }
-    }
+    private static let typographyPreviewLines: [String] = [
+        "我在年青时候也曾经做过许多梦，后来大半忘却了，但自己也并不以为可惜。",
+        "It is a truth universally acknowledged, that a single man in possession of a good fortune, must be in want of a wife.",
+        "吾輩は猫である。名前はまだ無い。どこで生れたかとんと見当がつかぬ。",
+    ]
 
     private func statRow(_ label: String, _ value: String) -> some View {
         HStack {

@@ -69,7 +69,10 @@ const SHOTS = [
   },
   {
     name: "settings",
-    steps: [[click('[aria-label="Open settings"]'), 600]],
+    steps: [
+      [click('[aria-label="Open settings"]'), 600],
+      [`document.querySelector("#settings-typography")?.scrollIntoView({ block: "start" })`, 300],
+    ],
   },
   {
     name: "search",
