@@ -41,6 +41,12 @@ struct ThreadCardGridView: View {
                         onPromote: { onPromote(record) },
                         onDelete: { onDelete(record) }
                     )
+                    .transition(
+                        .asymmetric(
+                            insertion: .opacity,
+                            removal: .opacity.combined(with: .scale(scale: 0.94))
+                        )
+                    )
                     .onAppear { onLoadMore(record) }
                 }
             }
@@ -52,6 +58,12 @@ struct ThreadCardGridView: View {
                         onOpen: { onOpen(record) },
                         onPromote: { onPromote(record) },
                         onDelete: { onDelete(record) }
+                    )
+                    .transition(
+                        .asymmetric(
+                            insertion: .opacity,
+                            removal: .opacity.combined(with: .scale(scale: 0.94))
+                        )
                     )
                     .onAppear { onLoadMore(record) }
                 }

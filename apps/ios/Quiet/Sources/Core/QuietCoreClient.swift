@@ -1,4 +1,5 @@
 import Foundation
+import ImageIO
 import QuietFFI
 import UIKit
 
@@ -25,11 +26,20 @@ private struct FFIEnvelope<T: Decodable>: Decodable {
 private struct AnyCodableMap: Decodable {}
 
 /// Thread-safe async Swift client over `libquiet_ffi_ios.a`.
-/// Every FFI call executes on a background queue so the UI main thread
-/// strictly performs zero disk I/O (`docs/DESIGN.md` §2.3).
+///
+/// Local SQLite/disk reads execute on `ioQueue`, network sync cycles run on an
+/// isolated `syncQueue`, and on-demand media fetches run concurrently on `assetQueue`.
+/// Because `quiet_core::Workspace` uses fine-grained internal locks, background sync
+/// never blocks UI scrolling, search, or document opening (`docs/DESIGN.md` §2.3).
 final class QuietCoreClient: @unchecked Sendable {
     private let handle: OpaquePointer
     private let ioQueue = DispatchQueue(label: "app.quiet.ios.core", qos: .userInitiated)
+    private let syncQueue = DispatchQueue(label: "app.quiet.ios.sync", qos: .utility)
+    private let assetQueue = DispatchQueue(
+        label: "app.quiet.ios.assets",
+        qos: .utility,
+        attributes: .concurrent
+    )
     private let decoder = JSONDecoder()
 
     let workspacePath: String
@@ -54,7 +64,11 @@ final class QuietCoreClient: @unchecked Sendable {
         quiet_workspace_close(handle)
     }
 
-    private func call<T: Decodable>(_ op: String, payload: [String: Any] = [:]) async throws -> T {
+    private func call<T: Decodable>(
+        _ op: String,
+        payload: [String: Any] = [:],
+        queue: DispatchQueue? = nil
+    ) async throws -> T {
         let payloadJSON: String
         if payload.isEmpty {
             payloadJSON = "{}"
@@ -62,10 +76,11 @@ final class QuietCoreClient: @unchecked Sendable {
             let data = try JSONSerialization.data(withJSONObject: payload, options: [])
             payloadJSON = String(data: data, encoding: .utf8) ?? "{}"
         }
+        let targetQueue = queue ?? ioQueue
 
         return try await withCheckedThrowingContinuation { continuation in
-            ioQueue.async { [handle, decoder] in
-                guard let raw = quiet_workspace_call(handle, op, payloadJSON) else {
+            targetQueue.async { [self] in
+                guard let raw = quiet_workspace_call(self.handle, op, payloadJSON) else {
                     continuation.resume(throwing: QuietCoreError.invalidResponse)
                     return
                 }
@@ -77,7 +92,7 @@ final class QuietCoreClient: @unchecked Sendable {
                     return
                 }
                 do {
-                    let envelope = try decoder.decode(FFIEnvelope<T>.self, from: rawData)
+                    let envelope = try self.decoder.decode(FFIEnvelope<T>.self, from: rawData)
                     if envelope.ok, let value = envelope.data {
                         continuation.resume(returning: value)
                     } else {
@@ -90,36 +105,34 @@ final class QuietCoreClient: @unchecked Sendable {
         }
     }
 
-    /// Synchronous helper for `WKURLSchemeHandler` asset resolution off the main thread.
+    /// Synchronous helper for fast local-disk asset checks off the main thread.
     func resolveAssetPathSync(_ assetRel: String) -> String? {
-        ioQueue.sync {
-            let payloadData = try? JSONSerialization.data(withJSONObject: ["asset_rel": assetRel])
-            let payloadJSON = payloadData.flatMap { String(data: $0, encoding: .utf8) } ?? "{}"
-            guard let raw = quiet_workspace_call(handle, "resolve_asset_path", payloadJSON) else {
-                return nil
-            }
-            let text = String(cString: raw)
-            quiet_string_free(raw)
-            guard let data = text.data(using: .utf8),
-                  let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-                  (json["ok"] as? Bool) == true,
-                  let inner = json["data"] as? [String: Any]
-            else {
-                return nil
-            }
-            return inner["abs_path"] as? String
+        let payloadData = try? JSONSerialization.data(withJSONObject: ["asset_rel": assetRel])
+        let payloadJSON = payloadData.flatMap { String(data: $0, encoding: .utf8) } ?? "{}"
+        guard let raw = quiet_workspace_call(handle, "resolve_asset_path", payloadJSON) else {
+            return nil
         }
+        let text = String(cString: raw)
+        quiet_string_free(raw)
+        guard let data = text.data(using: .utf8),
+              let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              (json["ok"] as? Bool) == true,
+              let inner = json["data"] as? [String: Any]
+        else {
+            return nil
+        }
+        return inner["abs_path"] as? String
     }
 
     /// Zero-base64 binary asset upload (`DESIGN.md` §8.1).
     func saveBinaryAsset(data: Data, ext: String) async throws -> AssetUploadResult {
         try await withCheckedThrowingContinuation { continuation in
-            ioQueue.async { [handle, decoder] in
+            ioQueue.async { [self] in
                 let rawPtr: UnsafeMutablePointer<CChar>? = data.withUnsafeBytes { buf in
                     guard let base = buf.bindMemory(to: UInt8.self).baseAddress else {
                         return nil
                     }
-                    return quiet_workspace_save_asset(handle, base, data.count, ext)
+                    return quiet_workspace_save_asset(self.handle, base, data.count, ext)
                 }
                 guard let rawPtr else {
                     continuation.resume(throwing: QuietCoreError.invalidResponse)
@@ -132,7 +145,7 @@ final class QuietCoreClient: @unchecked Sendable {
                     return
                 }
                 do {
-                    let envelope = try decoder.decode(FFIEnvelope<AssetUploadResult>.self, from: rawData)
+                    let envelope = try self.decoder.decode(FFIEnvelope<AssetUploadResult>.self, from: rawData)
                     if envelope.ok, let result = envelope.data {
                         continuation.resume(returning: result)
                     } else {
@@ -145,44 +158,49 @@ final class QuietCoreClient: @unchecked Sendable {
         }
     }
 
-    /// Resolves a workspace asset path, downloading it on demand from R2/S3 if not yet cached locally.
+    /// Resolves a workspace asset path, downloading it on demand from R2/S3 on a concurrent
+    /// background queue if not yet cached locally (never blocks SQLite reads or sync).
     func ensureAssetAvailable(_ assetRel: String) async -> String? {
         struct Res: Decodable { let abs_path: String }
-        if let res: Res = try? await call("ensure_asset_available", payload: ["asset_rel": assetRel]) {
+        if let res: Res = try? await call(
+            "ensure_asset_available",
+            payload: ["asset_rel": assetRel],
+            queue: assetQueue
+        ) {
             return res.abs_path
         }
         return nil
     }
 
     func syncStatus() async throws -> SyncStatus {
-        try await call("sync_status")
+        try await call("sync_status", queue: ioQueue)
     }
 
     func syncConfig() async throws -> S3SyncConfig? {
-        try await call("sync_config")
+        try await call("sync_config", queue: ioQueue)
     }
 
     func saveSyncConfig(_ config: S3SyncConfig) async throws -> S3SyncConfig {
         let encoded = try JSONEncoder().encode(config)
         let obj = (try JSONSerialization.jsonObject(with: encoded) as? [String: Any]) ?? [:]
-        return try await call("save_sync_config", payload: obj)
+        return try await call("save_sync_config", payload: obj, queue: syncQueue)
     }
 
     func clearSyncConfig() async throws {
         struct Res: Decodable { let cleared: Bool }
-        let _: Res = try await call("clear_sync_config")
+        let _: Res = try await call("clear_sync_config", queue: syncQueue)
     }
 
     func testSyncConnection(_ config: S3SyncConfig) async throws {
         let encoded = try JSONEncoder().encode(config)
         let obj = (try JSONSerialization.jsonObject(with: encoded) as? [String: Any]) ?? [:]
         struct Res: Decodable { let reachable: Bool }
-        let _: Res = try await call("test_sync_connection", payload: obj)
+        let _: Res = try await call("test_sync_connection", payload: obj, queue: syncQueue)
     }
 
     func generateSyncEncryptionKey() async throws -> String {
         struct Res: Decodable { let key: String }
-        let res: Res = try await call("generate_sync_encryption_key")
+        let res: Res = try await call("generate_sync_encryption_key", queue: ioQueue)
         return res.key
     }
 
@@ -194,11 +212,15 @@ final class QuietCoreClient: @unchecked Sendable {
         if let deviceName, !deviceName.isEmpty {
             payload["device_name"] = deviceName
         }
-        return try await call("import_sync_pairing", payload: payload)
+        return try await call("import_sync_pairing", payload: payload, queue: syncQueue)
     }
 
     func syncNow(dryRun: Bool = false, compact: Bool = false) async throws -> SyncReport {
-        try await call("sync_now", payload: ["dry_run": dryRun, "compact": compact])
+        try await call(
+            "sync_now",
+            payload: ["dry_run": dryRun, "compact": compact],
+            queue: syncQueue
+        )
     }
 
     func stats() async throws -> WorkspaceStats {
@@ -362,29 +384,98 @@ final class QuietCoreClient: @unchecked Sendable {
     }
 }
 
-/// Off-main-thread LRU thumbnail loader for local `assets/` previews inside Thread.
-final class QuietAssetImageCache: @unchecked Sendable {
+/// Off-main-thread LRU thumbnail loader for Thread list & card grid previews.
+/// Checks memory cache -> local disk -> on-demand R2/S3 fetch (with request deduplication
+/// and ImageIO downsampling so scrolling photo-rich feeds stays 120Hz and low-memory).
+actor QuietAssetImageCache {
     static let shared = QuietAssetImageCache()
+
     private let cache = NSCache<NSString, UIImage>()
+    private var inFlight: [String: Task<UIImage?, Never>] = [:]
 
     private init() {
-        cache.countLimit = 180
+        cache.countLimit = 240
         cache.totalCostLimit = 64 * 1024 * 1024
+    }
+
+    func clear() {
+        cache.removeAllObjects()
+        for (_, task) in inFlight {
+            task.cancel()
+        }
+        inFlight.removeAll()
     }
 
     func image(for relPath: String, client: QuietCoreClient) async -> UIImage? {
         if let cached = cache.object(forKey: relPath as NSString) {
             return cached
         }
-        return await Task.detached(priority: .utility) { [cache] in
-            guard let absPath = client.resolveAssetPathSync(relPath),
-                  let data = try? Data(contentsOf: URL(fileURLWithPath: absPath)),
-                  let img = UIImage(data: data)
-            else {
-                return nil
+        if let existing = inFlight[relPath] {
+            return await existing.value
+        }
+
+        let task = Task.detached(priority: .utility) { () -> UIImage? in
+            // Support remote HTTP(S) image URLs in Markdown notes.
+            if relPath.hasPrefix("https://") || relPath.hasPrefix("http://"),
+               let remoteURL = URL(string: relPath),
+               let (data, _) = try? await URLSession.shared.data(from: remoteURL)
+            {
+                return Self.decodeThumbnail(from: data, maxPixelSize: 640)
             }
-            cache.setObject(img, forKey: relPath as NSString, cost: data.count)
-            return img
-        }.value
+
+            // Fast path: already cached on local disk.
+            if let localPath = client.resolveAssetPathSync(relPath),
+               FileManager.default.fileExists(atPath: localPath),
+               let img = Self.decodeThumbnail(at: URL(fileURLWithPath: localPath), maxPixelSize: 640)
+            {
+                return img
+            }
+
+            // Slow path (iOS on-demand sync mode): stream from R2/S3 into local LRU cache.
+            if let fetchedPath = await client.ensureAssetAvailable(relPath),
+               let img = Self.decodeThumbnail(at: URL(fileURLWithPath: fetchedPath), maxPixelSize: 640)
+            {
+                return img
+            }
+            return nil
+        }
+
+        inFlight[relPath] = task
+        let img = await task.value
+        inFlight.removeValue(forKey: relPath)
+        if let img {
+            let cost = Int(img.size.width * img.size.height * img.scale * img.scale * 4)
+            cache.setObject(img, forKey: relPath as NSString, cost: max(1, cost))
+        }
+        return img
+    }
+
+    private static func decodeThumbnail(at url: URL, maxPixelSize: Int) -> UIImage? {
+        guard let source = CGImageSourceCreateWithURL(url as CFURL, nil) else {
+            return UIImage(contentsOfFile: url.path)
+        }
+        return decodeThumbnail(from: source, maxPixelSize: maxPixelSize)
+            ?? UIImage(contentsOfFile: url.path)
+    }
+
+    private static func decodeThumbnail(from data: Data, maxPixelSize: Int) -> UIImage? {
+        guard let source = CGImageSourceCreateWithData(data as CFData, nil) else {
+            return UIImage(data: data)
+        }
+        return decodeThumbnail(from: source, maxPixelSize: maxPixelSize)
+            ?? UIImage(data: data)
+    }
+
+    private static func decodeThumbnail(from source: CGImageSource, maxPixelSize: Int) -> UIImage? {
+        let options: [CFString: Any] = [
+            kCGImageSourceCreateThumbnailFromImageAlways: true,
+            kCGImageSourceShouldCacheImmediately: true,
+            kCGImageSourceCreateThumbnailWithTransform: true,
+            kCGImageSourceThumbnailMaxPixelSize: maxPixelSize,
+        ]
+        guard let cg = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) else {
+            return nil
+        }
+        return UIImage(cgImage: cg)
     }
 }

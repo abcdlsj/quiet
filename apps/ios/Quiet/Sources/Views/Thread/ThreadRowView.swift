@@ -136,6 +136,12 @@ struct AsyncWorkspaceThumbnail: View {
     @Environment(QuietStore.self) private var store
     let relPath: String
     @State private var image: UIImage?
+    @State private var isLoading = false
+
+    private var reloadKey: String {
+        // Retry automatically after a sync finishes if the thumbnail was still missing.
+        "\(relPath)|\(image == nil ? (store.syncStatus?.lastSyncMs ?? 0) : 0)"
+    }
 
     var body: some View {
         Group {
@@ -143,19 +149,32 @@ struct AsyncWorkspaceThumbnail: View {
                 Image(uiImage: image)
                     .resizable()
                     .scaledToFill()
+                    .transition(.opacity)
             } else {
                 Rectangle()
                     .fill(QuietPalette.bgSurface)
-                    .overlay(
-                        Image(systemName: "photo")
-                            .font(.system(size: 16))
-                            .foregroundStyle(QuietPalette.inkMuted)
-                    )
+                    .overlay {
+                        if isLoading {
+                            ProgressView()
+                                .controlSize(.small)
+                                .tint(QuietPalette.inkMuted)
+                        } else {
+                            Image(systemName: "photo")
+                                .font(.system(size: 16))
+                                .foregroundStyle(QuietPalette.inkMuted)
+                        }
+                    }
             }
         }
-        .task(id: relPath) {
-            guard let client = store.client else { return }
-            self.image = await QuietAssetImageCache.shared.image(for: relPath, client: client)
+        .animation(.easeOut(duration: 0.18), value: image != nil)
+        .task(id: reloadKey) {
+            guard image == nil, let client = store.client else { return }
+            isLoading = true
+            let loaded = await QuietAssetImageCache.shared.image(for: relPath, client: client)
+            isLoading = false
+            if let loaded {
+                self.image = loaded
+            }
         }
     }
 }

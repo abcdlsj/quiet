@@ -194,6 +194,7 @@ export function App() {
     title: string;
     descendantCount: number;
   } | null>(null);
+  const [deletingIds, setDeletingIds] = useState<ReadonlySet<string>>(() => new Set());
   const [sidebarWidth, setSidebarWidth] = useState(230);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [sidebarPeeking, setSidebarPeeking] = useState(false);
@@ -1335,8 +1336,21 @@ export function App() {
 
   const handleDeleteDocument = useCallback(
     async (id: string, title: string) => {
+      setDeletingIds((prev) => {
+        const next = new Set(prev);
+        next.add(id);
+        return next;
+      });
+      const reducedMotion =
+        typeof window !== "undefined" &&
+        typeof window.matchMedia === "function" &&
+        window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      const exitDelay = reducedMotion
+        ? Promise.resolve()
+        : new Promise<void>((resolve) => window.setTimeout(resolve, 190));
+
       try {
-        const res = await api.deleteDocument(id);
+        const [res] = await Promise.all([api.deleteDocument(id), exitDelay]);
         const deletedSet = new Set(res.deleted_ids);
         if (peekDocId && deletedSet.has(peekDocId)) {
           dispatchPeek({ type: "close" });
@@ -1364,6 +1378,13 @@ export function App() {
         );
       } catch (err) {
         showToast(`Couldn't delete "${title}": ${String(err)}`);
+      } finally {
+        setDeletingIds((prev) => {
+          if (!prev.has(id)) return prev;
+          const next = new Set(prev);
+          next.delete(id);
+          return next;
+        });
       }
     },
     [activeRoute, activeTabKey, buildHomeTab, feedName, peekDocId, refreshWorkspace, showToast, tabs]
@@ -1595,6 +1616,7 @@ export function App() {
           followedFiles={followedFiles}
           activeRoute={activeRoute}
           peekDocId={peek.phase === "open" ? peekDocId : null}
+          deletingIds={deletingIds}
           theme={theme}
           workspacePath={workspacePath}
           onSelectStream={() => navigate({ view: "stream" })}
@@ -1747,6 +1769,14 @@ export function App() {
                     setSelectedStreamEntry(rec);
                     setPromoteModalOpen(true);
                   }}
+                  onDeleteEntry={(rec) =>
+                    setPendingDelete({
+                      id: rec.id,
+                      title: rec.title || rec.excerpt.slice(0, 32) || "this entry",
+                      descendantCount: 0,
+                    })
+                  }
+                  deletingIds={deletingIds}
                   onOpenEntry={(rec, inPeek) => openPage(rec.id, inPeek)}
                   flushRegistry={flushRegistry}
                   initialScrollTop={restoredHandoff?.streamScrollTop ?? null}

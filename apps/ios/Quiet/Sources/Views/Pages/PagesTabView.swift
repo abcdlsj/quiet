@@ -48,8 +48,15 @@ struct PagesTabView: View {
                                         .frame(height: 0.5)
                                         .padding(.leading, 36)
                                 }
+                                .transition(
+                                    .asymmetric(
+                                        insertion: .opacity,
+                                        removal: .opacity.combined(with: .scale(scale: 0.96, anchor: .top))
+                                    )
+                                )
                             }
                         }
+                        .animation(.snappy(duration: 0.28, extraBounce: 0), value: store.pageTree.map(\.id))
                     }
                 }
                 .padding(.horizontal, 20)
@@ -347,8 +354,15 @@ struct PageFolderView: View {
                                         .frame(height: 0.5)
                                         .padding(.leading, 36)
                                 }
+                                .transition(
+                                    .asymmetric(
+                                        insertion: .opacity,
+                                        removal: .opacity.combined(with: .scale(scale: 0.96, anchor: .top))
+                                    )
+                                )
                             }
                         }
+                        .animation(.snappy(duration: 0.28, extraBounce: 0), value: node.children.map(\.id))
                     }
                     .padding(.horizontal, 20)
                     .padding(.bottom, 118)

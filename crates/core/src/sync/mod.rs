@@ -112,8 +112,11 @@ impl Workspace {
 
     /// Resolves a workspace asset path, downloading it on demand from remote storage if it is
     /// missing locally (e.g. iOS `on_demand` media mode) and enforcing LRU cache limits.
+    ///
+    /// Downloads run concurrently without holding `sync_lock` so scrolling thumbnails and
+    /// background sync cycles never block each other.
     pub fn ensure_asset_available(&self, asset_rel: &str) -> Result<PathBuf> {
-        // Fast path: check disk first without taking the sync lock or touching config.
+        // Fast path: check disk first without touching config or sync state.
         let clean = asset_rel.trim().trim_start_matches('/');
         let rel = if clean.starts_with("assets/") {
             clean.to_string()
@@ -126,7 +129,6 @@ impl Workspace {
             }
         }
 
-        let _guard = self.lock_sync();
         let cfg = load_sync_config(self.state_dir())?;
         let transport = match cfg.as_ref() {
             Some(c) => Some(S3Transport::new(c.clone())?),
@@ -144,7 +146,6 @@ impl Workspace {
         transport: &dyn SyncTransport,
         config: &S3SyncConfig,
     ) -> Result<PathBuf> {
-        let _guard = self.lock_sync();
         engine::ensure_asset_available_with_transport(
             self,
             asset_rel,

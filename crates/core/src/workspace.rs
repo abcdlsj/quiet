@@ -162,6 +162,15 @@ impl Workspace {
         self.sync_lock.lock().expect("sync mutex poisoned")
     }
 
+    pub(crate) fn try_lock_sync(
+        &self,
+    ) -> std::result::Result<
+        std::sync::MutexGuard<'_, ()>,
+        std::sync::TryLockError<std::sync::MutexGuard<'_, ()>>,
+    > {
+        self.sync_lock.try_lock()
+    }
+
     pub(crate) fn record_by_id(&self, id: &str) -> Result<Option<DocumentRecord>> {
         let db = self.db.lock().expect("index db mutex poisoned");
         db.get_by_id(id)

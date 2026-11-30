@@ -1731,7 +1731,38 @@ kbd {
   width: 100%;
   padding: 20px 0 22px;
   border-bottom: 1px solid var(--hairline-subtle);
-  transition: background-color 300ms ease;
+  transition: background-color 300ms ease, opacity 190ms ease, scale 190ms ease, translate 190ms ease;
+}
+
+.stream-entry--deleting,
+.note-card--deleting,
+.tree-row--deleting {
+  opacity: 0;
+  scale: 0.97;
+  translate: 0 -4px;
+  pointer-events: none;
+}
+
+.stream-entry-action--danger:hover {
+  color: #c83e3e;
+}
+
+.tree-row--deleting {
+  transition: opacity 190ms ease, scale 190ms ease, translate 190ms ease;
+}
+
+.note-card {
+  transition: border-color 140ms ease, background-color 140ms ease, box-shadow 140ms ease, opacity 190ms ease, scale 190ms ease, translate 190ms ease;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .stream-entry--deleting,
+  .note-card--deleting,
+  .tree-row--deleting {
+    transition: none;
+    scale: 1;
+    translate: 0 0;
+  }
 }
 
 .stream-entry--highlight {

@@ -165,7 +165,7 @@ final class QuietStore {
         }
     }
 
-    func syncNow(compact: Bool = false) async {
+    func syncNow(compact: Bool = false, forceRefresh: Bool = false) async {
         guard let client, !isSyncing else { return }
         isSyncing = true
         defer { isSyncing = false }
@@ -186,7 +186,7 @@ final class QuietStore {
         do {
             let report = try await client.syncNow(dryRun: false, compact: compact)
             await refreshSyncStatus()
-            if report.pulledFiles > 0 || report.pulledDeletes > 0 || report.autoMerged > 0 || !report.conflicts.isEmpty {
+            if forceRefresh || report.pulledFiles > 0 || report.pulledDeletes > 0 || report.autoMerged > 0 || !report.conflicts.isEmpty {
                 await refreshAll()
             }
             QuietHaptics.success()
@@ -197,6 +197,9 @@ final class QuietStore {
             }
         } catch {
             await refreshSyncStatus()
+            if forceRefresh {
+                await refreshAll()
+            }
             showToast("Sync error: \(error.localizedDescription)")
         }
     }
@@ -247,16 +250,103 @@ final class QuietStore {
         guard let client else { return false }
         do {
             _ = try await client.importSyncPairing(uri: uri, deviceName: UIDevice.current.name)
-            await refreshAll()
             await refreshSyncStatus()
             QuietHaptics.success()
-            showToast("Paired · syncing now…")
-            await syncNow()
+            showToast("Paired · syncing in background…")
+            // Run initial sync asynchronously on `syncQueue` so the UI never blocks or flashes blank.
+            Task { [weak self] in
+                await self?.syncNow(forceRefresh: true)
+            }
             return true
         } catch {
             showToast("Pairing failed: \(error.localizedDescription)")
             return false
         }
+    }
+
+    /// Imports one or more Markdown/text files picked from the iOS Files app into `pages/`.
+    @discardableResult
+    func importMarkdownFiles(from urls: [URL]) async -> [DocumentRecord] {
+        guard let client, !urls.isEmpty else { return [] }
+        var imported: [DocumentRecord] = []
+
+        for url in urls {
+            let accessed = url.startAccessingSecurityScopedResource()
+            defer {
+                if accessed { url.stopAccessingSecurityScopedResource() }
+            }
+            guard let rawData = try? Data(contentsOf: url),
+                  let rawText = String(data: rawData, encoding: .utf8)
+                    ?? String(data: rawData, encoding: .utf16)
+            else {
+                continue
+            }
+
+            let parsed = Self.extractImportedMarkdown(rawText, fallbackTitle: url.deletingPathExtension().lastPathComponent)
+            if let created = try? await client.createPage(
+                title: parsed.title,
+                parentId: nil,
+                body: parsed.body,
+                tags: parsed.tags
+            ) {
+                imported.append(created)
+            }
+        }
+
+        if imported.isEmpty {
+            showToast("No readable Markdown files found")
+            return []
+        }
+
+        await refreshAll()
+        QuietHaptics.success()
+        showToast(
+            imported.count == 1
+                ? "Imported “\(imported[0].title.isEmpty ? "Untitled" : imported[0].title)”"
+                : "Imported \(imported.count) Markdown files"
+        )
+        Task { [weak self] in
+            await self?.syncIfConfigured(backgroundProtected: true, silent: true)
+        }
+        return imported
+    }
+
+    private static func extractImportedMarkdown(
+        _ raw: String,
+        fallbackTitle: String
+    ) -> (title: String, body: String, tags: [String]) {
+        let normalized = raw.replacingOccurrences(of: "\r\n", with: "\n")
+        var body = normalized
+        var title = fallbackTitle.trimmingCharacters(in: .whitespacesAndNewlines)
+        var tags: [String] = []
+
+        if normalized.hasPrefix("---\n"),
+           let endRange = normalized.range(of: "\n---\n", range: normalized.index(normalized.startIndex, offsetBy: 4)..<normalized.endIndex)
+        {
+            let fmBlock = String(normalized[normalized.index(normalized.startIndex, offsetBy: 4)..<endRange.lowerBound])
+            body = String(normalized[endRange.upperBound...])
+            for line in fmBlock.split(separator: "\n") {
+                let trimmed = line.trimmingCharacters(in: .whitespaces)
+                if trimmed.hasPrefix("title:") {
+                    let val = trimmed.dropFirst("title:".count)
+                        .trimmingCharacters(in: .whitespacesAndNewlines)
+                        .trimmingCharacters(in: CharacterSet(charactersIn: "\"'"))
+                    if !val.isEmpty { title = val }
+                } else if trimmed.hasPrefix("tags:") {
+                    let val = trimmed.dropFirst("tags:".count)
+                        .trimmingCharacters(in: .whitespacesAndNewlines)
+                        .trimmingCharacters(in: CharacterSet(charactersIn: "[]"))
+                    let parsedTags = val.split(separator: ",").map {
+                        $0.trimmingCharacters(in: .whitespacesAndNewlines)
+                            .trimmingCharacters(in: CharacterSet(charactersIn: "\"'"))
+                    }.filter { !$0.isEmpty }
+                    if !parsedTags.isEmpty { tags = parsedTags }
+                }
+            }
+        }
+
+        if title.isEmpty { title = "Untitled" }
+        return (title, body, tags)
     }
 
     func saveSyncConfig(_ config: S3SyncConfig) async -> Bool {
@@ -506,13 +596,69 @@ final class QuietStore {
 
     func deleteDocument(id: String) async {
         guard let client else { return }
+
+        // Animate removal immediately on screen so deleting feels fluid rather than snapping.
+        let removedFromStream = streamItems.contains(where: { $0.id == id })
+        withAnimation(.snappy(duration: 0.28, extraBounce: 0)) {
+            if removedFromStream {
+                streamItems.removeAll { $0.id == id }
+                streamTotal = max(0, streamTotal - 1)
+            }
+            if pagesById[id] != nil {
+                applyPageTree(Self.removingPage(id: id, from: pageTree))
+            }
+        }
+        QuietHaptics.lightImpact()
+
         do {
             let res = try await client.deleteDocument(idOrPath: id)
-            QuietHaptics.lightImpact()
             showToast(res.deletedCount > 1 ? "Deleted \(res.deletedCount) pages" : "Deleted")
-            await refreshAll()
+            await refreshMetadataAfterDelete()
+            Task { [weak self] in
+                await self?.syncIfConfigured(backgroundProtected: true, silent: true)
+            }
         } catch {
+            await refreshAll()
             showToast(error.localizedDescription)
+        }
+    }
+
+    private func refreshMetadataAfterDelete() async {
+        guard let client else { return }
+        if let newStats = try? await client.stats() {
+            self.stats = newStats
+        }
+        if let newBuckets = try? await client.streamMonthBuckets() {
+            self.monthBuckets = newBuckets
+        }
+        if let newRecent = try? await client.listRecentViews() {
+            self.recentViews = newRecent
+        }
+        if let newHeatmap = try? await client.activityHeatmap(scopeRootId: nil) {
+            self.streamHeatmap = newHeatmap
+        }
+        rebuildKnownTags()
+        dataRevision += 1
+    }
+
+    private static func removingPage(id: String, from nodes: [PageTreeNode]) -> [PageTreeNode] {
+        nodes.compactMap { node -> PageTreeNode? in
+            if node.id == id { return nil }
+            let filteredChildren = removingPage(id: id, from: node.children)
+            if filteredChildren.count == node.children.count {
+                return node
+            }
+            return PageTreeNode(
+                id: node.id,
+                relPath: node.relPath,
+                title: node.title,
+                excerpt: node.excerpt,
+                sortOrder: node.sortOrder,
+                charCount: node.charCount,
+                totalCharCount: node.totalCharCount,
+                images: node.images,
+                children: filteredChildren
+            )
         }
     }
 

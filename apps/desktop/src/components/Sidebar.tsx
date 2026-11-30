@@ -52,6 +52,7 @@ interface SidebarProps {
   followedFiles?: FollowedExternalFile[];
   activeRoute: ActiveRoute;
   peekDocId: string | null;
+  deletingIds?: ReadonlySet<string>;
   theme: ThemeMode;
   workspacePath: string;
   onSelectStream: () => void;
@@ -87,6 +88,7 @@ export function Sidebar({
   followedFiles = [],
   activeRoute,
   peekDocId,
+  deletingIds,
   theme,
   workspacePath,
   onSelectStream,
@@ -348,6 +350,7 @@ export function Sidebar({
                 depth={0}
                 activePageId={activeRoute.view === "page" ? activeRoute.id : null}
                 peekDocId={peekDocId}
+                deletingIds={deletingIds}
                 expandedIds={expandedIds}
                 draggingId={draggingId}
                 dropHint={dropHint}
@@ -433,6 +436,7 @@ export function Sidebar({
               depth={0}
               activePageId={activeRoute.view === "page" ? activeRoute.id : null}
               peekDocId={peekDocId}
+              deletingIds={deletingIds}
               expandedIds={expandedIds}
               draggingId={draggingId}
               dropHint={dropHint}
@@ -663,6 +667,7 @@ interface TreeItemProps {
   depth: number;
   activePageId: string | null;
   peekDocId: string | null;
+  deletingIds?: ReadonlySet<string>;
   expandedIds: Record<string, boolean>;
   draggingId: string | null;
   dropHint: DropHint | null;
@@ -688,6 +693,7 @@ function TreeItem({
   depth,
   activePageId,
   peekDocId,
+  deletingIds,
   expandedIds,
   draggingId,
   dropHint,
@@ -705,6 +711,7 @@ function TreeItem({
   const isActive = activePageId === node.id;
   const isPeeked = peekDocId === node.id;
   const isDragging = draggingId === node.id;
+  const isDeleting = Boolean(deletingIds?.has(node.id));
   const activeDropPos = dropHint?.targetId === node.id ? dropHint.position : null;
   const groupPresence = usePresence(hasChildren && isExpanded, TREE_GROUP_EXIT_MS);
 
@@ -724,6 +731,7 @@ function TreeItem({
           isActive ? "tree-row--active" : "",
           isPeeked ? "tree-row--peek" : "",
           isDragging ? "tree-row--dragging" : "",
+          isDeleting ? "tree-row--deleting" : "",
           activeDropPos === "before" ? "tree-row--drop-before" : "",
           activeDropPos === "inside" ? "tree-row--drop-inside" : "",
           activeDropPos === "after" ? "tree-row--drop-after" : "",
@@ -801,6 +809,7 @@ function TreeItem({
               depth={depth + 1}
               activePageId={activePageId}
               peekDocId={peekDocId}
+              deletingIds={deletingIds}
               expandedIds={expandedIds}
               draggingId={draggingId}
               dropHint={dropHint}

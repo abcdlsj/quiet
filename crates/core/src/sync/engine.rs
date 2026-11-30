@@ -1142,7 +1142,9 @@ pub fn ensure_asset_available_with_transport(
     let abs = resolve_safe_path(ws.root(), &normalized)?;
 
     if abs.is_file() {
-        touch_asset_lru(ws.state_dir(), &normalized);
+        if ws.try_lock_sync().is_ok() {
+            touch_asset_lru(ws.state_dir(), &normalized);
+        }
         return Ok(abs);
     }
 
@@ -1150,8 +1152,8 @@ pub fn ensure_asset_available_with_transport(
         return Err(QuietError::NotFound(normalized));
     };
 
-    let mut state = load_sync_state(ws.state_dir())?;
-    let Some(meta) = state.remote_assets.get(&normalized).cloned() else {
+    let state_snapshot = load_sync_state(ws.state_dir())?;
+    let Some(meta) = state_snapshot.remote_assets.get(&normalized).cloned() else {
         return Err(QuietError::NotFound(normalized));
     };
 
@@ -1160,6 +1162,8 @@ pub fn ensure_asset_available_with_transport(
         None => None,
     };
 
+    // Network download + BLAKE3 verification + atomic write happen outside `sync_lock`
+    // so multiple thumbnails download in parallel and never stall sync cycles.
     let blob_key = media_blob_key(&meta.hash, &meta.ext);
     let raw = transport
         .get_object(&blob_key)?
@@ -1173,19 +1177,24 @@ pub fn ensure_asset_available_with_transport(
 
     atomic_write_bytes(ws.root(), &normalized, &bytes, None)?;
 
-    if let Some(entry) = state.remote_assets.get_mut(&normalized) {
-        entry.last_accessed_ms = Utc::now().timestamp_millis();
+    // Only mutate `state.json` when no sync cycle owns `sync_lock` so we never clobber
+    // an in-progress sync state update.
+    if let Ok(_sync_guard) = ws.try_lock_sync() {
+        if let Ok(mut state) = load_sync_state(ws.state_dir()) {
+            if let Some(entry) = state.remote_assets.get_mut(&normalized) {
+                entry.last_accessed_ms = Utc::now().timestamp_millis();
+            }
+            if cfg.media_policy == MediaSyncPolicy::OnDemand {
+                evict_lru_cached_assets(
+                    ws.root(),
+                    &mut state,
+                    cfg.media_cache_max_bytes,
+                    &normalized,
+                );
+            }
+            let _ = save_sync_state(ws.state_dir(), &state);
+        }
     }
-
-    if cfg.media_policy == MediaSyncPolicy::OnDemand {
-        evict_lru_cached_assets(
-            ws.root(),
-            &mut state,
-            cfg.media_cache_max_bytes,
-            &normalized,
-        );
-    }
-    let _ = save_sync_state(ws.state_dir(), &state);
 
     Ok(abs)
 }

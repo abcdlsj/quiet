@@ -10,6 +10,7 @@ import {
   Maximize2,
   Shuffle,
   SlidersHorizontal,
+  Trash2,
   X,
 } from "lucide-react";
 import { api } from "../api";
@@ -64,6 +65,8 @@ interface StreamTimelineProps {
   onOpenInternalLink?: (href: string, currentRelPath: string, openInPeek: boolean) => void;
   onSelectEntry?: (record: DocumentRecord) => void;
   onPromoteEntry?: (record: DocumentRecord) => void;
+  onDeleteEntry?: (record: DocumentRecord) => void;
+  deletingIds?: ReadonlySet<string>;
   /** Opens the note as its own full detail page (`openInPeek` with ⌥). */
   onOpenEntry?: (record: DocumentRecord, openInPeek: boolean) => void;
   flushRegistry?: FlushRegistry;
@@ -89,6 +92,8 @@ export function StreamTimeline({
   onOpenInternalLink,
   onSelectEntry,
   onPromoteEntry,
+  onDeleteEntry,
+  deletingIds,
   onOpenEntry,
   flushRegistry,
   initialScrollTop,
@@ -599,6 +604,7 @@ export function StreamTimeline({
                 }
               }}
               onEndReached={reviewMode ? undefined : onLoadMore}
+              deletingIds={deletingIds}
             />
           ) : displayedItems.length === 0 ? (
             <div className="stream-empty">
@@ -619,6 +625,7 @@ export function StreamTimeline({
                 const isLoading = Boolean(loadingIds[record.id]);
                 const isHighlighted = highlightedId === record.id;
                 const isSelected = selectedStreamId === record.id;
+                const isDeleting = Boolean(deletingIds?.has(record.id));
 
                 return (
                   <article
@@ -629,6 +636,7 @@ export function StreamTimeline({
                       "stream-entry",
                       isHighlighted ? "stream-entry--highlight" : "",
                       isSelected ? "stream-entry--selected" : "",
+                      isDeleting ? "stream-entry--deleting" : "",
                     ]
                       .filter(Boolean)
                       .join(" ")}
@@ -761,6 +769,20 @@ export function StreamTimeline({
                             aria-label="Promote to page tree"
                           >
                             <ArrowUpRight size={ICON_SM} strokeWidth={ICON_STROKE} />
+                          </button>
+                        )}
+                        {onDeleteEntry && (
+                          <button
+                            type="button"
+                            className="stream-entry-action stream-entry-action--danger"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              onDeleteEntry(record);
+                            }}
+                            title="Delete entry"
+                            aria-label="Delete entry"
+                          >
+                            <Trash2 size={ICON_SM} strokeWidth={ICON_STROKE} />
                           </button>
                         )}
                       </span>

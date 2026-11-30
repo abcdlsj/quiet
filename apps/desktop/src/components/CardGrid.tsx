@@ -27,6 +27,7 @@ interface CardGridProps {
   onEndReached?: () => void;
   ariaLabel: string;
   empty?: ReactNode;
+  deletingIds?: ReadonlySet<string>;
 }
 
 /**
@@ -34,7 +35,7 @@ interface CardGridProps {
  * absolutely positioned with transforms in the shortest lane; only cards near
  * the viewport are mounted, so 10k notes scroll at full frame rate.
  */
-export function CardGrid({ items, scrollRef, onOpen, onEndReached, ariaLabel, empty }: CardGridProps) {
+export function CardGrid({ items, scrollRef, onOpen, onEndReached, ariaLabel, empty, deletingIds }: CardGridProps) {
   const hostRef = useRef<HTMLDivElement>(null);
   const width = useElementWidth(hostRef);
   const lanes = computeLanes(width);
@@ -112,6 +113,7 @@ export function CardGrid({ items, scrollRef, onOpen, onEndReached, ariaLabel, em
         virtualItems.map((v) => {
           const item = items[v.index];
           if (!item) return null;
+          const isDeleting = Boolean(deletingIds?.has(item.id));
           return (
             <article
               key={v.key}
@@ -119,7 +121,7 @@ export function CardGrid({ items, scrollRef, onOpen, onEndReached, ariaLabel, em
               data-index={v.index}
               role="listitem"
               tabIndex={0}
-              className="note-card"
+              className={`note-card ${isDeleting ? "note-card--deleting" : ""}`}
               style={{
                 width: `${cardWidth}px`,
                 transform: `translate3d(${v.lane * (cardWidth + CARD_GAP)}px, ${

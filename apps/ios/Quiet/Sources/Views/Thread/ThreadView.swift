@@ -42,6 +42,26 @@ struct ThreadView: View {
                                 .transition(.opacity.combined(with: .move(edge: .top)))
                         }
 
+                        if store.isSyncing && !store.streamItems.isEmpty {
+                            HStack(spacing: 8) {
+                                ProgressView()
+                                    .controlSize(.small)
+                                    .tint(QuietPalette.inkSecondary)
+                                Text("Syncing workspace…")
+                                    .font(.system(size: 12.5, weight: .medium))
+                                    .foregroundStyle(QuietPalette.inkSecondary)
+                                Spacer()
+                            }
+                            .padding(.horizontal, 12)
+                            .padding(.vertical, 8)
+                            .background(
+                                RoundedRectangle(cornerRadius: 9, style: .continuous)
+                                    .fill(QuietPalette.bgSurface)
+                            )
+                            .padding(.bottom, 10)
+                            .transition(.opacity.combined(with: .move(edge: .top)))
+                        }
+
                         if store.streamItems.isEmpty && !store.isLoading {
                             emptyState
                                 .padding(.top, 48)
@@ -55,6 +75,7 @@ struct ThreadView: View {
                                     Task { await store.loadMoreStreamIfNeeded(currentItemId: record.id) }
                                 }
                             )
+                            .animation(.snappy(duration: 0.28, extraBounce: 0), value: store.streamItems.map(\.id))
                         } else {
                             LazyVStack(spacing: 0) {
                                 ForEach(store.streamItems) { record in
@@ -79,11 +100,18 @@ struct ThreadView: View {
                                             .frame(height: 0.5)
                                     }
                                     .id(record.id)
+                                    .transition(
+                                        .asymmetric(
+                                            insertion: .opacity,
+                                            removal: .opacity.combined(with: .scale(scale: 0.96, anchor: .top))
+                                        )
+                                    )
                                     .onAppear {
                                         Task { await store.loadMoreStreamIfNeeded(currentItemId: record.id) }
                                     }
                                 }
                             }
+                            .animation(.snappy(duration: 0.28, extraBounce: 0), value: store.streamItems.map(\.id))
                         }
                     }
                     .padding(.leading, 20)
@@ -325,20 +353,34 @@ struct ThreadView: View {
 
     private var emptyState: some View {
         VStack(spacing: 10) {
-            Image(systemName: "text.alignleft")
-                .font(.system(size: 28, weight: .light))
-                .foregroundStyle(QuietPalette.inkMuted)
-            Text(store.hasActiveStreamFilter ? "No matching entries" : "Your timeline is quiet")
-                .font(.system(size: 16, weight: .semibold))
-                .foregroundStyle(QuietPalette.inkPrimary)
-            Text(
-                store.hasActiveStreamFilter
-                    ? "Try clearing the active filter to browse all notes."
-                    : "Tap + in the bottom corner to capture a thought."
-            )
-            .font(.system(size: 13.5))
-            .foregroundStyle(QuietPalette.inkSecondary)
-            .multilineTextAlignment(.center)
+            if store.isSyncing {
+                ProgressView()
+                    .controlSize(.regular)
+                    .tint(QuietPalette.inkSecondary)
+                    .padding(.bottom, 4)
+                Text("Syncing your notes…")
+                    .font(.system(size: 16, weight: .semibold))
+                    .foregroundStyle(QuietPalette.inkPrimary)
+                Text("Pulling your Thread and Pages in the background. You can keep using Quiet while sync finishes.")
+                    .font(.system(size: 13.5))
+                    .foregroundStyle(QuietPalette.inkSecondary)
+                    .multilineTextAlignment(.center)
+            } else {
+                Image(systemName: "text.alignleft")
+                    .font(.system(size: 28, weight: .light))
+                    .foregroundStyle(QuietPalette.inkMuted)
+                Text(store.hasActiveStreamFilter ? "No matching entries" : "Your timeline is quiet")
+                    .font(.system(size: 16, weight: .semibold))
+                    .foregroundStyle(QuietPalette.inkPrimary)
+                Text(
+                    store.hasActiveStreamFilter
+                        ? "Try clearing the active filter to browse all notes."
+                        : "Tap + in the bottom corner to capture a thought."
+                )
+                .font(.system(size: 13.5))
+                .foregroundStyle(QuietPalette.inkSecondary)
+                .multilineTextAlignment(.center)
+            }
         }
         .frame(maxWidth: .infinity)
         .padding(.vertical, 32)

@@ -7,7 +7,7 @@ struct SettingsSheetView: View {
     @Environment(QuietStore.self) private var store
     @Environment(\.dismiss) private var dismiss
 
-    @State private var showFolderPicker = false
+    @State private var showFileImporter = false
     @State private var showQRScanner = false
     @State private var showPairingInput = false
     @State private var showManualSyncForm = false
@@ -276,9 +276,9 @@ struct SettingsSheetView: View {
                     }
 
                     Button {
-                        showFolderPicker = true
+                        showFileImporter = true
                     } label: {
-                        Label("Open Folder from Files…", systemImage: "folder")
+                        Label("Import Markdown from Files…", systemImage: "doc.badge.plus")
                             .foregroundStyle(QuietPalette.inkPrimary)
                     }
 
@@ -344,14 +344,25 @@ struct SettingsSheetView: View {
             customFeedName = settings.effectiveFeedName
             Task { await store.refreshSyncStatus() }
         }
-        .sheet(isPresented: $showFolderPicker) {
-            FolderDocumentPicker { url in
-                Task { await store.switchWorkspace(to: url) }
+        .sheet(isPresented: $showFileImporter) {
+            MarkdownFilePicker { urls in
+                Task {
+                    let imported = await store.importMarkdownFiles(from: urls)
+                    if imported.count == 1, let first = imported.first {
+                        dismiss()
+                        store.activeTab = .pages
+                        store.pagesPath = [.document(id: first.id)]
+                    }
+                }
             }
         }
         .sheet(isPresented: $showQRScanner) {
             SyncQRScannerSheet { uri in
-                Task { _ = await store.importSyncPairing(uri: uri) }
+                Task {
+                    if await store.importSyncPairing(uri: uri) {
+                        dismiss()
+                    }
+                }
             }
         }
     }
@@ -376,16 +387,24 @@ struct SettingsSheetView: View {
     }
 }
 
-private struct FolderDocumentPicker: UIViewControllerRepresentable {
-    let onPick: (URL) -> Void
+private struct MarkdownFilePicker: UIViewControllerRepresentable {
+    let onPick: ([URL]) -> Void
 
     func makeCoordinator() -> Coordinator {
         Coordinator(onPick: onPick)
     }
 
     func makeUIViewController(context: Context) -> UIDocumentPickerViewController {
-        let picker = UIDocumentPickerViewController(forOpeningContentTypes: [.folder])
-        picker.allowsMultipleSelection = false
+        var types: [UTType] = [.plainText]
+        if let md = UTType(filenameExtension: "md") {
+            types.insert(md, at: 0)
+        }
+        if let markdown = UTType(filenameExtension: "markdown") {
+            types.insert(markdown, at: 1)
+        }
+        // `asCopy: true` lets iOS download iCloud Drive files transparently and hand us readable copies.
+        let picker = UIDocumentPickerViewController(forOpeningContentTypes: types, asCopy: true)
+        picker.allowsMultipleSelection = true
         picker.delegate = context.coordinator
         return picker
     }
@@ -393,16 +412,15 @@ private struct FolderDocumentPicker: UIViewControllerRepresentable {
     func updateUIViewController(_ uiViewController: UIDocumentPickerViewController, context: Context) {}
 
     final class Coordinator: NSObject, UIDocumentPickerDelegate {
-        let onPick: (URL) -> Void
+        let onPick: ([URL]) -> Void
 
-        init(onPick: @escaping (URL) -> Void) {
+        init(onPick: @escaping ([URL]) -> Void) {
             self.onPick = onPick
         }
 
         func documentPicker(_ controller: UIDocumentPickerViewController, didPickDocumentsAt urls: [URL]) {
-            if let first = urls.first {
-                onPick(first)
-            }
+            guard !urls.isEmpty else { return }
+            onPick(urls)
         }
     }
 }
