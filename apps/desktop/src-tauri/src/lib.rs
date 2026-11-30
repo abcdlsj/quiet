@@ -5,6 +5,8 @@ use std::sync::{Arc, Mutex, RwLock};
 use std::time::Instant;
 
 mod default_handler;
+#[cfg(target_os = "macos")]
+mod macos_window;
 mod updater;
 
 use default_handler::DefaultMarkdownStatus;
@@ -1052,9 +1054,16 @@ async fn open_default_app_settings() -> Result<(), String> {
 /// Brings the main window into view and focuses it on the foreground.
 fn bring_main_window_to_front(app: &AppHandle) {
     if let Some(win) = app.get_webview_window("main") {
-        let _ = win.unminimize();
-        let _ = win.show();
-        let _ = win.set_focus();
+        #[cfg(target_os = "macos")]
+        {
+            macos_window::activate_and_focus_window(&win, Some(80));
+        }
+        #[cfg(not(target_os = "macos"))]
+        {
+            let _ = win.unminimize();
+            let _ = win.show();
+            let _ = win.set_focus();
+        }
     }
 }
 
@@ -1474,6 +1483,11 @@ pub fn run() {
                 .and_then(|h| h.window)
             {
                 updater::apply_window_geometry(&handle, &geom);
+            }
+
+            #[cfg(target_os = "macos")]
+            if let Some(win) = handle.get_webview_window("main") {
+                macos_window::configure_webview_120hz(&win);
             }
 
             // Reconcile disk changes off the main thread so cold start stays instant.
