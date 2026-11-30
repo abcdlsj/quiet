@@ -8,12 +8,14 @@ use objc2_app_kit::{NSApplication, NSView, NSWindow, NSWindowButton, NSWindowSty
 use objc2_foundation::{NSNotification, NSNotificationCenter, NSString};
 use std::cell::Cell;
 use std::ffi::c_void;
+use std::sync::atomic::{AtomicU64, Ordering};
 use tauri::WebviewWindow;
 
 const QUIET_HEADER_HEIGHT: f64 = 40.0;
 const QUIET_TRAFFIC_LIGHT_LEFT: f64 = 14.0;
 
 static TRAFFIC_LIGHT_KEEPER_KEY: u8 = 0;
+static FOCUS_FOLLOW_UP_GENERATION: AtomicU64 = AtomicU64::new(0);
 
 struct TrafficLightKeeperIvars {
     window: *const NSWindow, // non-owning; associated object is released when window deallocates
@@ -176,6 +178,12 @@ fn align_traffic_lights_on_window(window: &NSWindow, header_height: f64, left_in
     true
 }
 
+fn has_traffic_light_keeper(window: &NSWindow) -> bool {
+    let win_ptr = (window as *const NSWindow) as *mut AnyObject;
+    let key_ptr = &raw const TRAFFIC_LIGHT_KEEPER_KEY as *const c_void;
+    !unsafe { objc_getAssociatedObject(win_ptr, key_ptr) }.is_null()
+}
+
 fn install_traffic_light_keeper(
     mtm: MainThreadMarker,
     window: &NSWindow,
@@ -208,6 +216,32 @@ fn install_traffic_light_keeper(
         );
     }
     true
+}
+
+fn ensure_traffic_light_keeper(
+    mtm: MainThreadMarker,
+    window: &NSWindow,
+    header_height: f64,
+    left_inset: f64,
+) -> bool {
+    if has_traffic_light_keeper(window) {
+        return true;
+    }
+    install_traffic_light_keeper(mtm, window, header_height, left_inset)
+}
+
+fn is_app_active_and_window_key(mtm: MainThreadMarker, window: &NSWindow) -> bool {
+    let app = NSApplication::sharedApplication(mtm);
+    app.isActive() && window.isKeyWindow()
+}
+
+fn should_run_focus_follow_up(
+    expected_generation: u64,
+    current_generation: u64,
+    is_visible: bool,
+    is_active_and_key: bool,
+) -> bool {
+    expected_generation == current_generation && is_visible && !is_active_and_key
 }
 
 /// Activates Quiet on macOS, preferring macOS 14+ Cooperative Activation `[NSApp activate]`
@@ -252,26 +286,32 @@ pub fn configure_webview_120hz(window: &WebviewWindow) {
 
 /// Brings the Quiet window cleanly to the foreground on macOS using native Cooperative Activation.
 pub fn activate_and_focus_window(window: &WebviewWindow, follow_up_ms: Option<u64>) {
+    let generation = FOCUS_FOLLOW_UP_GENERATION.fetch_add(1, Ordering::AcqRel) + 1;
     let win_handle = window.clone();
     let _ = window.run_on_main_thread(move || {
         let Some(mtm) = MainThreadMarker::new() else {
             return;
         };
-        let _ = win_handle.unminimize();
-        let _ = win_handle.show();
-        activate_application(mtm);
         if let Ok(raw_window) = win_handle.ns_window() {
             if !raw_window.is_null() {
+                // SAFETY: Valid NSWindow pointer owned by Tauri on the macOS main thread.
                 let ns_window: &NSWindow = unsafe { &*(raw_window as *const NSWindow) };
-                install_traffic_light_keeper(
+                if ns_window.isMiniaturized() {
+                    let _ = win_handle.unminimize();
+                }
+                ensure_traffic_light_keeper(
                     mtm,
                     ns_window,
                     QUIET_HEADER_HEIGHT,
                     QUIET_TRAFFIC_LIGHT_LEFT,
                 );
+                activate_application(mtm);
                 ns_window.makeKeyAndOrderFront(None);
+                return;
             }
         }
+        let _ = win_handle.unminimize();
+        let _ = win_handle.show();
         let _ = win_handle.set_focus();
     });
 
@@ -279,6 +319,9 @@ pub fn activate_and_focus_window(window: &WebviewWindow, follow_up_ms: Option<u6
         let win_follow = window.clone();
         std::thread::spawn(move || {
             std::thread::sleep(std::time::Duration::from_millis(delay_ms));
+            if FOCUS_FOLLOW_UP_GENERATION.load(Ordering::Acquire) != generation {
+                return;
+            }
             let win_main = win_follow.clone();
             let _ = win_follow.run_on_main_thread(move || {
                 let Some(mtm) = MainThreadMarker::new() else {
@@ -290,13 +333,20 @@ pub fn activate_and_focus_window(window: &WebviewWindow, follow_up_ms: Option<u6
                 if raw_window.is_null() {
                     return;
                 }
+                // SAFETY: Valid NSWindow pointer owned by Tauri on the macOS main thread.
                 let ns_window: &NSWindow = unsafe { &*(raw_window as *const NSWindow) };
-                if !ns_window.isVisible() {
+                let current_generation = FOCUS_FOLLOW_UP_GENERATION.load(Ordering::Acquire);
+                let active_and_key = is_app_active_and_window_key(mtm, ns_window);
+                if !should_run_focus_follow_up(
+                    generation,
+                    current_generation,
+                    ns_window.isVisible(),
+                    active_and_key,
+                ) {
                     return;
                 }
                 activate_application(mtm);
                 ns_window.makeKeyAndOrderFront(None);
-                let _ = win_main.set_focus();
             });
         });
     }
@@ -431,10 +481,27 @@ mod tests {
                 instancesRespondToSelector: sel!(activateIgnoringOtherApps:)
             ]
         };
+        let has_is_active: bool =
+            unsafe { msg_send![app_cls, instancesRespondToSelector: sel!(isActive)] };
         let win_ok: bool =
             unsafe { msg_send![win_cls, instancesRespondToSelector: sel!(makeKeyAndOrderFront:)] };
+        let has_is_key: bool =
+            unsafe { msg_send![win_cls, instancesRespondToSelector: sel!(isKeyWindow)] };
         assert!(has_activate || has_legacy);
+        assert!(has_is_active);
         assert!(win_ok);
+        assert!(has_is_key);
+    }
+
+    #[test]
+    fn focus_follow_up_short_circuits_when_superseded_hidden_or_already_focused() {
+        assert!(should_run_focus_follow_up(3, 3, true, false));
+        // Coalesced by a newer activate_and_focus_window call.
+        assert!(!should_run_focus_follow_up(3, 4, true, false));
+        // Skipped when window was hidden before the timer fired.
+        assert!(!should_run_focus_follow_up(3, 3, false, false));
+        // Skipped when app is already active and window is already key.
+        assert!(!should_run_focus_follow_up(3, 3, true, true));
     }
 
     #[test]
@@ -467,7 +534,15 @@ mod tests {
         window.setTitleVisibility(NSWindowTitleVisibility::Hidden);
         window.layoutIfNeeded();
 
+        assert!(!has_traffic_light_keeper(&window));
         assert!(install_traffic_light_keeper(
+            mtm,
+            &window,
+            QUIET_HEADER_HEIGHT,
+            QUIET_TRAFFIC_LIGHT_LEFT
+        ));
+        assert!(has_traffic_light_keeper(&window));
+        assert!(ensure_traffic_light_keeper(
             mtm,
             &window,
             QUIET_HEADER_HEIGHT,
