@@ -150,6 +150,9 @@ struct RootShellView: View {
         .onChange(of: store.settings.contentLeading) { _, _ in
             EditorWebViewPool.shared.applyAppearance(settings: store.settings)
         }
+        .onChange(of: store.settings.hideMarkdownTitle) { _, _ in
+            EditorWebViewPool.shared.applyAppearance(settings: store.settings)
+        }
     }
 
     @ViewBuilder

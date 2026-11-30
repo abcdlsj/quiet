@@ -244,6 +244,7 @@ final class EditorWebViewPool: NSObject, WKScriptMessageHandler, WKNavigationDel
             "contentFont": settings.contentFont.rawValue,
             "contentSize": settings.contentSize,
             "contentLeading": settings.contentLeading,
+            "hideMarkdownTitle": settings.hideMarkdownTitle,
         ]
         guard let data = try? JSONSerialization.data(withJSONObject: payload),
               let json = String(data: data, encoding: .utf8)

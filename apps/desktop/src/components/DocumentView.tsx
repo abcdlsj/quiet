@@ -8,6 +8,7 @@ import {
 } from "react";
 import {
   EditorCanvas,
+  splitLeadingHeading,
   type EditorCanvasHandle,
   type EditorSelectionRange,
 } from "@quiet/editor-canvas";
@@ -40,6 +41,7 @@ import { SubpagesSection } from "./SubpagesSection";
 import { useFeedName } from "../settings/feedName";
 import { useDateFormat } from "../settings/dateFormat";
 import { useMetadataVisibility } from "../settings/metadataVisibility";
+import { useHideMarkdownTitle } from "../settings/markdownTitle";
 
 interface DocumentViewProps {
   detail: DocumentDetail | null;
@@ -121,6 +123,7 @@ export function DocumentView({
   const feedName = useFeedName();
   const dateFormat = useDateFormat();
   const metadataVisibility = useMetadataVisibility();
+  const hideMarkdownTitle = useHideMarkdownTitle();
   // Shown immediately while the frontmatter write is in flight.
   const [pendingDisplay, setPendingDisplay] = useState<{ id: string; display: PageDisplay } | null>(
     null
@@ -419,6 +422,7 @@ export function DocumentView({
         <EditorCanvas
           documentId={record.id}
           markdown={detail.body_markdown}
+          hideLeadingHeading={hideMarkdownTitle}
           readOnly={readOnly}
           placeholder="Write here..."
           onSave={
@@ -512,7 +516,14 @@ export function DocumentView({
       </div>
 
       {!isPeek && display.showOutline && (
-        <FloatingOutline markdown={detail.body_markdown} scrollRef={scrollRef} />
+        <FloatingOutline
+          markdown={
+            hideMarkdownTitle
+              ? splitLeadingHeading(detail.body_markdown).body
+              : detail.body_markdown
+          }
+          scrollRef={scrollRef}
+        />
       )}
     </div>
   );

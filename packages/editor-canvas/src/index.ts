@@ -15,11 +15,14 @@ export {
 } from "./links";
 export {
   extractViewBlocks,
+  joinLeadingHeading,
   markdownToTiptap,
   mergeExternalViewUpdates,
   normalizeCanonicalAssetSrc,
+  splitLeadingHeading,
   stripViewBlocks,
   tiptapToMarkdown,
+  type LeadingHeadingSplit,
 } from "./markdown";
 export type {
   AssetUploadHandler,

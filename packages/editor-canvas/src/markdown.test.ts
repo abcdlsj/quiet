@@ -1,8 +1,10 @@
 import { describe, expect, it } from "vitest";
 import {
+  joinLeadingHeading,
   matchCalloutMarker,
   markdownToTiptap,
   mergeExternalViewUpdates,
+  splitLeadingHeading,
   tiptapToMarkdown,
 } from "./markdown";
 
@@ -245,5 +247,49 @@ describe("GitHub-style callouts", () => {
     });
 
     expect(tiptapToMarkdown(doc)).toBe(md);
+  });
+
+  it("splits and reattaches a leading ATX H1 without affecting H2, hashtags, or mid-doc H1s", () => {
+    expect(splitLeadingHeading("# My Title\n\nParagraph 1.\n")).toEqual({
+      heading: "# My Title",
+      body: "Paragraph 1.\n",
+    });
+
+    // Leading blank lines and CRLF are normalized cleanly.
+    expect(splitLeadingHeading("\r\n\r\n# Title **Bold**\r\n\r\nBody.\r\n")).toEqual({
+      heading: "# Title **Bold**",
+      body: "Body.\n",
+    });
+
+    // H1-only document (such as a newly created page) yields an empty body.
+    expect(splitLeadingHeading("# Untitled\n\n")).toEqual({
+      heading: "# Untitled",
+      body: "",
+    });
+
+    // Only the first H1 is split when multiple H1s exist.
+    expect(splitLeadingHeading("# Doc Title\n\n# Part 1\n\nText.\n")).toEqual({
+      heading: "# Doc Title",
+      body: "# Part 1\n\nText.\n",
+    });
+
+    // H2+, #hashtags without whitespace, and mid-document H1s are left untouched.
+    expect(splitLeadingHeading("## Section\n\nBody.\n")).toEqual({
+      heading: null,
+      body: "## Section\n\nBody.\n",
+    });
+    expect(splitLeadingHeading("#tag inline text\n")).toEqual({
+      heading: null,
+      body: "#tag inline text\n",
+    });
+    expect(splitLeadingHeading("Intro.\n\n# Later H1\n")).toEqual({
+      heading: null,
+      body: "Intro.\n\n# Later H1\n",
+    });
+
+    // Reattachment preserves canonical Markdown formatting.
+    expect(joinLeadingHeading("# My Title", "Paragraph 1.\n")).toBe("# My Title\n\nParagraph 1.\n");
+    expect(joinLeadingHeading("# Untitled", "")).toBe("# Untitled\n");
+    expect(joinLeadingHeading(null, "Body.\n")).toBe("Body.\n");
   });
 });

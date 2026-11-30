@@ -46,6 +46,7 @@ import {
   type StartupPageSetting,
 } from "../settings/startupPage";
 import { DEFAULT_TABS_ENABLED } from "../settings/tabs";
+import { DEFAULT_HIDE_MARKDOWN_TITLE } from "../settings/markdownTitle";
 import { CustomSelect } from "./CustomSelect";
 import { PageTreePicker } from "./PageTreePicker";
 import { SyncSettingsSection } from "./SyncSettingsSection";
@@ -66,6 +67,8 @@ interface SettingsModalProps {
   metadataVisibility?: MetadataVisibility;
   /** Whether opening pages/files adds tabs in the top titlebar. */
   tabsEnabled?: boolean;
+  /** Whether to hide a document's leading `# Title` heading from the body. */
+  hideMarkdownTitle?: boolean;
   /** Default home view opened on app launch (feed or any workspace page). */
   startupPage?: StartupPageSetting;
   /** Workspace page tree used to populate the Startup page selector. */
@@ -75,6 +78,7 @@ interface SettingsModalProps {
   onChangeDateFormat?: (pattern: string) => void;
   onChangeMetadataVisibility?: (next: MetadataVisibility) => void;
   onChangeTabsEnabled?: (enabled: boolean) => void;
+  onChangeHideMarkdownTitle?: (hide: boolean) => void;
   onChangeStartupPage?: (next: StartupPageSetting) => void;
   onChangeTypography: (next: TypographySettings) => void;
   onClose: () => void;
@@ -98,6 +102,7 @@ export function SettingsModal({
   dateFormat = DEFAULT_DATE_FORMAT,
   metadataVisibility = DEFAULT_METADATA_VISIBILITY,
   tabsEnabled = DEFAULT_TABS_ENABLED,
+  hideMarkdownTitle = DEFAULT_HIDE_MARKDOWN_TITLE,
   startupPage = DEFAULT_STARTUP_PAGE,
   pageTree = [],
   onChangeTheme,
@@ -106,6 +111,7 @@ export function SettingsModal({
   onChangeDateFormat,
   onChangeMetadataVisibility,
   onChangeTabsEnabled,
+  onChangeHideMarkdownTitle,
   onChangeStartupPage,
   onClose,
   updateStatus,
@@ -134,6 +140,7 @@ export function SettingsModal({
     dateFormat === DEFAULT_DATE_FORMAT &&
     isDefaultMetadataVisibility(metadataVisibility) &&
     tabsEnabled === DEFAULT_TABS_ENABLED &&
+    hideMarkdownTitle === DEFAULT_HIDE_MARKDOWN_TITLE &&
     isDefaultStartupPage(startupPage);
 
   return (
@@ -201,6 +208,28 @@ export function SettingsModal({
             <FeedNameRow value={feedName} onChange={onChangeFeedName} />
             {onChangeDateFormat && (
               <DateFormatRow value={dateFormat} onChange={onChangeDateFormat} />
+            )}
+            {onChangeHideMarkdownTitle && (
+              <div className="settings-row settings-row--last">
+                <div className="settings-row-text">
+                  <span className="settings-row-label" id="settings-hide-md-title-label">
+                    Hide Markdown title
+                  </span>
+                  <span className="settings-row-hint">
+                    Hide the leading # heading in the body since the page title is shown above.
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-labelledby="settings-hide-md-title-label"
+                  aria-checked={hideMarkdownTitle}
+                  className={`quiet-switch ${hideMarkdownTitle ? "quiet-switch--on" : ""}`}
+                  onClick={() => onChangeHideMarkdownTitle(!hideMarkdownTitle)}
+                >
+                  <span className="quiet-switch-thumb" />
+                </button>
+              </div>
             )}
           </section>
 
@@ -440,6 +469,7 @@ export function SettingsModal({
               onChangeDateFormat?.(DEFAULT_DATE_FORMAT);
               onChangeMetadataVisibility?.({ ...DEFAULT_METADATA_VISIBILITY });
               onChangeTabsEnabled?.(DEFAULT_TABS_ENABLED);
+              onChangeHideMarkdownTitle?.(DEFAULT_HIDE_MARKDOWN_TITLE);
               onChangeStartupPage?.({ ...DEFAULT_STARTUP_PAGE });
             }}
           >

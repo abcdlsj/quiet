@@ -1,6 +1,8 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import type { Editor } from "@tiptap/core";
 import { EditorCanvas } from "./EditorCanvas";
+import type { EditorCanvasHandle } from "./types";
 import { isMacPlatform } from "./links";
 
 afterEach(() => {
@@ -329,6 +331,128 @@ query:
     await waitFor(() => {
       expect(onUploadImage).toHaveBeenCalledTimes(1);
       expect(screen.getByText("invoice.pdf")).toBeTruthy();
+    });
+  });
+
+  it("hides the leading H1 when hideLeadingHeading is enabled while preserving it on save and live toggles", async () => {
+    const onSave = vi.fn();
+    const editorBox: { current: Editor | null } = { current: null };
+    const handleBox: { current: EditorCanvasHandle | null } = { current: null };
+
+    const md = "# Document Title\n\n## Section One\n\nBody paragraph.\n";
+
+    const { rerender } = render(
+      <EditorCanvas
+        documentId="doc-hide-h1"
+        markdown={md}
+        hideLeadingHeading
+        saveDebounceMs={10}
+        onSave={onSave}
+        onEditorReady={(ed) => {
+          editorBox.current = ed;
+        }}
+        onHandleReady={(h) => {
+          handleBox.current = h;
+        }}
+      />
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText("Section One")).toBeTruthy();
+      expect(screen.getByText("Body paragraph.")).toBeTruthy();
+    });
+    expect(screen.queryByText("Document Title")).toBeNull();
+    expect(handleBox.current?.getMarkdown()).toBe(md);
+
+    // Editing the body must keep the hidden `# Document Title` intact when saving.
+    editorBox.current!.commands.insertContentAt(editorBox.current!.state.doc.content.size, {
+      type: "paragraph",
+      content: [{ type: "text", text: "Added line." }],
+    });
+
+    await waitFor(() => {
+      expect(onSave).toHaveBeenCalledWith(
+        "# Document Title\n\n## Section One\n\nBody paragraph.\n\nAdded line.\n"
+      );
+    });
+
+    const savesBeforeToggle = onSave.mock.calls.length;
+
+    const updatedMd = "# Document Title\n\n## Section One\n\nBody paragraph.\n\nAdded line.\n";
+
+    // Toggling hideLeadingHeading off restores the H1 immediately without losing edits or triggering a save.
+    rerender(
+      <EditorCanvas
+        documentId="doc-hide-h1"
+        markdown={updatedMd}
+        hideLeadingHeading={false}
+        saveDebounceMs={10}
+        onSave={onSave}
+        onEditorReady={(ed) => {
+          editorBox.current = ed;
+        }}
+        onHandleReady={(h) => {
+          handleBox.current = h;
+        }}
+      />
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText("Document Title")).toBeTruthy();
+      expect(screen.getByText("Added line.")).toBeTruthy();
+    });
+    expect(onSave).toHaveBeenCalledTimes(savesBeforeToggle);
+
+    // Toggling hideLeadingHeading back on hides the H1 again.
+    rerender(
+      <EditorCanvas
+        documentId="doc-hide-h1"
+        markdown={updatedMd}
+        hideLeadingHeading
+        saveDebounceMs={10}
+        onSave={onSave}
+        onEditorReady={(ed) => {
+          editorBox.current = ed;
+        }}
+        onHandleReady={(h) => {
+          handleBox.current = h;
+        }}
+      />
+    );
+
+    await waitFor(() => {
+      expect(screen.queryByText("Document Title")).toBeNull();
+      expect(screen.getByText("Added line.")).toBeTruthy();
+    });
+  });
+
+  it("keeps an H1-only document editable and preserves the leading H1 when new body text is typed", async () => {
+    const onSave = vi.fn();
+    const editorBox: { current: Editor | null } = { current: null };
+
+    render(
+      <EditorCanvas
+        documentId="doc-h1-only"
+        markdown={"# Fresh Page\n\n"}
+        hideLeadingHeading
+        saveDebounceMs={10}
+        onSave={onSave}
+        onEditorReady={(ed) => {
+          editorBox.current = ed;
+        }}
+      />
+    );
+
+    await waitFor(() => {
+      expect(editorBox.current).toBeTruthy();
+    });
+    expect(screen.queryByText("Fresh Page")).toBeNull();
+    expect(document.querySelector(".quiet-prosemirror p")).toBeTruthy();
+
+    editorBox.current!.commands.insertContent("First sentence.");
+
+    await waitFor(() => {
+      expect(onSave).toHaveBeenCalledWith("# Fresh Page\n\nFirst sentence.\n");
     });
   });
 });

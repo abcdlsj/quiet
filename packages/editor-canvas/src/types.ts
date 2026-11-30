@@ -63,6 +63,8 @@ export interface EditorCanvasHandle {
   hasPendingUploads: () => boolean;
   /** Flushes any debounced edit and awaits save completion. */
   flushSave: () => Promise<void>;
+  /** Returns the latest full serialized Markdown (including any hidden leading H1). */
+  getMarkdown: () => string;
   getSelection: () => EditorSelectionRange | null;
   restoreSelection: (range: EditorSelectionRange) => void;
 }
@@ -72,6 +74,11 @@ export interface EditorCanvasProps {
   documentId: string;
   /** Latest Markdown body (without YAML frontmatter) from disk / store. */
   markdown: string;
+  /**
+   * When true, hides a leading ATX H1 (`# ...`) from rendering in the editor
+   * body while preserving it verbatim when saving edits back to Markdown.
+   */
+  hideLeadingHeading?: boolean;
   /** Read-only mode (e.g., right-side split reference pane). */
   readOnly?: boolean;
   /** Compact height/spacing preset for inline & modal quick capture inputs. */

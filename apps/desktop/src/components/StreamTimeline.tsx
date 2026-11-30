@@ -45,6 +45,7 @@ import {
   useMetadataVisibility,
   type MetadataVisibility,
 } from "../settings/metadataVisibility";
+import { useHideMarkdownTitle } from "../settings/markdownTitle";
 
 const STREAM_SCOPE = { kind: "stream" } as const;
 
@@ -103,6 +104,7 @@ export function StreamTimeline({
   const feedName = useFeedName();
   const dateFormat = useDateFormat();
   const metadataVisibility = useMetadataVisibility();
+  const hideMarkdownTitle = useHideMarkdownTitle();
   const [metaMenuOpen, setMetaMenuOpen] = useState(false);
   const metaMenuRef = useRef<HTMLDivElement>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -797,6 +799,7 @@ export function StreamTimeline({
                         <EditorCanvas
                           documentId={record.id}
                           markdown={expandedBody}
+                          hideLeadingHeading={hideMarkdownTitle && Boolean(record.title)}
                           autoFocus
                           saveDebounceMs={350}
                           onSave={async (nextMd) => {
@@ -836,6 +839,7 @@ export function StreamTimeline({
                         <EditorCanvas
                           documentId={record.id}
                           markdown={expandedBody}
+                          hideLeadingHeading={hideMarkdownTitle && Boolean(record.title)}
                           readOnly
                           onOpenAttachment={openWorkspaceAttachment}
                           resolveAssetUrl={resolveDesktopAssetUrl}

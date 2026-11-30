@@ -343,3 +343,33 @@ describe("Settings typography preview", () => {
     expect(preview.textContent).toContain("吾輩は猫である");
   });
 });
+
+describe("Settings hide Markdown title", () => {
+  it("toggles hideMarkdownTitle and resets to default (true)", () => {
+    const onChangeHide = vi.fn();
+    render(
+      <SettingsModal
+        open
+        theme="system"
+        typography={{ ...DEFAULT_TYPOGRAPHY }}
+        feedName="Thread"
+        hideMarkdownTitle={false}
+        onChangeTheme={vi.fn()}
+        onChangeTypography={vi.fn()}
+        onChangeFeedName={vi.fn()}
+        onChangeHideMarkdownTitle={onChangeHide}
+        onClose={vi.fn()}
+      />
+    );
+
+    const toggle = screen.getByRole("switch", { name: "Hide Markdown title" });
+    expect(toggle.getAttribute("aria-checked")).toBe("false");
+    fireEvent.click(toggle);
+    expect(onChangeHide).toHaveBeenCalledWith(true);
+
+    const resetBtn = screen.getByRole("button", { name: /Reset to defaults/ });
+    expect((resetBtn as HTMLButtonElement).disabled).toBe(false);
+    fireEvent.click(resetBtn);
+    expect(onChangeHide).toHaveBeenLastCalledWith(true);
+  });
+});

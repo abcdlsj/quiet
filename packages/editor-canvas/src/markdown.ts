@@ -4,6 +4,56 @@ import type { AssetUrlResolver } from "./types";
 
 const defaultResolveAssetUrl: AssetUrlResolver = (src) => src;
 
+export interface LeadingHeadingSplit {
+  /** Leading ATX level-1 heading line (e.g. `"# Title"`), or `null` if absent. */
+  heading: string | null;
+  /** Remaining Markdown body with blank lines right after the leading H1 removed. */
+  body: string;
+}
+
+/**
+ * Splits an optional leading ATX level-1 heading (`# ...`) from a Markdown body.
+ * Leading blank lines before the `# ` line are ignored; `##` (H2+) and `#tag`
+ * without whitespace are never treated as a document title heading.
+ */
+export function splitLeadingHeading(markdown: string): LeadingHeadingSplit {
+  const normalized = markdown.replace(/\r\n/g, "\n");
+  const lines = normalized.split("\n");
+  let i = 0;
+  while (i < lines.length && lines[i].trim() === "") {
+    i += 1;
+  }
+  if (i >= lines.length) {
+    return { heading: null, body: normalized };
+  }
+  const firstLine = lines[i].trim();
+  if (!/^#\s+.+$/.test(firstLine)) {
+    return { heading: null, body: normalized };
+  }
+  i += 1;
+  while (i < lines.length && lines[i].trim() === "") {
+    i += 1;
+  }
+  return {
+    heading: firstLine,
+    body: lines.slice(i).join("\n"),
+  };
+}
+
+/**
+ * Reattaches a previously split leading ATX H1 heading to an edited body so
+ * saving never removes the document's original `# Title` from disk.
+ */
+export function joinLeadingHeading(heading: string | null, body: string): string {
+  if (!heading) return body;
+  const trimmedBody = body.replace(/^\n+/, "");
+  if (!trimmedBody.trim()) {
+    return `${heading}\n`;
+  }
+  const normalizedBody = trimmedBody.endsWith("\n") ? trimmedBody : `${trimmedBody}\n`;
+  return `${heading}\n\n${normalizedBody}`;
+}
+
 /**
  * Parses clean human/Agent Markdown into Tiptap v3 ProseMirror JSONContent.
  * Preserves headings, lists, task lists, blockquotes, fenced code, GFM tables,

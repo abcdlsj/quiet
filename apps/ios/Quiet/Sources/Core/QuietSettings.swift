@@ -108,6 +108,10 @@ final class QuietSettings {
         didSet { defaults.set(contentLeading, forKey: "quiet.ios.contentLeading") }
     }
 
+    var hideMarkdownTitle: Bool {
+        didSet { defaults.set(hideMarkdownTitle, forKey: "quiet.ios.hideMarkdownTitle") }
+    }
+
     var workspaceBookmark: Data? {
         didSet { defaults.set(workspaceBookmark, forKey: "quiet.ios.workspaceBookmark") }
     }
@@ -136,6 +140,12 @@ final class QuietSettings {
 
         let storedLeading = UserDefaults.standard.double(forKey: "quiet.ios.contentLeading")
         self.contentLeading = storedLeading > 0 ? storedLeading : 1.72
+
+        if UserDefaults.standard.object(forKey: "quiet.ios.hideMarkdownTitle") == nil {
+            self.hideMarkdownTitle = true
+        } else {
+            self.hideMarkdownTitle = UserDefaults.standard.bool(forKey: "quiet.ios.hideMarkdownTitle")
+        }
 
         self.workspaceBookmark = UserDefaults.standard.data(forKey: "quiet.ios.workspaceBookmark")
     }

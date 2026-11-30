@@ -13,6 +13,7 @@ import {
   type PageDisplay,
 } from "../settings/pageDisplay";
 import { PageOptionsMenu } from "./PageOptionsMenu";
+import { useHideMarkdownTitle } from "../settings/markdownTitle";
 
 interface ExternalFileViewProps {
   /** Absolute path of a Markdown file outside the workspace. */
@@ -40,6 +41,7 @@ export function ExternalFileView({
   display: controlledDisplay,
   onChangeDisplay,
 }: ExternalFileViewProps) {
+  const hideMarkdownTitle = useHideMarkdownTitle();
   const [doc, setDoc] = useState<ExternalDocument | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   // App-local (never written into the user's file); see settings/pageDisplay.ts.
@@ -144,6 +146,7 @@ export function ExternalFileView({
             <EditorCanvas
               documentId={`external:${doc.path}`}
               markdown={doc.body_markdown}
+              hideLeadingHeading={hideMarkdownTitle}
               readOnly
               placeholder=""
               onOpenLink={openLink}

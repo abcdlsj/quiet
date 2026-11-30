@@ -32,8 +32,10 @@ import {
   toOpenableUrl,
 } from "./links";
 import {
+  joinLeadingHeading,
   markdownToTiptap,
   mergeExternalViewUpdates,
+  splitLeadingHeading,
   tiptapToMarkdown,
 } from "./markdown";
 import type { EditorCanvasHandle, EditorCanvasProps, PastedFileAsset } from "./types";
@@ -140,6 +142,7 @@ function inferAnyFileExt(file: File): string {
 export function EditorCanvas({
   documentId,
   markdown,
+  hideLeadingHeading = false,
   readOnly = false,
   compact = false,
   placeholder = "Start writing...",
@@ -208,53 +211,90 @@ export function EditorCanvas({
   readOnlyRef.current = readOnly;
   const openLinksOnTapRef = useRef(openLinksOnTap);
   openLinksOnTapRef.current = openLinksOnTap;
+  const hideLeadingHeadingRef = useRef(hideLeadingHeading);
+  hideLeadingHeadingRef.current = hideLeadingHeading;
+
+  const initialSplit = useMemo(
+    () =>
+      hideLeadingHeading
+        ? splitLeadingHeading(markdown)
+        : { heading: null, body: markdown },
+    // Initial document only; subsequent updates are synchronized explicitly below.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    []
+  );
+  // Preserves a stripped leading `# Title` line in memory so saves never delete it from disk.
+  const hiddenLeadingHeadingRef = useRef<string | null>(initialSplit.heading);
 
   // Tracks last markdown synchronized with disk/parent to distinguish self-updates
   // from external CLI / Agent updates.
   const lastSyncedDocIdRef = useRef(documentId);
   const lastSyncedMarkdownRef = useRef(markdown);
+  const lastSyncedHideLeadingHeadingRef = useRef(hideLeadingHeading);
   const suppressNextUpdateRef = useRef(false);
 
   const editorRef = useRef<ReturnType<typeof useEditor>>(null);
 
-  const applyExternalMarkdown = useCallback((externalMd: string) => {
-    const ed = editorRef.current;
-    if (!ed || ed.isDestroyed) return;
+  const serializeFullMarkdown = useCallback(
+    (ed: NonNullable<ReturnType<typeof useEditor>>): string => {
+      const visibleMd = tiptapToMarkdown(ed.getJSON());
+      return joinLeadingHeading(hiddenLeadingHeadingRef.current, visibleMd);
+    },
+    []
+  );
 
-    const currentLocalMd = tiptapToMarkdown(ed.getJSON());
-    const baseMd = lastSyncedMarkdownRef.current;
+  const applyExternalMarkdown = useCallback(
+    (externalMd: string) => {
+      const ed = editorRef.current;
+      if (!ed || ed.isDestroyed) return;
 
-    let nextMd = externalMd;
-    // If the user has unsaved local edits and only ` ```view ` blocks changed externally
-    // (e.g., `quiet upsert-view`), merge the view blocks surgically without clobbering prose.
-    if (currentLocalMd.trim() !== baseMd.trim()) {
-      const merged = mergeExternalViewUpdates(baseMd, currentLocalMd, externalMd);
-      if (merged !== null) {
-        nextMd = merged;
-      } else {
-        // External prose also changed while user is actively editing; avoid clobbering.
+      const currentLocalMd = serializeFullMarkdown(ed);
+      const baseMd = lastSyncedMarkdownRef.current;
+
+      let nextMd = externalMd;
+      // If the user has unsaved local edits and only ` ```view ` blocks changed externally
+      // (e.g., `quiet upsert-view`), merge the view blocks surgically without clobbering prose.
+      if (currentLocalMd.trim() !== baseMd.trim()) {
+        const merged = mergeExternalViewUpdates(baseMd, currentLocalMd, externalMd);
+        if (merged !== null) {
+          nextMd = merged;
+        } else {
+          // External prose also changed while user is actively editing; avoid clobbering.
+          return;
+        }
+      }
+
+      if (nextMd.trim() === currentLocalMd.trim()) {
+        lastSyncedMarkdownRef.current = externalMd;
         return;
       }
-    }
 
-    if (nextMd.trim() === currentLocalMd.trim()) {
+      const split = hideLeadingHeadingRef.current
+        ? splitLeadingHeading(nextMd)
+        : { heading: null, body: nextMd };
+      const currentVisibleMd = tiptapToMarkdown(ed.getJSON());
+      hiddenLeadingHeadingRef.current = split.heading;
       lastSyncedMarkdownRef.current = externalMd;
-      return;
-    }
 
-    const prevSelection = ed.state.selection;
-    suppressNextUpdateRef.current = true;
-    const nextDoc = markdownToTiptap(nextMd, resolveAssetUrlRef.current);
-    ed.commands.setContent(nextDoc, { emitUpdate: false });
-    try {
-      const clampedPos = Math.min(prevSelection.from, ed.state.doc.content.size);
-      ed.commands.setTextSelection(clampedPos);
-    } catch {
-      // Ignore selection restoration if document shrank drastically
-    }
-    suppressNextUpdateRef.current = false;
-    lastSyncedMarkdownRef.current = externalMd;
-  }, []);
+      // If only the hidden leading heading changed on disk, keep editor DOM & selection intact.
+      if (split.body.trim() === currentVisibleMd.trim()) {
+        return;
+      }
+
+      const prevSelection = ed.state.selection;
+      suppressNextUpdateRef.current = true;
+      const nextDoc = markdownToTiptap(split.body, resolveAssetUrlRef.current);
+      ed.commands.setContent(nextDoc, { emitUpdate: false });
+      try {
+        const clampedPos = Math.min(prevSelection.from, ed.state.doc.content.size);
+        ed.commands.setTextSelection(clampedPos);
+      } catch {
+        // Ignore selection restoration if document shrank drastically
+      }
+      suppressNextUpdateRef.current = false;
+    },
+    [serializeFullMarkdown]
+  );
 
   const imeController = useMemo(
     () =>
@@ -452,7 +492,7 @@ export function EditorCanvas({
   );
 
   const initialContent = useMemo(
-    () => markdownToTiptap(markdown, resolveAssetUrl),
+    () => markdownToTiptap(initialSplit.body, resolveAssetUrl),
     // Initial document only; subsequent updates are synchronized explicitly below.
     // eslint-disable-next-line react-hooks/exhaustive-deps
     []
@@ -478,7 +518,7 @@ export function EditorCanvas({
           queueMicrotask(() => {
             const ed = editorRef.current;
             if (!ed || ed.isDestroyed) return;
-            const latestMd = tiptapToMarkdown(ed.getJSON());
+            const latestMd = serializeFullMarkdown(ed);
             imeController.onCompositionEnd(latestMd);
             void view;
           });
@@ -508,7 +548,7 @@ export function EditorCanvas({
           if ((evt.metaKey || evt.ctrlKey) && evt.key === "Enter" && onSubmitShortcutRef.current) {
             evt.preventDefault();
             const ed = editorRef.current;
-            const latestMd = ed && !ed.isDestroyed ? tiptapToMarkdown(ed.getJSON()) : "";
+            const latestMd = ed && !ed.isDestroyed ? serializeFullMarkdown(ed) : "";
             onSubmitShortcutRef.current(latestMd);
             return true;
           }
@@ -637,7 +677,7 @@ export function EditorCanvas({
     onUpdate: ({ editor: ed }) => {
       if (suppressNextUpdateRef.current || readOnly) return;
       onTypingActivityRef.current?.();
-      const serialized = tiptapToMarkdown(ed.getJSON());
+      const serialized = serializeFullMarkdown(ed);
       onChangeRef.current?.(serialized);
       imeController.onLocalEdit(serialized);
     },
@@ -670,6 +710,11 @@ export function EditorCanvas({
           throw new Error("Editor is in active IME composition");
         }
       },
+      getMarkdown: () => {
+        const ed = editorRef.current;
+        if (!ed || ed.isDestroyed) return lastSyncedMarkdownRef.current;
+        return serializeFullMarkdown(ed);
+      },
       getSelection: () => {
         const ed = editorRef.current;
         if (!ed || ed.isDestroyed) return null;
@@ -692,7 +737,7 @@ export function EditorCanvas({
     return () => {
       onHandleReady(null);
     };
-  }, [imeController, onHandleReady]);
+  }, [imeController, onHandleReady, serializeFullMarkdown]);
 
   // Toggle editable state if readOnly prop changes.
   useEffect(() => {
@@ -701,7 +746,7 @@ export function EditorCanvas({
     }
   }, [editor, readOnly]);
 
-  // Synchronize document switches AND external CLI/Agent updates through the IME guard.
+  // Synchronize document switches, hideLeadingHeading toggles, AND external CLI/Agent updates.
   useEffect(() => {
     if (!editor || editor.isDestroyed) return;
 
@@ -710,20 +755,48 @@ export function EditorCanvas({
       imeController.reset();
       lastSyncedDocIdRef.current = documentId;
       lastSyncedMarkdownRef.current = markdown;
+      lastSyncedHideLeadingHeadingRef.current = hideLeadingHeading;
+
+      const split = hideLeadingHeading
+        ? splitLeadingHeading(markdown)
+        : { heading: null, body: markdown };
+      hiddenLeadingHeadingRef.current = split.heading;
 
       suppressNextUpdateRef.current = true;
       editor.commands.setContent(
-        markdownToTiptap(markdown, resolveAssetUrlRef.current),
+        markdownToTiptap(split.body, resolveAssetUrlRef.current),
         { emitUpdate: false }
       );
       suppressNextUpdateRef.current = false;
       return;
     }
 
+    if (lastSyncedHideLeadingHeadingRef.current !== hideLeadingHeading) {
+      lastSyncedHideLeadingHeadingRef.current = hideLeadingHeading;
+      // Derive from the editor's current full markdown so unsaved edits are preserved.
+      const currentFullMd = serializeFullMarkdown(editor);
+      const split = hideLeadingHeading
+        ? splitLeadingHeading(currentFullMd)
+        : { heading: null, body: currentFullMd };
+      hiddenLeadingHeadingRef.current = split.heading;
+
+      suppressNextUpdateRef.current = true;
+      editor.commands.setContent(
+        markdownToTiptap(split.body, resolveAssetUrlRef.current),
+        { emitUpdate: false }
+      );
+      suppressNextUpdateRef.current = false;
+
+      if (markdown !== lastSyncedMarkdownRef.current) {
+        imeController.onExternalUpdate(markdown);
+      }
+      return;
+    }
+
     if (markdown !== lastSyncedMarkdownRef.current) {
       imeController.onExternalUpdate(markdown);
     }
-  }, [documentId, editor, imeController, markdown]);
+  }, [documentId, editor, hideLeadingHeading, imeController, markdown, serializeFullMarkdown]);
 
   // Track the link modifier (Cmd on macOS, Ctrl elsewhere) while the pointer rests.
   useEffect(() => {

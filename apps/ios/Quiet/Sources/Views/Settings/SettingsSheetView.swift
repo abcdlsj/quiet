@@ -69,6 +69,18 @@ struct SettingsSheetView: View {
                         }
                     }
                     .padding(.vertical, 4)
+
+                    Toggle(isOn: $settings.hideMarkdownTitle) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("Hide Markdown Title")
+                                .font(.system(size: 14, weight: .medium))
+                                .foregroundStyle(QuietPalette.inkPrimary)
+                            Text("Hide the leading # heading in the body since the title is shown above.")
+                                .font(.system(size: 12))
+                                .foregroundStyle(QuietPalette.inkSecondary)
+                        }
+                    }
+                    .tint(QuietPalette.inkPrimary)
                 }
 
                 // Typography

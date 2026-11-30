@@ -1,6 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { Editor } from "@tiptap/core";
-import { EditorCanvas, tiptapToMarkdown, type ViewQuerySpec } from "@quiet/editor-canvas";
+import {
+  EditorCanvas,
+  tiptapToMarkdown,
+  type EditorCanvasHandle,
+  type ViewQuerySpec,
+} from "@quiet/editor-canvas";
 
 interface SubpageSummary {
   id: string;
@@ -34,6 +39,7 @@ interface AppearancePayload {
   contentFont: string;
   contentSize: number;
   contentLeading: number;
+  hideMarkdownTitle?: boolean;
 }
 
 interface SelectionStatePayload {
@@ -108,8 +114,10 @@ export function MobileEditorApp() {
   const [doc, setDoc] = useState<LoadedDocumentPayload | null>(null);
   const [titleValue, setTitleValue] = useState("");
   const [liveCharCount, setLiveCharCount] = useState(0);
+  const [hideMarkdownTitle, setHideMarkdownTitle] = useState(true);
 
   const editorRef = useRef<Editor | null>(null);
+  const editorHandleRef = useRef<EditorCanvasHandle | null>(null);
   const titleAreaRef = useRef<HTMLTextAreaElement | null>(null);
   const docRef = useRef<LoadedDocumentPayload | null>(null);
   const titleRef = useRef("");
@@ -202,7 +210,7 @@ export function MobileEditorApp() {
       const active = docRef.current;
       const ed = editorRef.current;
       if (!active || !ed || ed.isDestroyed) return;
-      const md = tiptapToMarkdown(ed.getJSON());
+      const md = editorHandleRef.current?.getMarkdown() ?? tiptapToMarkdown(ed.getJSON());
       postToSwift("save", {
         documentId: active.id,
         markdown: md,
@@ -242,7 +250,13 @@ export function MobileEditorApp() {
         setDoc(null);
         setTitleValue("");
       },
-      applyAppearance: ({ theme, contentFont, contentSize, contentLeading }) => {
+      applyAppearance: ({
+        theme,
+        contentFont,
+        contentSize,
+        contentLeading,
+        hideMarkdownTitle: nextHideTitle,
+      }) => {
         const root = document.documentElement;
         root.setAttribute("data-theme", theme || "system");
         root.style.setProperty(
@@ -254,6 +268,9 @@ export function MobileEditorApp() {
           "--content-leading",
           String(Math.min(2.2, Math.max(1.4, contentLeading)))
         );
+        if (typeof nextHideTitle === "boolean") {
+          setHideMarkdownTitle(nextHideTitle);
+        }
       },
       resolveViewQuery: (requestId, rows) => {
         const resolve = pendingViewQueriesRef.current.get(requestId);
@@ -269,7 +286,7 @@ export function MobileEditorApp() {
           if (active && ed && !ed.isDestroyed) {
             postToSwift("save", {
               documentId: active.id,
-              markdown: tiptapToMarkdown(ed.getJSON()),
+              markdown: editorHandleRef.current?.getMarkdown() ?? tiptapToMarkdown(ed.getJSON()),
               title: titleRef.current,
             });
           }
@@ -429,6 +446,7 @@ export function MobileEditorApp() {
       <EditorCanvas
         documentId={doc.id}
         markdown={doc.markdown}
+        hideLeadingHeading={hideMarkdownTitle}
         readOnly={Boolean(doc.readOnly)}
         placeholder="Start writing…"
         saveDebounceMs={380}
@@ -439,6 +457,9 @@ export function MobileEditorApp() {
         onOpenLink={(url) => postToSwift("openExternalLink", { url })}
         onOpenInternalLink={(href) => postToSwift("openInternalLink", { href })}
         onEditorReady={handleEditorReady}
+        onHandleReady={(h) => {
+          editorHandleRef.current = h;
+        }}
         hideBubbleMenu
         openLinksOnTap
       />

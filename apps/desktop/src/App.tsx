@@ -100,6 +100,11 @@ import {
   type StartupPageSetting,
 } from "./settings/startupPage";
 import { loadTabsEnabled, saveTabsEnabled } from "./settings/tabs";
+import {
+  HideMarkdownTitleContext,
+  loadHideMarkdownTitle,
+  saveHideMarkdownTitle,
+} from "./settings/markdownTitle";
 import { loadViewMode, type ListViewMode } from "./utils/viewMode";
 
 const FIRST_PAINT_STREAM_LIMIT = 60;
@@ -187,6 +192,7 @@ export function App() {
     loadMetadataVisibility
   );
   const [tabsEnabled, setTabsEnabled] = useState<boolean>(loadTabsEnabled);
+  const [hideMarkdownTitle, setHideMarkdownTitle] = useState<boolean>(loadHideMarkdownTitle);
   const [startupPage, setStartupPage] = useState<StartupPageSetting>(loadLastStartupPage);
   const [streamViewMode, setStreamViewMode] = useState<ListViewMode>(() => loadViewMode("stream"));
   const [pendingDelete, setPendingDelete] = useState<{
@@ -350,6 +356,11 @@ export function App() {
   useEffect(() => {
     saveTabsEnabled(tabsEnabled);
   }, [tabsEnabled]);
+
+  // Persist hide leading Markdown title toggle (Settings → Appearance).
+  useEffect(() => {
+    saveHideMarkdownTitle(hideMarkdownTitle);
+  }, [hideMarkdownTitle]);
 
   // Keep external file display options synced with the active external path.
   useEffect(() => {
@@ -1596,6 +1607,7 @@ export function App() {
     <FeedNameContext.Provider value={feedName}>
       <DateFormatContext.Provider value={dateFormat}>
       <MetadataVisibilityContext.Provider value={metadataVisibility}>
+      <HideMarkdownTitleContext.Provider value={hideMarkdownTitle}>
       <div className="app-shell">
         <div ref={themeFadeRef} className="theme-fade" aria-hidden="true" />
         {/* Left edge hover trigger for Notion Peek Sidebar when collapsed */}
@@ -1902,6 +1914,7 @@ export function App() {
           dateFormat={dateFormat}
           metadataVisibility={metadataVisibility}
           tabsEnabled={tabsEnabled}
+          hideMarkdownTitle={hideMarkdownTitle}
           startupPage={startupPage}
           pageTree={pageTree}
           onChangeTheme={changeTheme}
@@ -1910,6 +1923,7 @@ export function App() {
           onChangeDateFormat={setDateFormat}
           onChangeMetadataVisibility={setMetadataVisibility}
           onChangeTabsEnabled={handleChangeTabsEnabled}
+          onChangeHideMarkdownTitle={setHideMarkdownTitle}
           onChangeStartupPage={handleChangeStartupPage}
           onClose={() => setSettingsOpen(false)}
           updateStatus={updateStatus}
@@ -1998,6 +2012,7 @@ export function App() {
           </div>
         )}
       </div>
+      </HideMarkdownTitleContext.Provider>
       </MetadataVisibilityContext.Provider>
       </DateFormatContext.Provider>
     </FeedNameContext.Provider>
