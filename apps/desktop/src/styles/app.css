@@ -104,7 +104,7 @@ kbd {
   display: flex;
   align-items: center;
   justify-content: flex-end;
-  padding: 0 10px 0 78px;
+  padding: 0 10px 0 86px;
   flex-shrink: 0;
 }
 
@@ -995,7 +995,7 @@ kbd {
 }
 
 .canvas-expand-sidebar-btn {
-  margin-left: 72px;
+  margin-left: 74px;
 }
 
 .canvas-back-btn {

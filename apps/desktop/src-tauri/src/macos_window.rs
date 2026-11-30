@@ -1,8 +1,214 @@
-use objc2::runtime::{AnyClass, AnyObject, Bool, MessageReceiver};
-use objc2::{msg_send, sel, MainThreadMarker};
-use objc2_app_kit::{NSApplication, NSView, NSWindow};
-use objc2_foundation::NSString;
+use objc2::ffi::{
+    objc_getAssociatedObject, objc_setAssociatedObject, OBJC_ASSOCIATION_RETAIN_NONATOMIC,
+};
+use objc2::rc::Retained;
+use objc2::runtime::{AnyClass, AnyObject, Bool, MessageReceiver, NSObject};
+use objc2::{define_class, msg_send, sel, DefinedClass, MainThreadMarker, MainThreadOnly};
+use objc2_app_kit::{NSApplication, NSView, NSWindow, NSWindowButton, NSWindowStyleMask};
+use objc2_foundation::{NSNotification, NSNotificationCenter, NSString};
+use std::cell::Cell;
+use std::ffi::c_void;
 use tauri::WebviewWindow;
+
+const QUIET_HEADER_HEIGHT: f64 = 40.0;
+const QUIET_TRAFFIC_LIGHT_LEFT: f64 = 14.0;
+
+static TRAFFIC_LIGHT_KEEPER_KEY: u8 = 0;
+
+struct TrafficLightKeeperIvars {
+    window: *const NSWindow, // non-owning; associated object is released when window deallocates
+    header_height: f64,
+    left_inset: f64,
+    applying: Cell<bool>,
+}
+
+define_class!(
+    #[unsafe(super(NSObject))]
+    #[thread_kind = MainThreadOnly]
+    #[ivars = TrafficLightKeeperIvars]
+    #[name = "QuietTrafficLightKeeper"]
+    struct QuietTrafficLightKeeper;
+
+    impl QuietTrafficLightKeeper {
+        #[unsafe(method(realign:))]
+        fn realign(&self, _note: Option<&NSNotification>) {
+            self.realign_now();
+        }
+    }
+);
+
+impl Drop for QuietTrafficLightKeeper {
+    fn drop(&mut self) {
+        let nc = NSNotificationCenter::defaultCenter();
+        unsafe {
+            nc.removeObserver(self);
+        }
+    }
+}
+
+impl QuietTrafficLightKeeper {
+    fn new(
+        mtm: MainThreadMarker,
+        window: &NSWindow,
+        header_height: f64,
+        left_inset: f64,
+    ) -> Retained<Self> {
+        let this = mtm.alloc::<Self>().set_ivars(TrafficLightKeeperIvars {
+            window: window as *const NSWindow,
+            header_height,
+            left_inset,
+            applying: Cell::new(false),
+        });
+        let keeper: Retained<Self> = unsafe { msg_send![super(this), init] };
+
+        let nc = NSNotificationCenter::defaultCenter();
+        let names = [
+            "NSWindowDidResizeNotification",
+            "NSWindowDidEndLiveResizeNotification",
+            "NSWindowDidBecomeKeyNotification",
+            "NSWindowDidResignKeyNotification",
+            "NSWindowDidExitFullScreenNotification",
+            "NSWindowDidDeminiaturizeNotification",
+        ];
+        let win_obj: &AnyObject = window;
+        for name in names {
+            let ns_name = NSString::from_str(name);
+            unsafe {
+                nc.addObserver_selector_name_object(
+                    &keeper,
+                    sel!(realign:),
+                    Some(&ns_name),
+                    Some(win_obj),
+                );
+            }
+        }
+        if let Some(container) = window
+            .standardWindowButton(NSWindowButton::CloseButton)
+            .and_then(|b| unsafe { b.superview() })
+            .and_then(|tb| unsafe { tb.superview() })
+        {
+            container.setPostsFrameChangedNotifications(true);
+            let container_obj: &AnyObject = &container;
+            let frame_note = NSString::from_str("NSViewFrameDidChangeNotification");
+            unsafe {
+                nc.addObserver_selector_name_object(
+                    &keeper,
+                    sel!(realign:),
+                    Some(&frame_note),
+                    Some(container_obj),
+                );
+            }
+        }
+        keeper.realign_now();
+        keeper
+    }
+
+    fn realign_now(&self) {
+        let ivars = self.ivars();
+        if ivars.applying.get() || ivars.window.is_null() {
+            return;
+        }
+        ivars.applying.set(true);
+        // SAFETY: Keeper is retained as an associated object on `window` and dropped on dealloc.
+        let win: &NSWindow = unsafe { &*ivars.window };
+        align_traffic_lights_on_window(win, ivars.header_height, ivars.left_inset);
+        ivars.applying.set(false);
+    }
+}
+
+/// Centers native traffic lights vertically on `header_height` without attaching an `NSToolbar`
+/// (which inflates window corner radius on macOS 26 Tahoe).
+fn align_traffic_lights_on_window(window: &NSWindow, header_height: f64, left_inset: f64) -> bool {
+    let mask = window.styleMask();
+    if !mask.contains(NSWindowStyleMask::Titled) || mask.contains(NSWindowStyleMask::FullScreen) {
+        return false;
+    }
+    let (Some(close_btn), Some(mini_btn), Some(zoom_btn)) = (
+        window.standardWindowButton(NSWindowButton::CloseButton),
+        window.standardWindowButton(NSWindowButton::MiniaturizeButton),
+        window.standardWindowButton(NSWindowButton::ZoomButton),
+    ) else {
+        return false;
+    };
+    let Some(titlebar_view) = (unsafe { close_btn.superview() }) else {
+        return false;
+    };
+    let Some(container) = (unsafe { titlebar_view.superview() }) else {
+        return false;
+    };
+    let Some(theme_frame) = (unsafe { container.superview() }) else {
+        return false;
+    };
+
+    let mut c_frame = container.frame();
+    let tf_bounds = theme_frame.bounds();
+    let close_frame = close_btn.frame();
+    if c_frame.size.height <= 0.0 || close_frame.size.height <= 0.0 {
+        return false;
+    }
+
+    // Keep container flush with the top of NSThemeFrame so _NSTitlebarDecorationView never
+    // draws a second offset border line while expanding hover tracking across the full header.
+    let target_origin_y = tf_bounds.size.height - header_height;
+    if (c_frame.origin.y - target_origin_y).abs() > 0.5
+        || (c_frame.size.height - header_height).abs() > 0.5
+    {
+        c_frame.origin.y = target_origin_y;
+        c_frame.size.height = header_height;
+        container.setFrame(c_frame);
+    }
+
+    let tb_bounds = titlebar_view.bounds();
+    let top_inset = ((header_height - close_frame.size.height) / 2.0).round();
+    let target_y = (tb_bounds.size.height - top_inset - close_frame.size.height).round();
+    let raw_pitch = mini_btn.frame().origin.x - close_frame.origin.x;
+    let pitch = if raw_pitch > 0.0 { raw_pitch } else { 20.0 };
+
+    for (i, btn) in [close_btn, mini_btn, zoom_btn].into_iter().enumerate() {
+        let mut bf = btn.frame();
+        let target_x = left_inset + pitch * (i as f64);
+        if (bf.origin.x - target_x).abs() > 0.5 || (bf.origin.y - target_y).abs() > 0.5 {
+            bf.origin.x = target_x;
+            bf.origin.y = target_y;
+            btn.setFrame(bf);
+        }
+    }
+    true
+}
+
+fn install_traffic_light_keeper(
+    mtm: MainThreadMarker,
+    window: &NSWindow,
+    header_height: f64,
+    left_inset: f64,
+) -> bool {
+    if !window.styleMask().contains(NSWindowStyleMask::Titled)
+        || window
+            .standardWindowButton(NSWindowButton::CloseButton)
+            .is_none()
+    {
+        return false;
+    }
+    let win_ptr = (window as *const NSWindow) as *mut AnyObject;
+    let key_ptr = &raw const TRAFFIC_LIGHT_KEEPER_KEY as *const c_void;
+    let existing = unsafe { objc_getAssociatedObject(win_ptr, key_ptr) };
+    if !existing.is_null() {
+        let keeper: &QuietTrafficLightKeeper =
+            unsafe { &*(existing as *const QuietTrafficLightKeeper) };
+        keeper.realign_now();
+        return true;
+    }
+    let keeper = QuietTrafficLightKeeper::new(mtm, window, header_height, left_inset);
+    unsafe {
+        objc_setAssociatedObject(
+            win_ptr,
+            key_ptr,
+            Retained::as_ptr(&keeper) as *mut AnyObject,
+            OBJC_ASSOCIATION_RETAIN_NONATOMIC,
+        );
+    }
+    true
+}
 
 /// Activates Quiet on macOS, preferring macOS 14+ Cooperative Activation `[NSApp activate]`
 /// so activation yields granted by launchers (Beck / Raycast / Spotlight) or Dock reopen are
@@ -21,7 +227,8 @@ fn activate_application(mtm: MainThreadMarker) {
 }
 
 /// Unlocks native 120Hz ProMotion rendering on every `WKWebView` inside `window`
-/// (disabling WebKit's default 60fps cap) and suppresses browser back/forward swipe gestures.
+/// (disabling WebKit's default 60fps cap), suppresses browser back/forward swipe gestures,
+/// and installs the traffic-light alignment keeper for Quiet's 40px overlay titlebar.
 pub fn configure_webview_120hz(window: &WebviewWindow) {
     let win_handle = window.clone();
     let _ = window.run_on_main_thread(move || {
@@ -33,6 +240,9 @@ pub fn configure_webview_120hz(window: &WebviewWindow) {
         }
         // SAFETY: Valid NSWindow pointer owned by Tauri on the macOS main thread.
         let ns_window: &NSWindow = unsafe { &*(raw_window as *const NSWindow) };
+        if let Some(mtm) = MainThreadMarker::new() {
+            install_traffic_light_keeper(mtm, ns_window, QUIET_HEADER_HEIGHT, QUIET_TRAFFIC_LIGHT_LEFT);
+        }
         let Some(content_view) = ns_window.contentView() else {
             return;
         };
@@ -53,6 +263,12 @@ pub fn activate_and_focus_window(window: &WebviewWindow, follow_up_ms: Option<u6
         if let Ok(raw_window) = win_handle.ns_window() {
             if !raw_window.is_null() {
                 let ns_window: &NSWindow = unsafe { &*(raw_window as *const NSWindow) };
+                install_traffic_light_keeper(
+                    mtm,
+                    ns_window,
+                    QUIET_HEADER_HEIGHT,
+                    QUIET_TRAFFIC_LIGHT_LEFT,
+                );
                 ns_window.makeKeyAndOrderFront(None);
             }
         }
@@ -219,5 +435,85 @@ mod tests {
             unsafe { msg_send![win_cls, instancesRespondToSelector: sel!(makeKeyAndOrderFront:)] };
         assert!(has_activate || has_legacy);
         assert!(win_ok);
+    }
+
+    #[test]
+    fn traffic_light_keeper_aligns_and_survives_resize() {
+        use objc2::ClassType;
+        use objc2_app_kit::{NSBackingStoreType, NSWindowTitleVisibility};
+        use objc2_foundation::{NSPoint, NSRect, NSSize};
+
+        let Some(mtm) = MainThreadMarker::new() else {
+            // Run with `--test-threads=1` to execute AppKit window assertions on the main thread.
+            let _ = QuietTrafficLightKeeper::class();
+            return;
+        };
+
+        let mask = NSWindowStyleMask::Titled
+            | NSWindowStyleMask::Closable
+            | NSWindowStyleMask::Miniaturizable
+            | NSWindowStyleMask::Resizable
+            | NSWindowStyleMask::FullSizeContentView;
+        let window = unsafe {
+            NSWindow::initWithContentRect_styleMask_backing_defer(
+                mtm.alloc(),
+                NSRect::new(NSPoint::new(0.0, 0.0), NSSize::new(1180.0, 780.0)),
+                mask,
+                NSBackingStoreType::Buffered,
+                false,
+            )
+        };
+        window.setTitlebarAppearsTransparent(true);
+        window.setTitleVisibility(NSWindowTitleVisibility::Hidden);
+        window.layoutIfNeeded();
+
+        assert!(install_traffic_light_keeper(
+            mtm,
+            &window,
+            QUIET_HEADER_HEIGHT,
+            QUIET_TRAFFIC_LIGHT_LEFT
+        ));
+
+        let close_btn = window
+            .standardWindowButton(NSWindowButton::CloseButton)
+            .expect("close button");
+        let mini_btn = window
+            .standardWindowButton(NSWindowButton::MiniaturizeButton)
+            .expect("mini button");
+        let container = unsafe { close_btn.superview().unwrap().superview().unwrap() };
+        let theme_frame = unsafe { container.superview().unwrap() };
+
+        let top_gap = theme_frame.bounds().size.height
+            - (container.frame().origin.y + container.frame().size.height);
+        assert!(top_gap.abs() <= 0.5, "container top gap={top_gap}");
+
+        let btn_in_win = close_btn.convertRect_toView(close_btn.bounds(), None);
+        let center_y =
+            window.frame().size.height - (btn_in_win.origin.y + btn_in_win.size.height / 2.0);
+        assert!(
+            (center_y - 20.0).abs() <= 0.5,
+            "expected center_y ~20pt for 40px header, got {center_y}"
+        );
+        assert!(
+            (btn_in_win.origin.x - QUIET_TRAFFIC_LIGHT_LEFT).abs() <= 0.5,
+            "expected left ~14pt, got {}",
+            btn_in_win.origin.x
+        );
+        let pitch = mini_btn.frame().origin.x - close_btn.frame().origin.x;
+        assert!((19.0..=25.0).contains(&pitch), "unexpected pitch={pitch}");
+
+        // Resize window and confirm keeper preserves alignment.
+        window.setFrame_display(
+            NSRect::new(NSPoint::new(0.0, 0.0), NSSize::new(900.0, 640.0)),
+            false,
+        );
+        window.layoutIfNeeded();
+        let after_in_win = close_btn.convertRect_toView(close_btn.bounds(), None);
+        let after_center_y =
+            window.frame().size.height - (after_in_win.origin.y + after_in_win.size.height / 2.0);
+        assert!(
+            (after_center_y - 20.0).abs() <= 0.5,
+            "expected keeper to preserve center_y ~20pt after resize, got {after_center_y}"
+        );
     }
 }
