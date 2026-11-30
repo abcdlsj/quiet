@@ -333,3 +333,25 @@ describe("Settings sync section", () => {
     });
   });
 });
+
+describe("Settings typography preview language", () => {
+  it("renders Lu Xun when system language is Chinese and Pride and Prejudice for English", () => {
+    const spy = vi.spyOn(window.navigator, "languages", "get");
+    try {
+      spy.mockReturnValue(["zh-Hans-CN", "en-US"]);
+      renderSettings("Thread");
+      const zhPreview = screen.getByLabelText("Content preview");
+      expect(zhPreview.textContent).toContain("呐喊");
+      expect(zhPreview.textContent).toContain("我在年青时候也曾经做过许多梦");
+
+      cleanup();
+      spy.mockReturnValue(["en-US", "zh-Hans-CN"]);
+      renderSettings("Thread");
+      const enPreview = screen.getByLabelText("Content preview");
+      expect(enPreview.textContent).toContain("Pride and Prejudice");
+      expect(enPreview.textContent).toContain("truth universally acknowledged");
+    } finally {
+      spy.mockRestore();
+    }
+  });
+});

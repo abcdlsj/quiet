@@ -107,12 +107,13 @@ struct SettingsSheetView: View {
                             .tint(QuietPalette.inkPrimary)
                     }
 
-                    // Live bilingual typography preview
+                    // Live locale-aware typography preview (Lu Xun for Chinese, Jane Austen for English)
+                    let preview = Self.typographyPreviewSample()
                     VStack(alignment: .leading, spacing: 6) {
-                        Text("呐喊 · Preview")
+                        Text(preview.title)
                             .font(.system(size: 13, weight: .semibold))
                             .foregroundStyle(QuietPalette.inkSecondary)
-                        Text("我在年青时候也曾经做过许多梦，后来大半忘却了。Quiet keeps every word as clean Markdown on disk.")
+                        Text(preview.body)
                             .font(settings.contentFont.swiftUIFont(size: CGFloat(settings.contentSize)))
                             .lineSpacing(max(2, CGFloat(settings.contentSize) * CGFloat(settings.contentLeading - 1.25)))
                             .foregroundStyle(QuietPalette.inkPrimary)
@@ -351,6 +352,31 @@ struct SettingsSheetView: View {
             SyncQRScannerSheet { uri in
                 Task { _ = await store.importSyncPairing(uri: uri) }
             }
+        }
+    }
+
+    private static func typographyPreviewSample() -> (title: String, body: String) {
+        let primary = (Locale.preferredLanguages.first ?? Locale.current.identifier)
+            .lowercased()
+            .split(whereSeparator: { $0 == "-" || $0 == "_" })
+            .first
+            .map(String.init) ?? ""
+        switch primary {
+        case "zh":
+            return (
+                "呐喊 · Preview",
+                "我在年青时候也曾经做过许多梦，后来大半忘却了，但自己也并不以为可惜。所谓回忆者，虽说可以使人欢欣，有时也不免使人寂寞。"
+            )
+        case "ja":
+            return (
+                "吾輩は猫である · Preview",
+                "吾輩は猫である。名前はまだ無い。どこで生れたかとんと見当がつかぬ。何でも薄暗いじめじめした所でニャーニャー泣いていた事だけは記憶している。"
+            )
+        default:
+            return (
+                "Pride and Prejudice · Preview",
+                "It is a truth universally acknowledged, that a single man in possession of a good fortune, must be in want of a wife. However little known the feelings or views of such a man may be on his first entering a neighbourhood, this truth is well fixed."
+            )
         }
     }
 
