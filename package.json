@@ -1,6 +1,6 @@
 {
   "name": "quiet",
-  "version": "0.5.4",
+  "version": "0.5.5",
   "private": true,
   "description": "Local-first personal writing and knowledge system",
   "scripts": {
