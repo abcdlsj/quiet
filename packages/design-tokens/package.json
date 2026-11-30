@@ -1,6 +1,6 @@
 {
   "name": "@quiet/design-tokens",
-  "version": "0.5.3",
+  "version": "0.5.4",
   "private": true,
   "exports": {
     "./tokens.css": "./tokens.css"
