@@ -33,7 +33,9 @@ targets:
         buildPhase: resources
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: app.quiet.ios
+        # app.quiet.ios is already taken in the Apple developer portal, so free
+        # personal-team builds must use a team-unique identifier.
+        PRODUCT_BUNDLE_IDENTIFIER: app.quiet.ios.abcdlsj
         PRODUCT_NAME: Quiet
         INFOPLIST_FILE: Quiet/Info.plist
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
