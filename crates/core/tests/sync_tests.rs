@@ -527,3 +527,52 @@ fn pairing_prunes_untouched_starter_docs_but_preserves_user_edits_and_new_notes(
     assert!(ws_mac.search("参考文档里记的笔记", 10).unwrap().len() == 1);
     assert!(ws_mac.search("欢迎使用 Quiet", 10).unwrap().is_empty());
 }
+
+#[test]
+fn ios_container_uuid_rotation_keeps_stable_state_dir() {
+    use std::path::Path;
+
+    let first = Path::new(
+        "/private/var/mobile/Containers/Data/Application/11111111-2222-3333-4444-555555555555/Documents/Quiet",
+    );
+    let second = Path::new(
+        "/private/var/mobile/Containers/Data/Application/AAAAAAAA-BBBB-CCCC-DDDD-EEEEEEEEEEEE/Documents/Quiet",
+    );
+    let other_subpath = Path::new(
+        "/private/var/mobile/Containers/Data/Application/AAAAAAAA-BBBB-CCCC-DDDD-EEEEEEEEEEEE/Documents/Work",
+    );
+
+    assert_eq!(
+        quiet_core::resolve_workspace_state_dir(first),
+        quiet_core::resolve_workspace_state_dir(second),
+    );
+    assert_ne!(
+        quiet_core::resolve_workspace_state_dir(first),
+        quiet_core::resolve_workspace_state_dir(other_subpath),
+    );
+}
+
+#[test]
+fn ensure_asset_available_falls_back_to_content_addressed_blob_without_state_entry() {
+    let dir_a = TempDir::new().unwrap();
+    let dir_b = TempDir::new().unwrap();
+    let ws_a = Workspace::open(dir_a.path()).unwrap();
+    let ws_b = Workspace::open(dir_b.path()).unwrap();
+
+    let transport = InMemoryTransport::new();
+    let key = generate_encryption_key();
+    let cfg_a = test_config("mac01", "Mac", Some(key.clone()), MediaSyncPolicy::Eager);
+    let cfg_b = test_config("ios01", "iPhone", Some(key), MediaSyncPolicy::OnDemand);
+
+    let png_bytes = b"\x89PNG\r\n\x1a\nfallback-on-demand-image-bytes".to_vec();
+    let asset = ws_a.save_binary_asset(&png_bytes, "png").unwrap();
+    ws_a.sync_with_transport(&transport, &cfg_a, &SyncOptions::default())
+        .unwrap();
+
+    // Even before ws_b has run a sync cycle (so `state.json` has no `remote_assets`),
+    // fetching a canonical `assets/<shard>/<hash>.<ext>` succeeds with BLAKE3 verification.
+    let fetched = ws_b
+        .ensure_asset_available_with_transport(&asset.rel_path, &transport, &cfg_b)
+        .unwrap();
+    assert_eq!(fs::read(&fetched).unwrap(), png_bytes);
+}

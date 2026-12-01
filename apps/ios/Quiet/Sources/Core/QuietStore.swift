@@ -686,18 +686,6 @@ final class QuietStore {
         }
     }
 
-    func loadSampleData() async {
-        guard let client else { return }
-        do {
-            try await client.seedSampleWorkspace()
-            await refreshAll()
-            QuietHaptics.success()
-            showToast("Sample notes added")
-        } catch {
-            showToast(error.localizedDescription)
-        }
-    }
-
     func openDocument(_ id: String, kind: DocumentKind? = nil) {
         let route = QuietRoute.document(id: id)
         if activeTab == .thread {

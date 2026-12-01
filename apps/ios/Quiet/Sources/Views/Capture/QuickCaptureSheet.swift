@@ -105,9 +105,13 @@ struct QuickCaptureSheet: View {
                             HStack(spacing: 8) {
                                 ForEach(attachments) { item in
                                     ZStack(alignment: .topTrailing) {
-                                        Image(uiImage: item.thumbnail)
-                                            .resizable()
-                                            .scaledToFill()
+                                        QuietPalette.bgSurface
+                                            .overlay {
+                                                Image(uiImage: item.thumbnail)
+                                                    .resizable()
+                                                    .scaledToFill()
+                                            }
+                                            .clipped()
                                             .frame(width: 72, height: 72)
                                             .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
 

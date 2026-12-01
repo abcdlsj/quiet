@@ -122,6 +122,7 @@ struct ThreadImageStrip: View {
                     AsyncWorkspaceThumbnail(relPath: rel)
                         .frame(width: imagePaths.count == 1 ? 220 : 124, height: 112)
                         .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+                        .contentShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
                         .overlay(
                             RoundedRectangle(cornerRadius: 8, style: .continuous)
                                 .stroke(QuietPalette.hairline, lineWidth: 0.5)
@@ -129,6 +130,7 @@ struct ThreadImageStrip: View {
                 }
             }
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
 
@@ -139,42 +141,61 @@ struct AsyncWorkspaceThumbnail: View {
     @State private var isLoading = false
 
     private var reloadKey: String {
-        // Retry automatically after a sync finishes if the thumbnail was still missing.
-        "\(relPath)|\(image == nil ? (store.syncStatus?.lastSyncMs ?? 0) : 0)"
+        // Retry automatically when sync is configured or completes if the thumbnail was missing.
+        let syncConfigured = (store.syncStatus?.configured ?? false) ? 1 : 0
+        let lastSync = image == nil ? (store.syncStatus?.lastSyncMs ?? 0) : 0
+        return "\(relPath)|\(syncConfigured)|\(lastSync)"
+    }
+
+    private func usesFitMode(for uiImage: UIImage) -> Bool {
+        let w = uiImage.size.width
+        let h = uiImage.size.height
+        guard w > 0, h > 0 else { return false }
+        let ratio = w / h
+        // Keep ultra-wide strips (e.g. single-line code/banner captures) and tall strips
+        // readable inside the bounded thumbnail box instead of over-cropping with scaledToFill.
+        return ratio > 2.6 || ratio < 0.38
     }
 
     var body: some View {
-        Group {
-            if let image {
-                Image(uiImage: image)
-                    .resizable()
-                    .scaledToFill()
-                    .transition(.opacity)
-            } else {
-                Rectangle()
-                    .fill(QuietPalette.bgSurface)
-                    .overlay {
-                        if isLoading {
-                            ProgressView()
-                                .controlSize(.small)
-                                .tint(QuietPalette.inkMuted)
-                        } else {
-                            Image(systemName: "photo")
-                                .font(.system(size: 16))
-                                .foregroundStyle(QuietPalette.inkMuted)
-                        }
+        // Use a fixed-size surface base with the image in `.overlay` + `.clipped()` so the
+        // decoded UIImage's intrinsic aspect ratio can never expand parent HStack/Grid layout.
+        QuietPalette.bgSurface
+            .overlay {
+                if let image {
+                    if usesFitMode(for: image) {
+                        Image(uiImage: image)
+                            .resizable()
+                            .scaledToFit()
+                            .padding(4)
+                            .transition(.opacity)
+                    } else {
+                        Image(uiImage: image)
+                            .resizable()
+                            .scaledToFill()
+                            .transition(.opacity)
                     }
+                } else if isLoading {
+                    ProgressView()
+                        .controlSize(.small)
+                        .tint(QuietPalette.inkMuted)
+                } else {
+                    Image(systemName: "photo")
+                        .font(.system(size: 16))
+                        .foregroundStyle(QuietPalette.inkMuted)
+                }
             }
-        }
-        .animation(.easeOut(duration: 0.18), value: image != nil)
-        .task(id: reloadKey) {
-            guard image == nil, let client = store.client else { return }
-            isLoading = true
-            let loaded = await QuietAssetImageCache.shared.image(for: relPath, client: client)
-            isLoading = false
-            if let loaded {
-                self.image = loaded
+            .clipped()
+            .contentShape(Rectangle())
+            .animation(.easeOut(duration: 0.18), value: image != nil)
+            .task(id: reloadKey) {
+                guard image == nil, let client = store.client else { return }
+                isLoading = true
+                let loaded = await QuietAssetImageCache.shared.image(for: relPath, client: client)
+                isLoading = false
+                if let loaded {
+                    self.image = loaded
+                }
             }
-        }
     }
 }

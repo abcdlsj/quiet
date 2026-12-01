@@ -377,11 +377,6 @@ final class QuietCoreClient: @unchecked Sendable {
         let res: Res = try await call("seed_starter_workspace")
         return res.seeded
     }
-
-    func seedSampleWorkspace() async throws {
-        struct Res: Decodable { let stream_count: Int; let page_count: Int }
-        let _: Res = try await call("seed_sample_workspace")
-    }
 }
 
 /// Off-main-thread LRU thumbnail loader for Thread list & card grid previews.
@@ -416,11 +411,20 @@ actor QuietAssetImageCache {
 
         let task = Task.detached(priority: .utility) { () -> UIImage? in
             // Support remote HTTP(S) image URLs in Markdown notes.
-            if relPath.hasPrefix("https://") || relPath.hasPrefix("http://"),
-               let remoteURL = URL(string: relPath),
-               let (data, _) = try? await URLSession.shared.data(from: remoteURL)
-            {
-                return Self.decodeThumbnail(from: data, maxPixelSize: 640)
+            if relPath.hasPrefix("https://") || relPath.hasPrefix("http://") {
+                let remoteURL = URL(string: relPath)
+                    ?? relPath.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed).flatMap(URL.init(string:))
+                if let remoteURL {
+                    var req = URLRequest(url: remoteURL)
+                    req.timeoutInterval = 15
+                    if let (data, response) = try? await URLSession.shared.data(for: req),
+                       let http = response as? HTTPURLResponse,
+                       (200..<300).contains(http.statusCode)
+                    {
+                        return Self.decodeThumbnail(from: data, maxPixelSize: 640)
+                    }
+                }
+                return nil
             }
 
             // Fast path: already cached on local disk.

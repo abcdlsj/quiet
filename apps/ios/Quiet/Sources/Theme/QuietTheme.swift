@@ -34,6 +34,10 @@ enum QuietPalette {
     static let fabBg = dynamic(light: 0x37352F, dark: 0xE8E7E4)
     static let fabInk = dynamic(light: 0xFFFFFF, dark: 0x191919)
 
+    // Toggle "on" track: warm charcoal in light mode, Quiet calm green in dark mode
+    // so the white iOS switch thumb always keeps crisp contrast.
+    static let toggleOn = dynamic(light: 0x37352F, dark: 0x4A865F)
+
     // Search match highlight
     static let highlightBg = dynamic(light: 0xFEF3C7, dark: 0xD9730D, alphaLight: 1.0, alphaDark: 0.28)
     static let highlightInk = dynamic(light: 0x37352F, dark: 0xF3E8D8)

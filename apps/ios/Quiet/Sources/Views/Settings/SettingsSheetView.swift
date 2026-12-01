@@ -15,20 +15,30 @@ struct SettingsSheetView: View {
     @State private var syncDraft = S3SyncConfig.emptyR2()
     @State private var customFeedName = ""
 
+    private var canImportPairing: Bool {
+        !pairingURI.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+
+    private var canSaveManualSync: Bool {
+        !syncDraft.endpoint.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            && !syncDraft.bucket.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            && !syncDraft.accessKeyId.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            && !syncDraft.secretAccessKey.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+
     var body: some View {
         @Bindable var settings = store.settings
 
         NavigationStack {
             List {
                 // Appearance
-                Section("Appearance") {
+                Section {
                     Picker("Theme", selection: $settings.theme) {
                         ForEach(QuietThemeMode.allCases) { mode in
                             Text(mode.label).tag(mode)
                         }
                     }
                     .pickerStyle(.segmented)
-                    .listRowBackground(QuietPalette.bgElevated)
 
                     VStack(alignment: .leading, spacing: 8) {
                         Text("Feed Name")
@@ -42,30 +52,43 @@ struct SettingsSheetView: View {
                                 customFeedName = "Thread"
                             } label: {
                                 Text("Thread")
-                                    .font(.system(size: 13, weight: isDefault ? .semibold : .regular))
-                                    .foregroundStyle(isDefault ? QuietPalette.inkPrimary : QuietPalette.inkSecondary)
+                                    .font(.system(size: 13, weight: isDefault ? .semibold : .medium))
+                                    .foregroundStyle(isDefault ? QuietPalette.fabInk : QuietPalette.inkSecondary)
                                     .padding(.horizontal, 12)
-                                    .padding(.vertical, 6)
+                                    .padding(.vertical, 8)
                                     .background(
-                                        RoundedRectangle(cornerRadius: 7, style: .continuous)
-                                            .fill(isDefault ? QuietPalette.bgActive : QuietPalette.bgSurface)
+                                        RoundedRectangle(cornerRadius: 8, style: .continuous)
+                                            .fill(isDefault ? QuietPalette.fabBg : QuietPalette.bgSurface)
+                                    )
+                                    .overlay(
+                                        RoundedRectangle(cornerRadius: 8, style: .continuous)
+                                            .stroke(isDefault ? Color.clear : QuietPalette.hairline, lineWidth: 0.75)
                                     )
                             }
                             .buttonStyle(.plain)
 
-                            TextField("Custom name…", text: $customFeedName)
-                                .font(.system(size: 13.5))
-                                .textFieldStyle(.plain)
-                                .padding(.horizontal, 10)
-                                .padding(.vertical, 6)
-                                .background(
-                                    RoundedRectangle(cornerRadius: 7, style: .continuous)
-                                        .fill(QuietPalette.bgSurface)
-                                )
-                                .onSubmit {
-                                    let trimmed = customFeedName.trimmingCharacters(in: .whitespacesAndNewlines)
-                                    settings.feedName = trimmed.isEmpty ? "Thread" : trimmed
-                                }
+                            TextField(
+                                "",
+                                text: $customFeedName,
+                                prompt: Text("Custom name…").foregroundStyle(QuietPalette.inkMuted)
+                            )
+                            .font(.system(size: 13.5))
+                            .foregroundStyle(QuietPalette.inkPrimary)
+                            .tint(QuietPalette.inkPrimary)
+                            .textFieldStyle(.plain)
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 8)
+                            .background(
+                                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                                    .fill(QuietPalette.bgSurface)
+                            )
+                            .overlay(
+                                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                                    .stroke(QuietPalette.hairline, lineWidth: 0.75)
+                            )
+                            .onSubmit {
+                                commitFeedName()
+                            }
                         }
                     }
                     .padding(.vertical, 4)
@@ -80,21 +103,31 @@ struct SettingsSheetView: View {
                                 .foregroundStyle(QuietPalette.inkSecondary)
                         }
                     }
-                    .tint(QuietPalette.inkPrimary)
+                    .tint(QuietPalette.toggleOn)
+                } header: {
+                    sectionHeader("Appearance")
                 }
+                .listRowBackground(QuietPalette.bgElevated)
+                .listRowSeparatorTint(QuietPalette.hairline)
 
                 // Typography
-                Section("Typography") {
-                    Picker("Content Font", selection: $settings.contentFont) {
+                Section {
+                    Picker(selection: $settings.contentFont) {
                         ForEach(QuietContentFont.allCases) { font in
                             Text(font.label).tag(font)
                         }
+                    } label: {
+                        Text("Content Font")
+                            .font(.system(size: 14, weight: .medium))
+                            .foregroundStyle(QuietPalette.inkPrimary)
                     }
+                    .tint(QuietPalette.inkSecondary)
 
                     VStack(alignment: .leading, spacing: 4) {
                         HStack {
                             Text("Content Size")
-                                .font(.system(size: 14))
+                                .font(.system(size: 14, weight: .medium))
+                                .foregroundStyle(QuietPalette.inkPrimary)
                             Spacer()
                             Text("\(Int(settings.contentSize))pt")
                                 .font(.system(size: 13))
@@ -108,7 +141,8 @@ struct SettingsSheetView: View {
                     VStack(alignment: .leading, spacing: 4) {
                         HStack {
                             Text("Line Height")
-                                .font(.system(size: 14))
+                                .font(.system(size: 14, weight: .medium))
+                                .foregroundStyle(QuietPalette.inkPrimary)
                             Spacer()
                             Text(String(format: "%.2f", settings.contentLeading))
                                 .font(.system(size: 13))
@@ -122,7 +156,7 @@ struct SettingsSheetView: View {
                     // Live multilingual typography preview (Chinese + English + Japanese simultaneously)
                     VStack(alignment: .leading, spacing: 8) {
                         Text("Preview · 预览 · プレビュー")
-                            .font(.system(size: 13, weight: .semibold))
+                            .font(.system(size: 12.5, weight: .semibold))
                             .foregroundStyle(QuietPalette.inkSecondary)
                         ForEach(Self.typographyPreviewLines, id: \.self) { line in
                             Text(line)
@@ -137,18 +171,28 @@ struct SettingsSheetView: View {
                         RoundedRectangle(cornerRadius: 8, style: .continuous)
                             .fill(QuietPalette.bgSurface)
                     )
-                    .listRowInsets(EdgeInsets(top: 8, leading: 16, bottom: 8, trailing: 16))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 8, style: .continuous)
+                            .stroke(QuietPalette.hairline, lineWidth: 0.6)
+                    )
+                    .listRowInsets(EdgeInsets(top: 10, leading: 16, bottom: 10, trailing: 16))
 
-                    Button("Reset Typography to Defaults") {
+                    Button {
                         QuietHaptics.lightImpact()
                         settings.resetTypography()
+                    } label: {
+                        Label("Reset Typography to Defaults", systemImage: "arrow.counterclockwise")
+                            .font(.system(size: 14, weight: .medium))
+                            .foregroundStyle(QuietPalette.inkSecondary)
                     }
-                    .font(.system(size: 14))
-                    .foregroundStyle(QuietPalette.inkSecondary)
+                } header: {
+                    sectionHeader("Typography")
                 }
+                .listRowBackground(QuietPalette.bgElevated)
+                .listRowSeparatorTint(QuietPalette.hairline)
 
                 // Sync (Cloudflare R2 / S3)
-                Section("Sync · Cloudflare R2 / S3") {
+                Section {
                     if let status = store.syncStatus, status.configured {
                         statRow("Bucket", "\(status.provider?.uppercased() ?? "R2") · \(status.bucket ?? "")")
                         statRow("Encryption", status.encrypted ? "E2EE On" : "Off")
@@ -160,7 +204,7 @@ struct SettingsSheetView: View {
                         if let err = status.lastError {
                             Text("Last error: \(err)")
                                 .font(.system(size: 12))
-                                .foregroundStyle(.red)
+                                .foregroundStyle(QuietPalette.danger)
                         }
 
                         Button {
@@ -168,19 +212,24 @@ struct SettingsSheetView: View {
                         } label: {
                             HStack {
                                 Label("Sync Now", systemImage: "arrow.triangle.2.circlepath")
+                                    .font(.system(size: 14.5, weight: .medium))
                                     .foregroundStyle(QuietPalette.inkPrimary)
                                 Spacer()
                                 if store.isSyncing {
-                                    ProgressView().controlSize(.small)
+                                    ProgressView()
+                                        .controlSize(.small)
+                                        .tint(QuietPalette.inkSecondary)
                                 }
                             }
                         }
                         .disabled(store.isSyncing)
 
-                        Button(role: .destructive) {
+                        Button {
                             Task { await store.clearSyncConfig() }
                         } label: {
-                            Label("Disconnect Sync", systemImage: "link.badge.plus")
+                            Label("Disconnect Sync", systemImage: "icloud.slash")
+                                .font(.system(size: 14.5, weight: .medium))
+                                .foregroundStyle(QuietPalette.danger)
                         }
                     } else {
                         Text("Pair with Quiet Desktop via QR code or configure a Cloudflare R2 / S3 bucket. Images stream on demand with a 1 GB LRU cache.")
@@ -191,23 +240,51 @@ struct SettingsSheetView: View {
                             showQRScanner = true
                         } label: {
                             Label("Scan Pairing QR Code", systemImage: "qrcode.viewfinder")
+                                .font(.system(size: 14.5, weight: .medium))
                                 .foregroundStyle(QuietPalette.inkPrimary)
                         }
 
                         Button {
-                            showPairingInput.toggle()
+                            withAnimation(.easeInOut(duration: 0.18)) {
+                                showPairingInput.toggle()
+                            }
                         } label: {
-                            Label("Paste Pairing URI…", systemImage: "doc.on.clipboard")
-                                .foregroundStyle(QuietPalette.inkPrimary)
+                            Label(
+                                showPairingInput ? "Hide Pairing URI" : "Paste Pairing URI…",
+                                systemImage: "doc.on.clipboard"
+                            )
+                            .font(.system(size: 14.5, weight: .medium))
+                            .foregroundStyle(QuietPalette.inkPrimary)
                         }
 
                         if showPairingInput {
-                            VStack(alignment: .leading, spacing: 8) {
-                                SecureField("quiet-sync://v1/...", text: $pairingURI)
-                                    .font(.system(size: 13))
-                                    .textInputAutocapitalization(.never)
-                                    .autocorrectionDisabled()
-                                Button("Import & Sync") {
+                            VStack(alignment: .leading, spacing: 10) {
+                                Text("Pairing URI")
+                                    .font(.system(size: 12, weight: .medium))
+                                    .foregroundStyle(QuietPalette.inkSecondary)
+                                SecureField(
+                                    "",
+                                    text: $pairingURI,
+                                    prompt: Text("quiet-sync://v1/...").foregroundStyle(QuietPalette.inkMuted)
+                                )
+                                .font(.system(size: 13.5))
+                                .foregroundStyle(QuietPalette.inkPrimary)
+                                .tint(QuietPalette.inkPrimary)
+                                .textFieldStyle(.plain)
+                                .textInputAutocapitalization(.never)
+                                .autocorrectionDisabled()
+                                .padding(.horizontal, 10)
+                                .padding(.vertical, 9)
+                                .background(
+                                    RoundedRectangle(cornerRadius: 8, style: .continuous)
+                                        .fill(QuietPalette.bgSurface)
+                                )
+                                .overlay(
+                                    RoundedRectangle(cornerRadius: 8, style: .continuous)
+                                        .stroke(QuietPalette.hairline, lineWidth: 0.75)
+                                )
+
+                                primaryActionButton(title: "Import & Sync", enabled: canImportPairing) {
                                     let trimmed = pairingURI.trimmingCharacters(in: .whitespacesAndNewlines)
                                     guard !trimmed.isEmpty else { return }
                                     Task {
@@ -217,57 +294,72 @@ struct SettingsSheetView: View {
                                         }
                                     }
                                 }
-                                .font(.system(size: 13.5, weight: .semibold))
                             }
-                            .padding(.vertical, 4)
+                            .padding(.vertical, 6)
                         }
 
                         Button {
-                            showManualSyncForm.toggle()
+                            withAnimation(.easeInOut(duration: 0.18)) {
+                                showManualSyncForm.toggle()
+                            }
                         } label: {
                             Label(
                                 showManualSyncForm ? "Hide Manual R2 / S3 Setup" : "Configure R2 / S3 Manually…",
                                 systemImage: "slider.horizontal.3"
                             )
+                            .font(.system(size: 14, weight: .medium))
                             .foregroundStyle(QuietPalette.inkSecondary)
                         }
 
                         if showManualSyncForm {
-                            TextField("Endpoint (https://<acct>.r2.cloudflarestorage.com)", text: $syncDraft.endpoint)
-                                .textInputAutocapitalization(.never)
-                                .autocorrectionDisabled()
-                                .font(.system(size: 13))
-                            TextField("Bucket", text: $syncDraft.bucket)
-                                .textInputAutocapitalization(.never)
-                                .autocorrectionDisabled()
-                                .font(.system(size: 13))
-                            TextField("Region (auto)", text: $syncDraft.region)
-                                .textInputAutocapitalization(.never)
-                                .autocorrectionDisabled()
-                                .font(.system(size: 13))
-                            TextField("Access Key ID", text: $syncDraft.accessKeyId)
-                                .textInputAutocapitalization(.never)
-                                .autocorrectionDisabled()
-                                .font(.system(size: 13))
-                            SecureField("Secret Access Key", text: $syncDraft.secretAccessKey)
-                                .textInputAutocapitalization(.never)
-                                .autocorrectionDisabled()
-                                .font(.system(size: 13))
-                            Button("Save & Sync") {
-                                Task {
-                                    if await store.saveSyncConfig(syncDraft) {
-                                        showManualSyncForm = false
-                                        await store.syncNow()
+                            VStack(alignment: .leading, spacing: 10) {
+                                settingsTextField(
+                                    label: "Endpoint",
+                                    placeholder: "https://<acct>.r2.cloudflarestorage.com",
+                                    text: $syncDraft.endpoint
+                                )
+                                settingsTextField(
+                                    label: "Bucket",
+                                    placeholder: "quiet-notes",
+                                    text: $syncDraft.bucket
+                                )
+                                settingsTextField(
+                                    label: "Region",
+                                    placeholder: "auto",
+                                    text: $syncDraft.region
+                                )
+                                settingsTextField(
+                                    label: "Access Key ID",
+                                    placeholder: "Access Key ID",
+                                    text: $syncDraft.accessKeyId
+                                )
+                                settingsSecureField(
+                                    label: "Secret Access Key",
+                                    placeholder: "Secret Access Key",
+                                    text: $syncDraft.secretAccessKey
+                                )
+
+                                primaryActionButton(title: "Save & Sync", enabled: canSaveManualSync) {
+                                    Task {
+                                        if await store.saveSyncConfig(syncDraft) {
+                                            showManualSyncForm = false
+                                            await store.syncNow()
+                                        }
                                     }
                                 }
+                                .padding(.top, 4)
                             }
-                            .font(.system(size: 14, weight: .semibold))
+                            .padding(.vertical, 6)
                         }
                     }
+                } header: {
+                    sectionHeader("Sync · Cloudflare R2 / S3")
                 }
+                .listRowBackground(QuietPalette.bgElevated)
+                .listRowSeparatorTint(QuietPalette.hairline)
 
                 // Workspace
-                Section("Workspace") {
+                Section {
                     if store.isUbiquitousWorkspace {
                         VStack(alignment: .leading, spacing: 4) {
                             Label("iCloud Drive Folder Detected", systemImage: "icloud")
@@ -291,6 +383,7 @@ struct SettingsSheetView: View {
                         showFileImporter = true
                     } label: {
                         Label("Import Markdown from Files…", systemImage: "doc.badge.plus")
+                            .font(.system(size: 14.5, weight: .medium))
                             .foregroundStyle(QuietPalette.inkPrimary)
                     }
 
@@ -299,6 +392,7 @@ struct SettingsSheetView: View {
                             Task { await store.resetToLocalWorkspace() }
                         } label: {
                             Label("Switch Back to Local Workspace", systemImage: "internaldrive")
+                                .font(.system(size: 14.5, weight: .medium))
                                 .foregroundStyle(QuietPalette.inkSecondary)
                         }
                     }
@@ -308,25 +402,24 @@ struct SettingsSheetView: View {
                     } label: {
                         HStack {
                             Label("Rebuild Search Index", systemImage: "arrow.triangle.2.circlepath")
+                                .font(.system(size: 14.5, weight: .medium))
                                 .foregroundStyle(QuietPalette.inkPrimary)
                             Spacer()
                             if store.isReindexing {
                                 ProgressView()
                                     .controlSize(.small)
+                                    .tint(QuietPalette.inkSecondary)
                             }
                         }
                     }
                     .disabled(store.isReindexing)
-
-                    Button {
-                        Task { await store.loadSampleData() }
-                    } label: {
-                        Label("Add Sample Notes & Pages", systemImage: "books.vertical")
-                            .foregroundStyle(QuietPalette.inkSecondary)
-                    }
+                } header: {
+                    sectionHeader("Workspace")
                 }
+                .listRowBackground(QuietPalette.bgElevated)
+                .listRowSeparatorTint(QuietPalette.hairline)
 
-                Section("About") {
+                Section {
                     VStack(alignment: .leading, spacing: 4) {
                         Text("Quiet for iOS · v0.5.3")
                             .font(.system(size: 14, weight: .semibold))
@@ -336,25 +429,37 @@ struct SettingsSheetView: View {
                             .foregroundStyle(QuietPalette.inkSecondary)
                     }
                     .padding(.vertical, 2)
+                } header: {
+                    sectionHeader("About")
                 }
+                .listRowBackground(QuietPalette.bgElevated)
+                .listRowSeparatorTint(QuietPalette.hairline)
             }
+            .listStyle(.insetGrouped)
             .scrollContentBackground(.hidden)
             .background(QuietPalette.bgSurface)
             .navigationTitle("Settings")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("Done") { dismiss() }
-                        .fontWeight(.semibold)
-                        .foregroundStyle(QuietPalette.inkPrimary)
+                    Button("Done") {
+                        commitFeedName()
+                        dismiss()
+                    }
+                    .fontWeight(.semibold)
+                    .foregroundStyle(QuietPalette.inkPrimary)
                 }
             }
         }
+        .tint(QuietPalette.inkPrimary)
         .presentationDetents([.large])
         .presentationDragIndicator(.visible)
         .onAppear {
             customFeedName = settings.effectiveFeedName
             Task { await store.refreshSyncStatus() }
+        }
+        .onDisappear {
+            commitFeedName()
         }
         .sheet(isPresented: $showFileImporter) {
             MarkdownFilePicker { urls in
@@ -384,6 +489,108 @@ struct SettingsSheetView: View {
         "It is a truth universally acknowledged, that a single man in possession of a good fortune, must be in want of a wife.",
         "吾輩は猫である。名前はまだ無い。どこで生れたかとんと見当がつかぬ。",
     ]
+
+    private func commitFeedName() {
+        let trimmed = customFeedName.trimmingCharacters(in: .whitespacesAndNewlines)
+        store.settings.feedName = trimmed.isEmpty ? "Thread" : trimmed
+    }
+
+    private func sectionHeader(_ title: String) -> some View {
+        Text(title)
+            .font(.system(size: 12, weight: .semibold))
+            .tracking(0.3)
+            .foregroundStyle(QuietPalette.inkSecondary)
+    }
+
+    private func settingsTextField(
+        label: String,
+        placeholder: String,
+        text: Binding<String>
+    ) -> some View {
+        VStack(alignment: .leading, spacing: 5) {
+            Text(label)
+                .font(.system(size: 12, weight: .medium))
+                .foregroundStyle(QuietPalette.inkSecondary)
+            TextField(
+                "",
+                text: text,
+                prompt: Text(placeholder).foregroundStyle(QuietPalette.inkMuted)
+            )
+            .font(.system(size: 13.5))
+            .foregroundStyle(QuietPalette.inkPrimary)
+            .tint(QuietPalette.inkPrimary)
+            .textFieldStyle(.plain)
+            .textInputAutocapitalization(.never)
+            .autocorrectionDisabled()
+            .padding(.horizontal, 10)
+            .padding(.vertical, 9)
+            .background(
+                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                    .fill(QuietPalette.bgSurface)
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                    .stroke(QuietPalette.hairline, lineWidth: 0.75)
+            )
+        }
+    }
+
+    private func settingsSecureField(
+        label: String,
+        placeholder: String,
+        text: Binding<String>
+    ) -> some View {
+        VStack(alignment: .leading, spacing: 5) {
+            Text(label)
+                .font(.system(size: 12, weight: .medium))
+                .foregroundStyle(QuietPalette.inkSecondary)
+            SecureField(
+                "",
+                text: text,
+                prompt: Text(placeholder).foregroundStyle(QuietPalette.inkMuted)
+            )
+            .font(.system(size: 13.5))
+            .foregroundStyle(QuietPalette.inkPrimary)
+            .tint(QuietPalette.inkPrimary)
+            .textFieldStyle(.plain)
+            .textInputAutocapitalization(.never)
+            .autocorrectionDisabled()
+            .padding(.horizontal, 10)
+            .padding(.vertical, 9)
+            .background(
+                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                    .fill(QuietPalette.bgSurface)
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                    .stroke(QuietPalette.hairline, lineWidth: 0.75)
+            )
+        }
+    }
+
+    private func primaryActionButton(
+        title: String,
+        enabled: Bool,
+        action: @escaping () -> Void
+    ) -> some View {
+        Button(action: action) {
+            Text(title)
+                .font(.system(size: 14, weight: .semibold))
+                .foregroundStyle(enabled ? QuietPalette.fabInk : QuietPalette.inkMuted)
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 10)
+                .background(
+                    RoundedRectangle(cornerRadius: 9, style: .continuous)
+                        .fill(enabled ? QuietPalette.fabBg : QuietPalette.bgSurface)
+                )
+                .overlay(
+                    RoundedRectangle(cornerRadius: 9, style: .continuous)
+                        .stroke(enabled ? Color.clear : QuietPalette.hairline, lineWidth: 0.75)
+                )
+        }
+        .buttonStyle(.plain)
+        .disabled(!enabled)
+    }
 
     private func statRow(_ label: String, _ value: String) -> some View {
         HStack {

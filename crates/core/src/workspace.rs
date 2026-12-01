@@ -46,10 +46,47 @@ pub fn resolve_workspace_dir(explicit: Option<&Path>) -> PathBuf {
     PathBuf::from("./quiet-workspace")
 }
 
+/// Normalizes ephemeral iOS sandbox container UUID prefixes
+/// (`/Containers/Data/Application/<UUID>/...`) to a stable logical key so app updates
+/// or reinstalls never orphan `sync/config.json`, `sync/state.json`, or `index.db`.
+fn normalize_state_key_path(canonical_root: &Path) -> String {
+    let raw = canonical_root.to_string_lossy();
+    const MARKER: &str = "/Containers/Data/Application/";
+    if let Some(pos) = raw.find(MARKER) {
+        let after = &raw[pos + MARKER.len()..];
+        if let Some(slash) = after.find('/') {
+            let uuid_part = &after[..slash];
+            let rest = &after[slash + 1..];
+            if is_uuid_segment(uuid_part) && !rest.is_empty() {
+                return format!("ios-app-container/{rest}");
+            }
+        }
+    }
+    raw.into_owned()
+}
+
+fn is_uuid_segment(seg: &str) -> bool {
+    if seg.len() != 36 {
+        return false;
+    }
+    for (i, b) in seg.bytes().enumerate() {
+        let is_dash = matches!(i, 8 | 13 | 18 | 23);
+        if is_dash {
+            if b != b'-' {
+                return false;
+            }
+        } else if !b.is_ascii_hexdigit() {
+            return false;
+        }
+    }
+    true
+}
+
 /// Resolves the device-local state directory (`index.db`, `recent.json`, `followed.json`, `sync/`)
 /// outside the synced workspace root so iCloud Drive, Syncthing, and Git never touch SQLite WAL files.
 pub fn resolve_workspace_state_dir(canonical_root: &Path) -> PathBuf {
-    let hash = blake3_hex(canonical_root.to_string_lossy().as_bytes());
+    let key_input = normalize_state_key_path(canonical_root);
+    let hash = blake3_hex(key_input.as_bytes());
     let key = &hash[..16];
 
     if let Ok(explicit) = std::env::var("QUIET_STATE_DIR") {
@@ -111,6 +148,7 @@ impl Workspace {
         let state_dir = state_dir.as_ref().to_path_buf();
         fs::create_dir_all(state_dir.join("sync").join("base"))?;
         migrate_legacy_internal_state(&canonical_root, &state_dir);
+        migrate_orphaned_ios_container_state(&canonical_root, &state_dir);
 
         let db_path = state_dir.join("index.db");
         let db = IndexDb::open(&db_path)?;
@@ -1520,6 +1558,85 @@ fn migrate_legacy_internal_state(root: &Path, state_dir: &Path) {
     let legacy_dir = root.join(".internal");
     if !legacy_dir.is_dir() || legacy_dir == state_dir {
         return;
+    }
+    for file in ["recent.json", "followed.json"] {
+        let src = legacy_dir.join(file);
+        let dst = state_dir.join(file);
+        if src.is_file() && !dst.exists() {
+            let _ = fs::copy(&src, &dst);
+        }
+    }
+}
+
+/// One-time migration for iOS installs upgraded from older versions whose `state_dir`
+/// hashed the rotating sandbox container UUID: copies the newest sibling's `sync/`
+/// config/state and `recent.json` into the new stable `state_dir`.
+fn migrate_orphaned_ios_container_state(canonical_root: &Path, state_dir: &Path) {
+    if !normalize_state_key_path(canonical_root).starts_with("ios-app-container/") {
+        return;
+    }
+    let dst_sync_cfg = state_dir.join("sync").join("config.json");
+    if dst_sync_cfg.is_file() {
+        return;
+    }
+    let Some(parent) = state_dir.parent() else {
+        return;
+    };
+    let Ok(entries) = fs::read_dir(parent) else {
+        return;
+    };
+
+    let mut best: Option<(std::time::SystemTime, PathBuf)> = None;
+    for entry in entries.flatten() {
+        let dir = entry.path();
+        if dir == state_dir || !dir.is_dir() {
+            continue;
+        }
+        let cfg = dir.join("sync").join("config.json");
+        if let Ok(md) = fs::metadata(&cfg) {
+            if md.is_file() {
+                let mtime = md.modified().unwrap_or(std::time::UNIX_EPOCH);
+                if best.as_ref().map(|(t, _)| mtime > *t).unwrap_or(true) {
+                    best = Some((mtime, dir));
+                }
+            }
+        }
+    }
+
+    let Some((_, legacy_dir)) = best else {
+        return;
+    };
+
+    let legacy_sync = legacy_dir.join("sync");
+    let dst_sync = state_dir.join("sync");
+    for file in ["config.json", "state.json"] {
+        let src = legacy_sync.join(file);
+        let dst = dst_sync.join(file);
+        if src.is_file() && !dst.exists() {
+            let _ = fs::copy(&src, &dst);
+        }
+    }
+    let legacy_base = legacy_sync.join("base");
+    let dst_base = dst_sync.join("base");
+    if legacy_base.is_dir() {
+        for entry in WalkDir::new(&legacy_base)
+            .follow_links(false)
+            .into_iter()
+            .flatten()
+        {
+            if !entry.file_type().is_file() {
+                continue;
+            }
+            if let Ok(rel) = entry.path().strip_prefix(&legacy_base) {
+                let target = dst_base.join(rel);
+                if !target.exists() {
+                    if let Some(p) = target.parent() {
+                        let _ = fs::create_dir_all(p);
+                    }
+                    let _ = fs::copy(entry.path(), &target);
+                }
+            }
+        }
     }
     for file in ["recent.json", "followed.json"] {
         let src = legacy_dir.join(file);

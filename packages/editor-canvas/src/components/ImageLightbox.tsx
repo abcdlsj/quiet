@@ -81,6 +81,7 @@ export function ImageLightbox({ src, alt, onClose }: ImageLightboxProps) {
       <img
         src={src}
         alt={alt}
+        referrerPolicy="no-referrer"
         className="quiet-lightbox-img"
         style={{ transform: `scale(${scale})` }}
       />

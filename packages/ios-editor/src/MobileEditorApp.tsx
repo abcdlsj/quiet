@@ -106,7 +106,7 @@ function resolveAssetUrl(canonicalSrc: string): string {
   if (/^(https?:|data:|quiet-asset:|blob:)/i.test(trimmed)) {
     return trimmed;
   }
-  const clean = trimmed.replace(/^\/+/, "").replace(/^assets\//, "");
+  const clean = trimmed.replace(/^(?:\.\/|\/)+/, "").replace(/^assets\//, "");
   return `quiet-asset://localhost/${clean}`;
 }
 

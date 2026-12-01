@@ -128,14 +128,17 @@ struct RootShellView: View {
         }
         .sheet(isPresented: $bindableStore.isQuickCapturePresented) {
             QuickCaptureSheet()
+                .tint(QuietPalette.inkPrimary)
                 .preferredColorScheme(store.settings.theme.colorScheme)
         }
         .sheet(isPresented: $bindableStore.isSearchPresented) {
             SearchSheetView()
+                .tint(QuietPalette.inkPrimary)
                 .preferredColorScheme(store.settings.theme.colorScheme)
         }
         .sheet(isPresented: $bindableStore.isSettingsPresented) {
             SettingsSheetView()
+                .tint(QuietPalette.inkPrimary)
                 .preferredColorScheme(store.settings.theme.colorScheme)
         }
         .onChange(of: store.settings.theme) { _, _ in

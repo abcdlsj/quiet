@@ -17,6 +17,7 @@ export const QuietImageExtension = Image.extend<QuietImageOptions>({
       allowBase64: false,
       HTMLAttributes: {
         class: "quiet-editor-image",
+        referrerpolicy: "no-referrer",
       },
       onOpenLightbox: undefined,
     };

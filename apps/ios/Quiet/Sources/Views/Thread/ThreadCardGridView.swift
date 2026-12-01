@@ -50,6 +50,7 @@ struct ThreadCardGridView: View {
                     .onAppear { onLoadMore(record) }
                 }
             }
+            .frame(maxWidth: .infinity)
 
             LazyVStack(spacing: 10) {
                 ForEach(rightItems) { record in
@@ -68,6 +69,7 @@ struct ThreadCardGridView: View {
                     .onAppear { onLoadMore(record) }
                 }
             }
+            .frame(maxWidth: .infinity)
         }
     }
 }
@@ -84,9 +86,13 @@ private struct ThreadGridCard: View {
         VStack(alignment: .leading, spacing: 8) {
             if let firstImage = record.images.first {
                 AsyncWorkspaceThumbnail(relPath: firstImage)
-                    .frame(height: 100)
                     .frame(maxWidth: .infinity)
+                    .frame(height: 100)
                     .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 6, style: .continuous)
+                            .stroke(QuietPalette.hairline, lineWidth: 0.5)
+                    )
             }
 
             if !record.title.isEmpty {

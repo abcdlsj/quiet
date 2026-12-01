@@ -1153,7 +1153,13 @@ pub fn ensure_asset_available_with_transport(
     };
 
     let state_snapshot = load_sync_state(ws.state_dir())?;
-    let Some(meta) = state_snapshot.remote_assets.get(&normalized).cloned() else {
+    let (hash, ext) = if let Some(meta) = state_snapshot.remote_assets.get(&normalized) {
+        (meta.hash.clone(), meta.ext.clone())
+    } else if let Some((derived_hash, derived_ext)) = parse_canonical_asset_rel(&normalized) {
+        // Fallback for content-addressed `assets/<shard>/<hash>.<ext>` before `state.json`
+        // finishes indexing all remote asset records.
+        (derived_hash, derived_ext)
+    } else {
         return Err(QuietError::NotFound(normalized));
     };
 
@@ -1164,12 +1170,12 @@ pub fn ensure_asset_available_with_transport(
 
     // Network download + BLAKE3 verification + atomic write happen outside `sync_lock`
     // so multiple thumbnails download in parallel and never stall sync cycles.
-    let blob_key = media_blob_key(&meta.hash, &meta.ext);
+    let blob_key = media_blob_key(&hash, &ext);
     let raw = transport
         .get_object(&blob_key)?
         .ok_or_else(|| QuietError::NotFound(normalized.clone()))?;
     let bytes = decode_frame(&blob_key, &raw, enc_key.as_ref())?;
-    if blake3_hex(&bytes) != meta.hash {
+    if blake3_hex(&bytes) != hash {
         return Err(QuietError::Sync(format!(
             "asset BLAKE3 integrity mismatch for `{normalized}`"
         )));
@@ -1181,9 +1187,19 @@ pub fn ensure_asset_available_with_transport(
     // an in-progress sync state update.
     if let Ok(_sync_guard) = ws.try_lock_sync() {
         if let Ok(mut state) = load_sync_state(ws.state_dir()) {
-            if let Some(entry) = state.remote_assets.get_mut(&normalized) {
-                entry.last_accessed_ms = Utc::now().timestamp_millis();
-            }
+            let now_ms = Utc::now().timestamp_millis();
+            state
+                .remote_assets
+                .entry(normalized.clone())
+                .and_modify(|entry| entry.last_accessed_ms = now_ms)
+                .or_insert_with(|| RemoteAssetMeta {
+                    rel_path: normalized.clone(),
+                    hash: hash.clone(),
+                    ext: ext.clone(),
+                    size: bytes.len() as u64,
+                    hlc: String::new(),
+                    last_accessed_ms: now_ms,
+                });
             if cfg.media_policy == MediaSyncPolicy::OnDemand {
                 evict_lru_cached_assets(
                     ws.root(),
@@ -1197,6 +1213,24 @@ pub fn ensure_asset_available_with_transport(
     }
 
     Ok(abs)
+}
+
+fn parse_canonical_asset_rel(normalized: &str) -> Option<(String, String)> {
+    let rest = normalized.strip_prefix("assets/")?;
+    let (shard, filename) = rest.split_once('/')?;
+    if shard.len() != 2 || !shard.bytes().all(|b| b.is_ascii_hexdigit()) {
+        return None;
+    }
+    let (hash, ext) = filename.rsplit_once('.')?;
+    if hash.len() != 64
+        || !hash.bytes().all(|b| b.is_ascii_hexdigit())
+        || !hash.starts_with(shard)
+        || ext.is_empty()
+        || !ext.bytes().all(|b| b.is_ascii_alphanumeric())
+    {
+        return None;
+    }
+    Some((hash.to_ascii_lowercase(), ext.to_ascii_lowercase()))
 }
 
 fn evict_lru_cached_assets(root: &Path, state: &mut SyncState, max_bytes: u64, keep_rel: &str) {
