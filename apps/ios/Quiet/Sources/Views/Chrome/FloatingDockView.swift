@@ -131,3 +131,53 @@ struct QuietToastBanner: View {
             .allowsHitTesting(false)
     }
 }
+
+/// Quiet, non-intrusive header sync button: spins one smooth 360° turn whenever a
+/// background or manual sync runs, with zero banner, zero toast, and zero layout shift.
+struct QuietSyncIndicatorButton: View {
+    @Environment(QuietStore.self) private var store
+    @State private var rotationDegrees: Double = 0
+
+    var body: some View {
+        if let status = store.syncStatus, status.configured {
+            Button {
+                QuietHaptics.lightImpact()
+                Task {
+                    await store.syncIfConfigured(backgroundProtected: false, silent: true)
+                }
+            } label: {
+                ZStack(alignment: .topTrailing) {
+                    Image(systemName: "arrow.triangle.2.circlepath")
+                        .font(.system(size: 14, weight: .medium))
+                        .foregroundStyle(store.isSyncing ? QuietPalette.inkPrimary : QuietPalette.inkSecondary)
+                        .rotationEffect(.degrees(rotationDegrees))
+                        .frame(width: 34, height: 34)
+
+                    if status.lastError != nil && !store.isSyncing {
+                        Circle()
+                            .fill(QuietPalette.danger)
+                            .frame(width: 5.5, height: 5.5)
+                            .offset(x: -7, y: 8)
+                    }
+                }
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(store.isSyncing ? "Syncing" : "Sync workspace")
+            .onChange(of: store.syncCycleCount) { _, _ in
+                withAnimation(.easeInOut(duration: 0.72)) {
+                    rotationDegrees += 360
+                }
+            }
+            .task(id: store.isSyncing) {
+                guard store.isSyncing else { return }
+                while store.isSyncing && !Task.isCancelled {
+                    try? await Task.sleep(for: .milliseconds(760))
+                    guard store.isSyncing && !Task.isCancelled else { break }
+                    withAnimation(.linear(duration: 0.76)) {
+                        rotationDegrees += 360
+                    }
+                }
+            }
+        }
+    }
+}

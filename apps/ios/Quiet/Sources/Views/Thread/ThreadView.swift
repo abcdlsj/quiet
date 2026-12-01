@@ -42,26 +42,6 @@ struct ThreadView: View {
                                 .transition(.opacity.combined(with: .move(edge: .top)))
                         }
 
-                        if store.isSyncing && !store.streamItems.isEmpty {
-                            HStack(spacing: 8) {
-                                ProgressView()
-                                    .controlSize(.small)
-                                    .tint(QuietPalette.inkSecondary)
-                                Text("Syncing workspace…")
-                                    .font(.system(size: 12.5, weight: .medium))
-                                    .foregroundStyle(QuietPalette.inkSecondary)
-                                Spacer()
-                            }
-                            .padding(.horizontal, 12)
-                            .padding(.vertical, 8)
-                            .background(
-                                RoundedRectangle(cornerRadius: 9, style: .continuous)
-                                    .fill(QuietPalette.bgSurface)
-                            )
-                            .padding(.bottom, 10)
-                            .transition(.opacity.combined(with: .move(edge: .top)))
-                        }
-
                         if store.streamItems.isEmpty && !store.isLoading {
                             emptyState
                                 .padding(.top, 48)
@@ -119,7 +99,7 @@ struct ThreadView: View {
                     .padding(.bottom, 118)
                 }
                 .refreshable {
-                    await store.refreshAll()
+                    await store.pullToRefresh()
                 }
                 .onScrollGeometryChange(for: CGFloat.self) { geo in
                     geo.contentOffset.y
@@ -199,6 +179,8 @@ struct ThreadView: View {
             Spacer(minLength: 8)
 
             HStack(spacing: 4) {
+                QuietSyncIndicatorButton()
+
                 headerIconButton(
                     symbol: "waveform.path.ecg",
                     isActive: store.settings.streamHeatmapOpen,

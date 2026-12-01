@@ -32,8 +32,13 @@ final class QuietStore {
     private(set) var isLoading = true
     private(set) var isReindexing = false
     private(set) var isSyncing = false
+    private(set) var syncCycleCount: Int = 0
 
     private var activeWorkspaceURL: URL?
+    private var pendingSyncAfterCurrent = false
+    private var pendingSyncBackgroundProtected = false
+    private var debouncedSyncTask: Task<Void, Never>?
+    private var foregroundPollTask: Task<Void, Never>?
 
     // Stream (Thread) state
     private(set) var streamItems: [DocumentRecord] = []
@@ -144,6 +149,7 @@ final class QuietStore {
             Task { [weak self] in
                 await self?.syncIfConfigured(backgroundProtected: false, silent: true)
             }
+            startForegroundSyncPolling()
         } catch {
             showToast("Workspace error: \(error.localizedDescription)")
         }
@@ -155,7 +161,82 @@ final class QuietStore {
             try? await client?.syncIndex()
             await refreshAll()
         }
+        startForegroundSyncPolling()
         await syncIfConfigured(backgroundProtected: false, silent: true)
+    }
+
+    func handleSceneBackground() {
+        stopForegroundSyncPolling()
+        let hadPendingDebouncedEdit = debouncedSyncTask != nil
+        debouncedSyncTask?.cancel()
+        debouncedSyncTask = nil
+        EditorWebViewPool.shared.flushSave()
+        // Always flush local changes to R2 under an iOS background task when leaving foreground.
+        Task { [weak self] in
+            if hadPendingDebouncedEdit {
+                // Give the WebView JS bridge a brief moment to deliver `flushSave` to disk first.
+                try? await Task.sleep(for: .milliseconds(120))
+            }
+            await self?.syncIfConfigured(backgroundProtected: true, silent: true)
+        }
+    }
+
+    func flushPendingSyncIfNeeded() {
+        guard debouncedSyncTask != nil else { return }
+        debouncedSyncTask?.cancel()
+        debouncedSyncTask = nil
+        Task { [weak self] in
+            try? await Task.sleep(for: .milliseconds(120))
+            await self?.syncIfConfigured(backgroundProtected: true, silent: true)
+        }
+    }
+
+    func pullToRefresh() async {
+        await refreshAll()
+        await syncIfConfigured(backgroundProtected: false, silent: true)
+    }
+
+    private func startForegroundSyncPolling() {
+        foregroundPollTask?.cancel()
+        foregroundPollTask = Task { [weak self] in
+            while !Task.isCancelled {
+                let interval = await self?.resolvedPollIntervalSeconds() ?? 60
+                try? await Task.sleep(for: .seconds(interval))
+                guard !Task.isCancelled, let self else { break }
+                await self.syncIfConfigured(backgroundProtected: false, silent: true)
+            }
+        }
+    }
+
+    private func stopForegroundSyncPolling() {
+        foregroundPollTask?.cancel()
+        foregroundPollTask = nil
+    }
+
+    private func resolvedPollIntervalSeconds() async -> UInt64 {
+        if let client, let cfg = try? await client.syncConfig() {
+            return min(600, max(30, cfg.pollIntervalSecs))
+        }
+        return 60
+    }
+
+    /// Coalesces rapid editor autosaves (380ms debounce) into a single R2 upload after a brief pause.
+    func scheduleDebouncedSync(delaySeconds: Double = 2.5, backgroundProtected: Bool = true) {
+        debouncedSyncTask?.cancel()
+        debouncedSyncTask = Task { [weak self] in
+            try? await Task.sleep(for: .milliseconds(Int(delaySeconds * 1000)))
+            guard !Task.isCancelled, let self else { return }
+            self.debouncedSyncTask = nil
+            await self.syncIfConfigured(backgroundProtected: backgroundProtected, silent: true)
+        }
+    }
+
+    private func triggerImmediateMutationSync() {
+        debouncedSyncTask?.cancel()
+        debouncedSyncTask = nil
+        Task { [weak self] in
+            await self?.syncIfConfigured(backgroundProtected: true, silent: true)
+        }
     }
 
     func refreshSyncStatus() async {
@@ -166,8 +247,14 @@ final class QuietStore {
     }
 
     func syncNow(compact: Bool = false, forceRefresh: Bool = false) async {
-        guard let client, !isSyncing else { return }
+        guard let client else { return }
+        if isSyncing {
+            pendingSyncAfterCurrent = true
+            pendingSyncBackgroundProtected = true
+            return
+        }
         isSyncing = true
+        syncCycleCount += 1
         defer { isSyncing = false }
 
         var bgTaskId: UIBackgroundTaskIdentifier = .invalid
@@ -202,46 +289,80 @@ final class QuietStore {
             }
             showToast("Sync error: \(error.localizedDescription)")
         }
+
+        if pendingSyncAfterCurrent {
+            let protect = pendingSyncBackgroundProtected
+            pendingSyncAfterCurrent = false
+            pendingSyncBackgroundProtected = false
+            Task { [weak self] in
+                await self?.syncIfConfigured(backgroundProtected: protect, silent: true)
+            }
+        }
     }
 
     func syncIfConfigured(backgroundProtected: Bool, silent: Bool) async {
-        guard let client, !isSyncing else { return }
+        guard let client else { return }
+        if isSyncing {
+            // Queue a follow-up sync instead of dropping edits made while a sync is already in flight.
+            pendingSyncAfterCurrent = true
+            pendingSyncBackgroundProtected = pendingSyncBackgroundProtected || backgroundProtected
+            return
+        }
         guard let status = try? await client.syncStatus(), status.configured, status.enabled else {
             return
         }
         isSyncing = true
         defer { isSyncing = false }
 
-        var bgTaskId: UIBackgroundTaskIdentifier = .invalid
-        if backgroundProtected {
-            bgTaskId = UIApplication.shared.beginBackgroundTask(withName: "QuietQuickCaptureSync") {
-                if bgTaskId != .invalid {
-                    UIApplication.shared.endBackgroundTask(bgTaskId)
-                    bgTaskId = .invalid
+        var nextProtected = backgroundProtected
+        var firstPass = true
+
+        while firstPass || pendingSyncAfterCurrent {
+            if !firstPass {
+                nextProtected = pendingSyncBackgroundProtected
+                pendingSyncAfterCurrent = false
+                pendingSyncBackgroundProtected = false
+            }
+            firstPass = false
+            syncCycleCount += 1
+
+            var bgTaskId: UIBackgroundTaskIdentifier = .invalid
+            if nextProtected {
+                bgTaskId = UIApplication.shared.beginBackgroundTask(withName: "QuietQuickCaptureSync") {
+                    if bgTaskId != .invalid {
+                        UIApplication.shared.endBackgroundTask(bgTaskId)
+                        bgTaskId = .invalid
+                    }
                 }
             }
-        }
-        defer {
+
+            do {
+                let report = try await client.syncNow(dryRun: false, compact: false)
+                await refreshSyncStatus()
+                if report.pulledFiles > 0 || report.pulledDeletes > 0 || report.autoMerged > 0 || !report.conflicts.isEmpty {
+                    await refreshAll()
+                }
+                if !report.conflicts.isEmpty {
+                    showToast("Offline conflict preserved as sibling copy")
+                } else if !silent {
+                    showToast("Synced · ↓\(report.pulledFiles) ↑\(report.pushedFiles)")
+                }
+            } catch {
+                await refreshSyncStatus()
+                if !silent {
+                    showToast("Sync error: \(error.localizedDescription)")
+                }
+                if bgTaskId != .invalid {
+                    UIApplication.shared.endBackgroundTask(bgTaskId)
+                }
+                // Stop retry loop on transport/network error so we don't tight-loop while offline.
+                pendingSyncAfterCurrent = false
+                pendingSyncBackgroundProtected = false
+                break
+            }
+
             if bgTaskId != .invalid {
                 UIApplication.shared.endBackgroundTask(bgTaskId)
-            }
-        }
-
-        do {
-            let report = try await client.syncNow(dryRun: false, compact: false)
-            await refreshSyncStatus()
-            if report.pulledFiles > 0 || report.pulledDeletes > 0 || report.autoMerged > 0 || !report.conflicts.isEmpty {
-                await refreshAll()
-            }
-            if !report.conflicts.isEmpty {
-                showToast("Offline conflict preserved as sibling copy")
-            } else if !silent {
-                showToast("Synced · ↓\(report.pulledFiles) ↑\(report.pushedFiles)")
-            }
-        } catch {
-            await refreshSyncStatus()
-            if !silent {
-                showToast("Sync error: \(error.localizedDescription)")
             }
         }
     }
@@ -305,9 +426,7 @@ final class QuietStore {
                 ? "Imported “\(imported[0].title.isEmpty ? "Untitled" : imported[0].title)”"
                 : "Imported \(imported.count) Markdown files"
         )
-        Task { [weak self] in
-            await self?.syncIfConfigured(backgroundProtected: true, silent: true)
-        }
+        triggerImmediateMutationSync()
         return imported
     }
 
@@ -522,9 +641,7 @@ final class QuietStore {
             QuietHaptics.success()
             await refreshAll()
             // Protect Quick Capture upload with an iOS background task in case the user locks immediately.
-            Task { [weak self] in
-                await self?.syncIfConfigured(backgroundProtected: true, silent: true)
-            }
+            triggerImmediateMutationSync()
             return created
         } catch {
             showToast(error.localizedDescription)
@@ -537,9 +654,7 @@ final class QuietStore {
         do {
             _ = try await client.saveDocumentBody(idOrPath: id, bodyMarkdown: bodyMarkdown, newTitle: title)
             await refreshLightweightAfterSave()
-            Task { [weak self] in
-                await self?.syncIfConfigured(backgroundProtected: true, silent: true)
-            }
+            scheduleDebouncedSync(delaySeconds: 2.5, backgroundProtected: true)
         } catch {
             showToast("Save failed: \(error.localizedDescription)")
         }
@@ -550,6 +665,7 @@ final class QuietStore {
         do {
             _ = try await client.updateDocument(idOrPath: id, title: title, tags: tags)
             await refreshAll()
+            triggerImmediateMutationSync()
         } catch {
             showToast(error.localizedDescription)
         }
@@ -561,6 +677,7 @@ final class QuietStore {
             let page = try await client.createPage(title: title, parentId: parentId)
             QuietHaptics.success()
             await refreshAll()
+            triggerImmediateMutationSync()
             return page
         } catch {
             showToast(error.localizedDescription)
@@ -575,6 +692,7 @@ final class QuietStore {
             applyPageTree(nextTree)
             QuietHaptics.success()
             showToast("Page moved")
+            triggerImmediateMutationSync()
         } catch {
             showToast(error.localizedDescription)
         }
@@ -587,6 +705,7 @@ final class QuietStore {
             QuietHaptics.success()
             showToast("Promoted to Pages")
             await refreshAll()
+            triggerImmediateMutationSync()
             return promoted
         } catch {
             showToast(error.localizedDescription)
@@ -614,9 +733,7 @@ final class QuietStore {
             let res = try await client.deleteDocument(idOrPath: id)
             showToast(res.deletedCount > 1 ? "Deleted \(res.deletedCount) pages" : "Deleted")
             await refreshMetadataAfterDelete()
-            Task { [weak self] in
-                await self?.syncIfConfigured(backgroundProtected: true, silent: true)
-            }
+            triggerImmediateMutationSync()
         } catch {
             await refreshAll()
             showToast(error.localizedDescription)

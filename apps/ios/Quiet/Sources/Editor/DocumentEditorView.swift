@@ -179,6 +179,7 @@ struct DocumentEditorView: View {
         }
         .onDisappear {
             EditorWebViewPool.shared.flushSave()
+            store.flushPendingSyncIfNeeded()
         }
         .onChange(of: store.settings.theme) { _, _ in
             EditorWebViewPool.shared.applyAppearance(settings: store.settings)

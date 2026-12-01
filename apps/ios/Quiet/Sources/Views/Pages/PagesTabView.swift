@@ -63,7 +63,7 @@ struct PagesTabView: View {
                 .padding(.bottom, 118)
             }
             .refreshable {
-                await store.refreshAll()
+                await store.pullToRefresh()
             }
             .onScrollGeometryChange(for: CGFloat.self) { geo in
                 geo.contentOffset.y
@@ -152,6 +152,8 @@ struct PagesTabView: View {
             Spacer(minLength: 8)
 
             HStack(spacing: 4) {
+                QuietSyncIndicatorButton()
+
                 Button {
                     QuietHaptics.lightImpact()
                     showNewPageAlert = true

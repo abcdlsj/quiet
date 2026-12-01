@@ -21,8 +21,13 @@ struct QuietIOSApp: App {
                     #endif
                 }
                 .onChange(of: scenePhase) { _, next in
-                    if next == .active {
+                    switch next {
+                    case .active:
                         Task { await store.handleForegroundActive() }
+                    case .background:
+                        store.handleSceneBackground()
+                    default:
+                        break
                     }
                 }
         }
