@@ -121,6 +121,7 @@ export function MobileEditorApp() {
   const titleAreaRef = useRef<HTMLTextAreaElement | null>(null);
   const docRef = useRef<LoadedDocumentPayload | null>(null);
   const titleRef = useRef("");
+  const isDirtyRef = useRef(false);
   const titleSaveTimerRef = useRef<number | null>(null);
   const pendingViewQueriesRef = useRef<
     Map<string, (rows: Record<string, unknown>[]) => void>
@@ -182,6 +183,7 @@ export function MobileEditorApp() {
   const handleSaveBody = useCallback((markdown: string) => {
     const active = docRef.current;
     if (!active) return;
+    isDirtyRef.current = false;
     postToSwift("save", {
       documentId: active.id,
       markdown,
@@ -192,6 +194,7 @@ export function MobileEditorApp() {
   const handleChangeBody = useCallback((markdown: string) => {
     const active = docRef.current;
     if (!active) return;
+    isDirtyRef.current = true;
     const count = markdown.replace(/\s+/g, "").length;
     setLiveCharCount(count);
     postToSwift("change", {
@@ -203,13 +206,16 @@ export function MobileEditorApp() {
   const handleTitleChange = useCallback((next: string) => {
     const singleLine = next.replace(/\r?\n/g, " ");
     setTitleValue(singleLine);
+    isDirtyRef.current = true;
     if (titleSaveTimerRef.current !== null) {
       window.clearTimeout(titleSaveTimerRef.current);
     }
     titleSaveTimerRef.current = window.setTimeout(() => {
+      titleSaveTimerRef.current = null;
       const active = docRef.current;
       const ed = editorRef.current;
       if (!active || !ed || ed.isDestroyed) return;
+      isDirtyRef.current = false;
       const md = editorHandleRef.current?.getMarkdown() ?? tiptapToMarkdown(ed.getJSON());
       postToSwift("save", {
         documentId: active.id,
@@ -241,12 +247,22 @@ export function MobileEditorApp() {
   useEffect(() => {
     window.__quietIOS = {
       loadDocument: (payload) => {
+        if (titleSaveTimerRef.current !== null) {
+          window.clearTimeout(titleSaveTimerRef.current);
+          titleSaveTimerRef.current = null;
+        }
+        isDirtyRef.current = false;
         setDoc(payload);
         setTitleValue(payload.title ?? "");
         setLiveCharCount(payload.charCount ?? 0);
         window.scrollTo({ top: 0, behavior: "instant" as ScrollBehavior });
       },
       clearDocument: () => {
+        if (titleSaveTimerRef.current !== null) {
+          window.clearTimeout(titleSaveTimerRef.current);
+          titleSaveTimerRef.current = null;
+        }
+        isDirtyRef.current = false;
         setDoc(null);
         setTitleValue("");
       },
@@ -282,12 +298,19 @@ export function MobileEditorApp() {
       execCommand: (cmd, arg) => {
         const ed = editorRef.current;
         if (cmd === "flushSave") {
+          if (titleSaveTimerRef.current !== null) {
+            window.clearTimeout(titleSaveTimerRef.current);
+            titleSaveTimerRef.current = null;
+          }
           const active = docRef.current;
-          if (active && ed && !ed.isDestroyed) {
+          // Only save when the user actually edited the body or title; reading a note
+          // and navigating back must never rewrite disk, bump updated_ms, or trigger sync.
+          if (isDirtyRef.current && active && ed && !ed.isDestroyed) {
+            isDirtyRef.current = false;
             postToSwift("save", {
               documentId: active.id,
               markdown: editorHandleRef.current?.getMarkdown() ?? tiptapToMarkdown(ed.getJSON()),
-              title: titleRef.current,
+              title: active.kind === "page" ? titleRef.current : titleRef.current || null,
             });
           }
           return;

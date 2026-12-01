@@ -553,10 +553,16 @@ final class QuietStore {
         }
     }
 
-    func reloadStream() async {
+    func reloadStream(forceReshuffle: Bool = false) async {
         guard let client else { return }
         do {
             if let mode = activeReviewMode {
+                // Keep the current Random Walk list stable across reads, edits, and
+                // background syncs — only draw a fresh set when explicitly requested.
+                if mode == .randomWalk && !forceReshuffle && !streamItems.isEmpty {
+                    rebuildKnownTags()
+                    return
+                }
                 let items = try await client.streamReview(mode: mode, limit: 16)
                 self.streamItems = items
                 self.streamTotal = items.count
@@ -610,7 +616,7 @@ final class QuietStore {
             activeTagFilter = nil
             activeMonthFilter = nil
         }
-        await reloadStream()
+        await reloadStream(forceReshuffle: true)
     }
 
     func setTagFilter(_ tag: String?) async {
@@ -652,7 +658,10 @@ final class QuietStore {
     func saveDocumentBody(id: String, bodyMarkdown: String, title: String?) async {
         guard let client else { return }
         do {
-            _ = try await client.saveDocumentBody(idOrPath: id, bodyMarkdown: bodyMarkdown, newTitle: title)
+            let saved = try await client.saveDocumentBody(idOrPath: id, bodyMarkdown: bodyMarkdown, newTitle: title)
+            if let idx = streamItems.firstIndex(where: { $0.id == saved.id }) {
+                streamItems[idx] = saved
+            }
             await refreshLightweightAfterSave()
             scheduleDebouncedSync(delaySeconds: 2.5, backgroundProtected: true)
         } catch {
@@ -663,7 +672,10 @@ final class QuietStore {
     func updateDocumentMetadata(id: String, title: String?, tags: [String]?) async {
         guard let client else { return }
         do {
-            _ = try await client.updateDocument(idOrPath: id, title: title, tags: tags)
+            let updated = try await client.updateDocument(idOrPath: id, title: title, tags: tags)
+            if let idx = streamItems.firstIndex(where: { $0.id == updated.id }) {
+                streamItems[idx] = updated
+            }
             await refreshAll()
             triggerImmediateMutationSync()
         } catch {
