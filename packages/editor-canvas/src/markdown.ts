@@ -495,6 +495,18 @@ type InlineMark = NonNullable<JSONContent["marks"]>[number];
 
 const INLINE_MARK_PRIORITY = ["link", "highlight", "strike", "bold", "italic", "code"] as const;
 
+// CommonMark §2.4 escapable ASCII punctuation characters.
+const ASCII_PUNCTUATION_RE = /^[!"#$%&'()*+,\-./:;<=>?@[\\\]^_`{|}~]$/;
+const ESCAPED_ASCII_PUNCTUATION_RE = /\\([!"#$%&'()*+,\-./:;<=>?@[\\\]^_`{|}~])/g;
+
+function isAsciiPunctuation(ch: string): boolean {
+  return ASCII_PUNCTUATION_RE.test(ch);
+}
+
+function unescapeAsciiPunctuation(text: string): string {
+  return text.replace(ESCAPED_ASCII_PUNCTUATION_RE, "$1");
+}
+
 function hasMark(marks: InlineMark[], type: string): boolean {
   return marks.some((m) => m.type === type);
 }
@@ -581,16 +593,16 @@ function parseLinkAt(
   if (text[destStart] === "<") {
     const gt = text.indexOf(">", destStart + 1);
     if (gt <= destStart + 1 || text[gt + 1] !== ")") return null;
-    const href = text.slice(destStart + 1, gt);
-    if (!href || href.includes("\n")) return null;
-    return { label, href, endIndex: gt + 2 };
+    const rawHref = text.slice(destStart + 1, gt);
+    if (!rawHref || rawHref.includes("\n")) return null;
+    return { label, href: unescapeAsciiPunctuation(rawHref), endIndex: gt + 2 };
   }
 
   let k = destStart;
   let parenDepth = 1;
   while (k < text.length) {
     const ch = text[k];
-    if (ch === "\\" && k + 1 < text.length) {
+    if (ch === "\\" && k + 1 < text.length && isAsciiPunctuation(text[k + 1])) {
       k += 2;
       continue;
     }
@@ -605,10 +617,10 @@ function parseLinkAt(
   }
 
   if (parenDepth !== 0) return null;
-  const href = text.slice(destStart, k);
-  if (!href) return null;
+  const rawHref = text.slice(destStart, k);
+  if (!rawHref) return null;
 
-  return { label, href, endIndex: k + 1 };
+  return { label, href: unescapeAsciiPunctuation(rawHref), endIndex: k + 1 };
 }
 
 /**
@@ -628,6 +640,11 @@ function findClosingDelimiter(
 
   while (i < text.length) {
     const ch = text[i];
+
+    if (ch === "\\" && i + 1 < text.length && isAsciiPunctuation(text[i + 1])) {
+      i += 2;
+      continue;
+    }
 
     if (ch === "`") {
       const closeTick = text.indexOf("`", i + 1);
@@ -737,6 +754,13 @@ function parseInline(text: string, activeMarks: InlineMark[] = []): JSONContent[
 
   while (i < text.length) {
     const ch = text[i];
+
+    // CommonMark backslash escape for ASCII punctuation (e.g. `\<`, `\.`, `\+`, `\*`)
+    if (ch === "\\" && i + 1 < text.length && isAsciiPunctuation(text[i + 1])) {
+      pushTextNode(result, text[i + 1], activeMarks);
+      i += 2;
+      continue;
+    }
 
     // Inline code span (atomic: never recursively parse inside backticks)
     if (ch === "`") {

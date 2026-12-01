@@ -419,4 +419,64 @@ describe("nested inline marks", () => {
       { type: "text", text: " and ****" },
     ]);
   });
+
+  it("unescapes CommonMark backslash-escaped ASCII punctuation outside code", () => {
+    const doc = markdownToTiptap(
+      [
+        "# **1\\. 产品定位与核心设计红线**",
+        "",
+        "项目正式名称（下文统一以 \\<app-name\\> 代称），TypeScript \\+ Rust。",
+        "",
+        "Literal \\*not italic\\*, \\*\\*not bold\\*\\*, \\`not code\\`, \\[not link\\](https://example.com).",
+        "",
+        "**foo\\*** and *foo \\* bar* and \\\\*italic* and [a \\[b\\] c](https://example.com/\\(1\\))",
+        "",
+        "Keep `\\<app-name\\>` and C:\\Users\\name and trailing\\",
+      ].join("\n")
+    );
+
+    const blocks = doc.content ?? [];
+    expect(blocks[0]).toEqual({
+      type: "heading",
+      attrs: { level: 1 },
+      content: [{ type: "text", text: "1. 产品定位与核心设计红线", marks: [{ type: "bold" }] }],
+    });
+    expect(blocks[1]).toEqual({
+      type: "paragraph",
+      content: [{ type: "text", text: "项目正式名称（下文统一以 <app-name> 代称），TypeScript + Rust。" }],
+    });
+    expect(blocks[2]).toEqual({
+      type: "paragraph",
+      content: [
+        {
+          type: "text",
+          text: "Literal *not italic*, **not bold**, `not code`, [not link](https://example.com).",
+        },
+      ],
+    });
+    expect(blocks[3]).toEqual({
+      type: "paragraph",
+      content: [
+        { type: "text", text: "foo*", marks: [{ type: "bold" }] },
+        { type: "text", text: " and " },
+        { type: "text", text: "foo * bar", marks: [{ type: "italic" }] },
+        { type: "text", text: " and \\" },
+        { type: "text", text: "italic", marks: [{ type: "italic" }] },
+        { type: "text", text: " and " },
+        {
+          type: "text",
+          text: "a [b] c",
+          marks: [{ type: "link", attrs: { href: "https://example.com/(1)" } }],
+        },
+      ],
+    });
+    expect(blocks[4]).toEqual({
+      type: "paragraph",
+      content: [
+        { type: "text", text: "Keep " },
+        { type: "text", text: "\\<app-name\\>", marks: [{ type: "code" }] },
+        { type: "text", text: " and C:\\Users\\name and trailing\\" },
+      ],
+    });
+  });
 });
