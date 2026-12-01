@@ -491,73 +491,453 @@ function splitTableRow(line: string): string[] {
   return cells;
 }
 
+type InlineMark = NonNullable<JSONContent["marks"]>[number];
+
+const INLINE_MARK_PRIORITY = ["link", "highlight", "strike", "bold", "italic", "code"] as const;
+
+function hasMark(marks: InlineMark[], type: string): boolean {
+  return marks.some((m) => m.type === type);
+}
+
+function addMark(marks: InlineMark[], mark: InlineMark): InlineMark[] {
+  return hasMark(marks, mark.type) ? marks : [...marks, mark];
+}
+
+function sameMark(a: InlineMark, b: InlineMark): boolean {
+  if (a.type !== b.type) return false;
+  if (a.type === "link") {
+    return String(a.attrs?.href ?? "") === String(b.attrs?.href ?? "");
+  }
+  return true;
+}
+
+function sameMarkSet(a?: InlineMark[], b?: InlineMark[]): boolean {
+  const listA = a ?? [];
+  const listB = b ?? [];
+  if (listA.length !== listB.length) return false;
+  return listA.every((markA) => listB.some((markB) => sameMark(markA, markB)));
+}
+
+function pushTextNode(out: JSONContent[], text: string, marks: InlineMark[]): void {
+  if (!text) return;
+  const prev = out[out.length - 1];
+  if (prev && prev.type === "text" && sameMarkSet(prev.marks, marks)) {
+    prev.text = `${prev.text ?? ""}${text}`;
+    return;
+  }
+  out.push(marks.length > 0 ? { type: "text", text, marks } : { type: "text", text });
+}
+
+function countRun(text: string, start: number, ch: string): number {
+  let i = start;
+  while (i < text.length && text[i] === ch) {
+    i += 1;
+  }
+  return i - start;
+}
+
 /**
- * Parses inline Markdown syntax (bold, italic, strike, code, highlight, link)
- * into flat Tiptap text nodes with marks.
+ * Matches a Markdown inline link `[label](href)` or `[label](<href>)` at `start`.
+ * Supports nested brackets in `label`, backtick spans in `label`, and balanced
+ * parentheses in `href`.
  */
-function parseInline(text: string): JSONContent[] {
-  const result: JSONContent[] = [];
-  const tokenRegex =
-    /(`[^`]+`|\[[^\]]+\]\((?:<[^>]+>|[^)]+)\)|\*\*[^*]+\*\*|~~[^~]+~~|==[^=]+==|\*[^*]+\*)/g;
+function parseLinkAt(
+  text: string,
+  start: number
+): { label: string; href: string; endIndex: number } | null {
+  if (text[start] !== "[") return null;
 
-  let lastIndex = 0;
-  let match: RegExpExecArray | null;
-
-  while ((match = tokenRegex.exec(text)) !== null) {
-    if (match.index > lastIndex) {
-      result.push({ type: "text", text: text.slice(lastIndex, match.index) });
+  let i = start + 1;
+  let bracketDepth = 1;
+  while (i < text.length) {
+    const ch = text[i];
+    if (ch === "\\" && i + 1 < text.length) {
+      i += 2;
+      continue;
     }
-
-    const token = match[0];
-    if (token.startsWith("`")) {
-      result.push({
-        type: "text",
-        text: token.slice(1, -1),
-        marks: [{ type: "code" }],
-      });
-    } else if (token.startsWith("[")) {
-      const linkMatch = /^\[([^\]]+)\]\((?:<([^>]+)>|([^)]+))\)$/.exec(token);
-      if (linkMatch) {
-        const href = linkMatch[2] ?? linkMatch[3] ?? "";
-        result.push({
-          type: "text",
-          text: linkMatch[1],
-          marks: [{ type: "link", attrs: { href } }],
-        });
-      } else {
-        result.push({ type: "text", text: token });
+    if (ch === "`") {
+      const closeTick = text.indexOf("`", i + 1);
+      if (closeTick !== -1) {
+        i = closeTick + 1;
+        continue;
       }
-    } else if (token.startsWith("**")) {
-      result.push({
-        type: "text",
-        text: token.slice(2, -2),
-        marks: [{ type: "bold" }],
-      });
-    } else if (token.startsWith("~~")) {
-      result.push({
-        type: "text",
-        text: token.slice(2, -2),
-        marks: [{ type: "strike" }],
-      });
-    } else if (token.startsWith("==")) {
-      result.push({
-        type: "text",
-        text: token.slice(2, -2),
-        marks: [{ type: "highlight" }],
-      });
-    } else if (token.startsWith("*")) {
-      result.push({
-        type: "text",
-        text: token.slice(1, -1),
-        marks: [{ type: "italic" }],
-      });
     }
-
-    lastIndex = tokenRegex.lastIndex;
+    if (ch === "[") {
+      bracketDepth += 1;
+    } else if (ch === "]") {
+      bracketDepth -= 1;
+      if (bracketDepth === 0) break;
+    }
+    i += 1;
   }
 
-  if (lastIndex < text.length) {
-    result.push({ type: "text", text: text.slice(lastIndex) });
+  if (bracketDepth !== 0 || i >= text.length) return null;
+  const label = text.slice(start + 1, i);
+  if (!label || text[i + 1] !== "(") return null;
+
+  const destStart = i + 2;
+  if (destStart >= text.length) return null;
+
+  if (text[destStart] === "<") {
+    const gt = text.indexOf(">", destStart + 1);
+    if (gt <= destStart + 1 || text[gt + 1] !== ")") return null;
+    const href = text.slice(destStart + 1, gt);
+    if (!href || href.includes("\n")) return null;
+    return { label, href, endIndex: gt + 2 };
+  }
+
+  let k = destStart;
+  let parenDepth = 1;
+  while (k < text.length) {
+    const ch = text[k];
+    if (ch === "\\" && k + 1 < text.length) {
+      k += 2;
+      continue;
+    }
+    if (ch === "\n") return null;
+    if (ch === "(") {
+      parenDepth += 1;
+    } else if (ch === ")") {
+      parenDepth -= 1;
+      if (parenDepth === 0) break;
+    }
+    k += 1;
+  }
+
+  if (parenDepth !== 0) return null;
+  const href = text.slice(destStart, k);
+  if (!href) return null;
+
+  return { label, href, endIndex: k + 1 };
+}
+
+/**
+ * Finds the closing index of an inline delimiter (`***`, `**`, `*`, `~~`, `==`)
+ * starting at `from`, skipping over code spans and complete inline links so
+ * delimiters inside code or URLs never prematurely close an outer mark.
+ */
+function findClosingDelimiter(
+  text: string,
+  from: number,
+  delim: "***" | "**" | "*" | "~~" | "==",
+  requireBalancedSingle = false
+): number {
+  let i = from;
+  let singleStarParity = 0;
+  let doubleStarParity = 0;
+
+  while (i < text.length) {
+    const ch = text[i];
+
+    if (ch === "`") {
+      const closeTick = text.indexOf("`", i + 1);
+      if (closeTick !== -1) {
+        i = closeTick + 1;
+        continue;
+      }
+    }
+
+    if (ch === "[") {
+      const link = parseLinkAt(text, i);
+      if (link) {
+        i = link.endIndex;
+        continue;
+      }
+    }
+
+    if (delim === "~~" || delim === "==") {
+      if (text.startsWith(delim, i) && i > from && !/\s/.test(text[i - 1])) {
+        return i;
+      }
+      i += 1;
+      continue;
+    }
+
+    if (ch === "*") {
+      const runLen = countRun(text, i, "*");
+
+      if (delim === "***") {
+        if (runLen === 3 && i > from && !/\s/.test(text[i - 1])) {
+          return i;
+        }
+        i += runLen;
+        continue;
+      }
+
+      if (delim === "**") {
+        if (runLen === 1) {
+          const prevNonWs = i > from && !/\s/.test(text[i - 1]);
+          const nextNonWs = i + 1 < text.length && !/\s/.test(text[i + 1]);
+          if (singleStarParity === 0 && nextNonWs) {
+            singleStarParity = 1;
+          } else if (singleStarParity === 1 && prevNonWs) {
+            singleStarParity = 0;
+          }
+          i += 1;
+          continue;
+        }
+        if (runLen === 2) {
+          if (
+            i > from &&
+            !/\s/.test(text[i - 1]) &&
+            (!requireBalancedSingle || singleStarParity === 0)
+          ) {
+            return i;
+          }
+          i += 2;
+          continue;
+        }
+        if (runLen === 3 && i > from && !/\s/.test(text[i - 1])) {
+          if (singleStarParity === 1) {
+            return i + 1;
+          }
+          return i;
+        }
+        i += runLen;
+        continue;
+      }
+
+      // delim === "*"
+      if (runLen === 1) {
+        if (i > from && !/\s/.test(text[i - 1])) {
+          return i;
+        }
+        i += 1;
+        continue;
+      }
+      if (runLen === 2) {
+        doubleStarParity ^= 1;
+        i += 2;
+        continue;
+      }
+      if (runLen === 3 && i > from && !/\s/.test(text[i - 1])) {
+        if (doubleStarParity === 1) {
+          return i + 2;
+        }
+        return i;
+      }
+      i += runLen;
+      continue;
+    }
+
+    i += 1;
+  }
+
+  return -1;
+}
+
+/**
+ * Parses inline Markdown syntax (bold, italic, strike, code, highlight, link),
+ * including arbitrary nested combinations such as `[**bold link**](url)` or
+ * `**[bold link](url)**`, into Tiptap text nodes with combined marks.
+ */
+function parseInline(text: string, activeMarks: InlineMark[] = []): JSONContent[] {
+  const result: JSONContent[] = [];
+  let i = 0;
+
+  while (i < text.length) {
+    const ch = text[i];
+
+    // Inline code span (atomic: never recursively parse inside backticks)
+    if (ch === "`") {
+      const closeTick = text.indexOf("`", i + 1);
+      if (closeTick > i + 1) {
+        pushTextNode(result, text.slice(i + 1, closeTick), addMark(activeMarks, { type: "code" }));
+        i = closeTick + 1;
+        continue;
+      }
+      pushTextNode(result, "`", activeMarks);
+      i += 1;
+      continue;
+    }
+
+    // Inline link `[label](href)` with recursively parsed inline marks in label
+    if (ch === "[" && !hasMark(activeMarks, "link")) {
+      const link = parseLinkAt(text, i);
+      if (link) {
+        const inner = parseInline(
+          link.label,
+          addMark(activeMarks, { type: "link", attrs: { href: link.href } })
+        );
+        for (const node of inner) {
+          if (node.type === "text") {
+            pushTextNode(result, node.text ?? "", node.marks ?? []);
+          } else {
+            result.push(node);
+          }
+        }
+        i = link.endIndex;
+        continue;
+      }
+    }
+
+    // Strikethrough `~~...~~`
+    if (
+      ch === "~" &&
+      text.startsWith("~~", i) &&
+      !hasMark(activeMarks, "strike") &&
+      i + 2 < text.length &&
+      !/\s/.test(text[i + 2])
+    ) {
+      const close = findClosingDelimiter(text, i + 2, "~~");
+      if (close !== -1) {
+        const inner = parseInline(text.slice(i + 2, close), addMark(activeMarks, { type: "strike" }));
+        for (const node of inner) {
+          if (node.type === "text") {
+            pushTextNode(result, node.text ?? "", node.marks ?? []);
+          } else {
+            result.push(node);
+          }
+        }
+        i = close + 2;
+        continue;
+      }
+    }
+
+    // Highlight `==...==`
+    if (
+      ch === "=" &&
+      text.startsWith("==", i) &&
+      !hasMark(activeMarks, "highlight") &&
+      i + 2 < text.length &&
+      !/\s/.test(text[i + 2])
+    ) {
+      const close = findClosingDelimiter(text, i + 2, "==");
+      if (close !== -1) {
+        const inner = parseInline(
+          text.slice(i + 2, close),
+          addMark(activeMarks, { type: "highlight" })
+        );
+        for (const node of inner) {
+          if (node.type === "text") {
+            pushTextNode(result, node.text ?? "", node.marks ?? []);
+          } else {
+            result.push(node);
+          }
+        }
+        i = close + 2;
+        continue;
+      }
+    }
+
+    // Emphasis / Strong (`***`, `**`, `*`)
+    if (ch === "*") {
+      const runLen = countRun(text, i, "*");
+      const canOpen = i + runLen < text.length && !/\s/.test(text[i + runLen]);
+
+      if (runLen === 3 && canOpen) {
+        if (!hasMark(activeMarks, "bold") && !hasMark(activeMarks, "italic")) {
+          const closeTriple = findClosingDelimiter(text, i + 3, "***");
+          if (closeTriple !== -1) {
+            const nextMarks = addMark(addMark(activeMarks, { type: "bold" }), { type: "italic" });
+            const inner = parseInline(text.slice(i + 3, closeTriple), nextMarks);
+            for (const node of inner) {
+              if (node.type === "text") {
+                pushTextNode(result, node.text ?? "", node.marks ?? []);
+              } else {
+                result.push(node);
+              }
+            }
+            i = closeTriple + 3;
+            continue;
+          }
+        }
+        if (!hasMark(activeMarks, "bold")) {
+          const closeBold = findClosingDelimiter(text, i + 2, "**", true);
+          if (closeBold !== -1) {
+            const inner = parseInline(
+              text.slice(i + 2, closeBold),
+              addMark(activeMarks, { type: "bold" })
+            );
+            for (const node of inner) {
+              if (node.type === "text") {
+                pushTextNode(result, node.text ?? "", node.marks ?? []);
+              } else {
+                result.push(node);
+              }
+            }
+            i = closeBold + 2;
+            continue;
+          }
+        }
+        if (!hasMark(activeMarks, "italic")) {
+          const closeItalic = findClosingDelimiter(text, i + 1, "*");
+          if (closeItalic !== -1) {
+            const inner = parseInline(
+              text.slice(i + 1, closeItalic),
+              addMark(activeMarks, { type: "italic" })
+            );
+            for (const node of inner) {
+              if (node.type === "text") {
+                pushTextNode(result, node.text ?? "", node.marks ?? []);
+              } else {
+                result.push(node);
+              }
+            }
+            i = closeItalic + 1;
+            continue;
+          }
+        }
+        pushTextNode(result, text.slice(i, i + runLen), activeMarks);
+        i += runLen;
+        continue;
+      }
+
+      if (runLen === 2 && canOpen) {
+        if (!hasMark(activeMarks, "bold")) {
+          const closeBold = findClosingDelimiter(text, i + 2, "**");
+          if (closeBold !== -1) {
+            const inner = parseInline(
+              text.slice(i + 2, closeBold),
+              addMark(activeMarks, { type: "bold" })
+            );
+            for (const node of inner) {
+              if (node.type === "text") {
+                pushTextNode(result, node.text ?? "", node.marks ?? []);
+              } else {
+                result.push(node);
+              }
+            }
+            i = closeBold + 2;
+            continue;
+          }
+        }
+        pushTextNode(result, "**", activeMarks);
+        i += 2;
+        continue;
+      }
+
+      if (runLen === 1 && canOpen) {
+        if (!hasMark(activeMarks, "italic")) {
+          const closeItalic = findClosingDelimiter(text, i + 1, "*");
+          if (closeItalic !== -1) {
+            const inner = parseInline(
+              text.slice(i + 1, closeItalic),
+              addMark(activeMarks, { type: "italic" })
+            );
+            for (const node of inner) {
+              if (node.type === "text") {
+                pushTextNode(result, node.text ?? "", node.marks ?? []);
+              } else {
+                result.push(node);
+              }
+            }
+            i = closeItalic + 1;
+            continue;
+          }
+        }
+        pushTextNode(result, "*", activeMarks);
+        i += 1;
+        continue;
+      }
+
+      pushTextNode(result, text.slice(i, i + runLen), activeMarks);
+      i += runLen;
+      continue;
+    }
+
+    pushTextNode(result, ch, activeMarks);
+    i += 1;
   }
 
   return result;
@@ -749,13 +1129,38 @@ function escapeCellPipe(text: string): string {
   return out;
 }
 
+function wrapWithMark(text: string, mark: InlineMark): string {
+  switch (mark.type) {
+    case "code":
+      return `\`${text}\``;
+    case "bold":
+      return `**${text}**`;
+    case "italic":
+      return `*${text}*`;
+    case "strike":
+      return `~~${text}~~`;
+    case "highlight":
+      return `==${text}==`;
+    case "link": {
+      const href = String(mark.attrs?.href ?? "");
+      const wrapped = /[()]/.test(href) ? `<${href}>` : href;
+      return `[${text}](${wrapped})`;
+    }
+    default:
+      return text;
+  }
+}
+
 function serializeInline(nodes?: JSONContent[]): string {
   if (!nodes || nodes.length === 0) return "";
   let out = "";
+  let i = 0;
 
-  for (const node of nodes) {
+  while (i < nodes.length) {
+    const node = nodes[i];
     if (node.type === "hardBreak") {
       out += "\n";
+      i += 1;
       continue;
     }
     if (node.type === "image") {
@@ -764,45 +1169,60 @@ function serializeInline(nodes?: JSONContent[]): string {
         node.attrs?.canonicalSrc || normalizeCanonicalAssetSrc(String(node.attrs?.src ?? ""))
       );
       out += `![${alt}](${src})`;
+      i += 1;
       continue;
     }
     if (node.type !== "text") {
       out += serializeInline(node.content);
+      i += 1;
       continue;
     }
 
-    let text = node.text ?? "";
-    const marks = node.marks ?? [];
+    const marks = (node.marks ?? []).filter((m) =>
+      (INLINE_MARK_PRIORITY as readonly string[]).includes(m.type)
+    );
+    if (marks.length === 0) {
+      out += node.text ?? "";
+      i += 1;
+      continue;
+    }
 
-    const hasCode = marks.some((m) => m.type === "code");
-    if (hasCode) {
-      text = `\`${text}\``;
-    } else {
-      for (const mark of marks) {
-        switch (mark.type) {
-          case "bold":
-            text = `**${text}**`;
-            break;
-          case "italic":
-            text = `*${text}*`;
-            break;
-          case "strike":
-            text = `~~${text}~~`;
-            break;
-          case "highlight":
-            text = `==${text}==`;
-            break;
-          case "link": {
-            const href = String(mark.attrs?.href ?? "");
-            const wrapped = /[()]/.test(href) ? `<${href}>` : href;
-            text = `[${text}](${wrapped})`;
-            break;
-          }
+    // `code` is atomic in Markdown and must stay innermost so formatting/links
+    // are never emitted inside backticks.
+    const candidates = marks.some((m) => m.type !== "code")
+      ? marks.filter((m) => m.type !== "code")
+      : marks;
+
+    let chosenMark = candidates[0];
+    let chosenRunLen = 0;
+    let chosenPriority = Number.POSITIVE_INFINITY;
+
+    for (const candidate of candidates) {
+      let runLen = 1;
+      while (i + runLen < nodes.length) {
+        const next = nodes[i + runLen];
+        if (next.type !== "text" || !(next.marks ?? []).some((m) => sameMark(m, candidate))) {
+          break;
         }
+        runLen += 1;
+      }
+      const priority = INLINE_MARK_PRIORITY.indexOf(
+        candidate.type as (typeof INLINE_MARK_PRIORITY)[number]
+      );
+      if (runLen > chosenRunLen || (runLen === chosenRunLen && priority < chosenPriority)) {
+        chosenMark = candidate;
+        chosenRunLen = runLen;
+        chosenPriority = priority;
       }
     }
 
-    out += text;
+    const strippedSlice: JSONContent[] = nodes.slice(i, i + chosenRunLen).map((n) => ({
+      ...n,
+      marks: (n.marks ?? []).filter((m) => !sameMark(m, chosenMark)),
+    }));
+
+    out += wrapWithMark(serializeInline(strippedSlice), chosenMark);
+    i += chosenRunLen;
   }
 
   return out;

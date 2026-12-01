@@ -293,3 +293,130 @@ describe("GitHub-style callouts", () => {
     expect(joinLeadingHeading(null, "Body.\n")).toBe("Body.\n");
   });
 });
+
+describe("nested inline marks", () => {
+  it("parses and round-trips bold links like `[**label**](url)`", () => {
+    const md =
+      "- **1-Bit 基础图标（免费 / 极低成本）**：[**1-Bit Pack (Kenney)**](https://kenney-assets.itch.io/1-bit-pack)（CC0 免费，1,000+ 精灵）、[**1-Bit Pixel Art RPG Icons (Snoblin)**](https://snoblin.itch.io/1-bit-icons)。\n";
+
+    const doc = markdownToTiptap(md);
+    const para = doc.content?.[0]?.content?.[0]?.content?.[0];
+    const inline = para?.content ?? [];
+
+    const kenney = inline.find((n) => n.text === "1-Bit Pack (Kenney)");
+    expect(kenney).toEqual({
+      type: "text",
+      text: "1-Bit Pack (Kenney)",
+      marks: [
+        { type: "link", attrs: { href: "https://kenney-assets.itch.io/1-bit-pack" } },
+        { type: "bold" },
+      ],
+    });
+
+    const snoblin = inline.find((n) => n.text === "1-Bit Pixel Art RPG Icons (Snoblin)");
+    expect(snoblin).toEqual({
+      type: "text",
+      text: "1-Bit Pixel Art RPG Icons (Snoblin)",
+      marks: [
+        { type: "link", attrs: { href: "https://snoblin.itch.io/1-bit-icons" } },
+        { type: "bold" },
+      ],
+    });
+
+    // No raw `**` should remain in parsed text nodes.
+    expect(inline.every((n) => !(n.text ?? "").includes("**"))).toBe(true);
+    expect(tiptapToMarkdown(doc)).toBe(md);
+  });
+
+  it("parses bold wrapping a link (`**[label](url)**`) into combined bold + link marks", () => {
+    const doc = markdownToTiptap("**[1-Bit Pack (Kenney)](https://kenney-assets.itch.io/1-bit-pack)**\n");
+    const inline = doc.content?.[0]?.content ?? [];
+
+    expect(inline).toEqual([
+      {
+        type: "text",
+        text: "1-Bit Pack (Kenney)",
+        marks: [
+          { type: "bold" },
+          { type: "link", attrs: { href: "https://kenney-assets.itch.io/1-bit-pack" } },
+        ],
+      },
+    ]);
+
+    const serialized = tiptapToMarkdown(doc);
+    expect(serialized).toBe("[**1-Bit Pack (Kenney)**](https://kenney-assets.itch.io/1-bit-pack)\n");
+    expect(tiptapToMarkdown(markdownToTiptap(serialized))).toBe(serialized);
+  });
+
+  it("round-trips nested formatting combinations cleanly", () => {
+    const cases = [
+      "[See **bold** and *italic* here](https://example.com)\n",
+      "**Check [docs](https://example.com) now**\n",
+      "**[docs](https://example.com) and more**\n",
+      "[**docs** and more](https://example.com)\n",
+      "[`pixelfx`](https://github.com/patch-gg/pixelfx)\n",
+      "**bold `code` bold**\n",
+      "***bold italic***\n",
+      "**bold *italic* bold**\n",
+      "*italic **bold** italic*\n",
+      "**bold *italic***\n",
+      "*italic **bold***\n",
+      "***italic* bold**\n",
+      "***bold** italic*\n",
+      "[~~**deprecated**~~](https://example.com)\n",
+      "[==**important**==](https://example.com)\n",
+      "[Angle](<https://example.com/a(b)>)\n",
+    ];
+
+    for (const md of cases) {
+      const doc = markdownToTiptap(md);
+      const serialized = tiptapToMarkdown(doc);
+      expect(serialized).toBe(md);
+      expect(tiptapToMarkdown(markdownToTiptap(serialized))).toBe(serialized);
+    }
+
+    // Outer strike / highlight wrapping a bold link normalize to canonical link-outermost form
+    expect(tiptapToMarkdown(markdownToTiptap("~~[**deprecated**](https://example.com)~~\n"))).toBe(
+      "[~~**deprecated**~~](https://example.com)\n"
+    );
+    expect(tiptapToMarkdown(markdownToTiptap("==[**important**](https://example.com)==\n"))).toBe(
+      "[==**important**==](https://example.com)\n"
+    );
+  });
+
+  it("handles balanced parens in URLs, math asterisks, and unclosed delimiters safely", () => {
+    const wikiDoc = markdownToTiptap(
+      "[**Rust**](https://en.wikipedia.org/wiki/Rust_(programming_language))\n"
+    );
+    expect(wikiDoc.content?.[0]?.content).toEqual([
+      {
+        type: "text",
+        text: "Rust",
+        marks: [
+          {
+            type: "link",
+            attrs: { href: "https://en.wikipedia.org/wiki/Rust_(programming_language)" },
+          },
+          { type: "bold" },
+        ],
+      },
+    ]);
+
+    const mathDoc = markdownToTiptap("2 * 3 * 4 and **2 * 3 = 6**\n");
+    expect(mathDoc.content?.[0]?.content).toEqual([
+      { type: "text", text: "2 * 3 * 4 and " },
+      { type: "text", text: "2 * 3 = 6", marks: [{ type: "bold" }] },
+    ]);
+
+    const unclosedDoc = markdownToTiptap("a ** unclosed [**link**](https://example.com) and ****\n");
+    expect(unclosedDoc.content?.[0]?.content).toEqual([
+      { type: "text", text: "a ** unclosed " },
+      {
+        type: "text",
+        text: "link",
+        marks: [{ type: "link", attrs: { href: "https://example.com" } }, { type: "bold" }],
+      },
+      { type: "text", text: " and ****" },
+    ]);
+  });
+});
