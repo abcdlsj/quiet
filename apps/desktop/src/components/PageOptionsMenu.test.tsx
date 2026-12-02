@@ -55,4 +55,21 @@ describe("PageOptionsMenu", () => {
       "false"
     );
   });
+
+  it("triggers onOpenVersionHistory and closes the popover when clicked", () => {
+    const onOpenVersionHistory = vi.fn();
+    render(
+      <PageOptionsMenu
+        display={base}
+        onChange={vi.fn()}
+        onOpenVersionHistory={onOpenVersionHistory}
+      />
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Page options" }));
+    fireEvent.click(screen.getByRole("button", { name: "Version history" }));
+    expect(onOpenVersionHistory).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole("button", { name: "Page options" }).getAttribute("aria-expanded")).toBe(
+      "false"
+    );
+  });
 });

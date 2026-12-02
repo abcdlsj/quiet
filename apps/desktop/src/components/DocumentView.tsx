@@ -57,6 +57,8 @@ interface DocumentViewProps {
   displayOverride?: PageDisplay;
   /** Updates created_at / updated_at timestamps for this document. */
   onUpdateTimestamp?: (id: string, field: "created" | "updated", nextMs: number) => Promise<void>;
+  /** Opens the local version history modal for this page/thread. */
+  onOpenVersionHistory?: (id: string, title: string) => void;
   /** Deletes this page (and any nested child pages) or thread. */
   onDeleteDocument?: (id: string, title: string, childCount: number) => Promise<void>;
   /** Opens an internal `.md` link clicked inside the editor. */
@@ -108,6 +110,7 @@ export function DocumentView({
   onSetPageDisplay,
   displayOverride,
   onUpdateTimestamp,
+  onOpenVersionHistory,
   onDeleteDocument,
   onOpenInternalLink,
   onCreateSubpage,
@@ -353,6 +356,15 @@ export function DocumentView({
                   showWidth={false}
                   showSubpagesToggle={record.kind === "page" && children.length > 0}
                   showOutlineToggle={false}
+                  onOpenVersionHistory={
+                    onOpenVersionHistory
+                      ? () =>
+                          onOpenVersionHistory(
+                            record.id,
+                            record.title || record.rel_path
+                          )
+                      : undefined
+                  }
                   onDelete={
                     onDeleteDocument
                       ? () =>

@@ -16,6 +16,10 @@ import { SettingsModal } from "./components/SettingsModal";
 import { SidePeek } from "./components/SidePeek";
 import { TabBar } from "./components/TabBar";
 import { UpdatePill } from "./components/UpdatePill";
+import {
+  VersionHistoryModal,
+  type VersionHistoryTarget,
+} from "./components/VersionHistoryModal";
 import { FlushRegistry, type QuietHandoffState } from "./state/updateHandoff";
 import { useAutoUpdate } from "./state/useAutoUpdate";
 import {
@@ -297,7 +301,17 @@ export function App() {
     setCustomPeekWidth(null);
     savePeekWidth(null);
   }, []);
-  const openPeek = useCallback((id: string) => dispatchPeek({ type: "open", docId: id }), []);
+  const openPeek = useCallback(
+    (id: string) => {
+      // Never mount two editable DocumentView instances for the same document at once.
+      if (activeRoute.view === "page" && activeRoute.id === id) {
+        dispatchPeek({ type: "close" });
+        return;
+      }
+      dispatchPeek({ type: "open", docId: id });
+    },
+    [activeRoute]
+  );
   const closePeek = useCallback(() => dispatchPeek({ type: "close" }), []);
 
   // Selected stream entry for Cmd+Shift+P promotion
@@ -310,6 +324,9 @@ export function App() {
   const [captureModalOpen, setCaptureModalOpen] = useState(false);
   const [promoteModalOpen, setPromoteModalOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [versionHistoryTarget, setVersionHistoryTarget] = useState<VersionHistoryTarget | null>(
+    null
+  );
   const [inlineCaptureTrigger, setInlineCaptureTrigger] = useState(0);
   const [toast, setToast] = useState<{ id: number; message: string } | null>(null);
 
@@ -722,6 +739,11 @@ export function App() {
       hasUserNavigatedRef.current = true;
       setNavHistory((prev) => pushHistory(prev, next));
       setSidebarPeeking(false);
+      // Close SidePeek if the primary pane is navigating to the same document so
+      // two editable editors never compete on one file.
+      if (next.view === "page" && peekDocId === next.id) {
+        dispatchPeek({ type: "close" });
+      }
       const title = defaultTitleForRoute(next, feedName, pageTree, activeDoc);
       if (tabsEnabled) {
         setTabs((prev) => {
@@ -735,7 +757,7 @@ export function App() {
         setActiveTabKey(key);
       }
     },
-    [activeDoc, feedName, pageTree, tabsEnabled]
+    [activeDoc, feedName, pageTree, peekDocId, tabsEnabled]
   );
 
   const handleSelectTab = useCallback(
@@ -1109,7 +1131,8 @@ export function App() {
         !searchOpen &&
         !captureModalOpen &&
         !promoteModalOpen &&
-        !settingsOpen
+        !settingsOpen &&
+        !versionHistoryTarget
       ) {
         evt.preventDefault();
         closePeek();
@@ -1172,6 +1195,7 @@ export function App() {
         !searchOpen &&
         !captureModalOpen &&
         !promoteModalOpen &&
+        !versionHistoryTarget &&
         activeRoute.view === "stream" &&
         evt.key.toLowerCase() === "n"
       ) {
@@ -1201,6 +1225,7 @@ export function App() {
     streamItems,
     tabs,
     tabsEnabled,
+    versionHistoryTarget,
   ]);
 
   const handleLoadMoreStream = useCallback(async () => {
@@ -1305,6 +1330,26 @@ export function App() {
       scheduleQuietSync(2500);
     },
     [scheduleQuietSync]
+  );
+
+  const handleDocumentRestored = useCallback(
+    (fresh: DocumentDetail) => {
+      setActiveDoc((prev) => (prev && prev.record.id === fresh.record.id ? fresh : prev));
+      setPeekDoc((prev) => (prev && prev.record.id === fresh.record.id ? fresh : prev));
+      if (fresh.record.kind === "stream") {
+        setStreamItems((prev) =>
+          prev.map((item) => (item.id === fresh.record.id ? fresh.record : item))
+        );
+      } else {
+        api
+          .getPageTree()
+          .then((treeRes) => setPageTree(treeRes))
+          .catch(() => {});
+      }
+      scheduleQuietSync(1500);
+      showToast("Restored previous version");
+    },
+    [scheduleQuietSync, showToast]
   );
 
   const handleSetPageDisplay = useCallback(
@@ -1734,6 +1779,12 @@ export function App() {
                     activeDoc.record.kind === "page" && activeDoc.children.length > 0
                   }
                   showOutlineToggle
+                  onOpenVersionHistory={() =>
+                    setVersionHistoryTarget({
+                      id: activeDoc.record.id,
+                      title: activeDoc.record.title || activeDoc.record.rel_path,
+                    })
+                  }
                   onDelete={() =>
                     void handleDeleteDocument(
                       activeDoc.record.id,
@@ -1824,6 +1875,7 @@ export function App() {
                   onSetPageDisplay={handleSetPageDisplay}
                   displayOverride={primaryDisplay ?? undefined}
                   onUpdateTimestamp={handleUpdateTimestamp}
+                  onOpenVersionHistory={(id, title) => setVersionHistoryTarget({ id, title })}
                   onDeleteDocument={(id, title) => handleDeleteDocument(id, title)}
                   onOpenInternalLink={(href, rel, inPeek) =>
                     void handleOpenInternalLink(href, rel, inPeek)
@@ -1862,6 +1914,7 @@ export function App() {
                   onSaveDocument={handleSaveDocument}
                   onSetPageDisplay={handleSetPageDisplay}
                   onUpdateTimestamp={handleUpdateTimestamp}
+                  onOpenVersionHistory={(id, title) => setVersionHistoryTarget({ id, title })}
                   onDeleteDocument={(id, title) => handleDeleteDocument(id, title)}
                   onOpenInternalLink={(href, rel, inPeek) =>
                     void handleOpenInternalLink(href, rel, inPeek)
@@ -1943,6 +1996,13 @@ export function App() {
           pageTree={pageTree}
           onClose={() => setPromoteModalOpen(false)}
           onPromote={handlePromoteStream}
+        />
+
+        <VersionHistoryModal
+          target={versionHistoryTarget}
+          onClose={() => setVersionHistoryTarget(null)}
+          onRestored={handleDocumentRestored}
+          onError={showToast}
         />
 
         <ContextMenu

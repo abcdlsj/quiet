@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Ellipsis, Trash2 } from "lucide-react";
+import { Ellipsis, History, Trash2 } from "lucide-react";
 import { ICON, ICON_SM, ICON_STROKE } from "../ui/icons";
 import { usePresence } from "../state/usePresence";
 import { useFocusOnOpen } from "../state/useFocusOnOpen";
@@ -24,6 +24,8 @@ interface PageOptionsMenuProps {
   showSubpagesToggle?: boolean;
   /** Show the floating Outline (TOC) toggle (hidden in side peek). */
   showOutlineToggle?: boolean;
+  /** Optional version history action for this page/thread. */
+  onOpenVersionHistory?: () => void;
   /** Optional delete action for this page/thread. */
   onDelete?: () => void;
   deleteLabel?: string;
@@ -42,6 +44,7 @@ export function PageOptionsMenu({
   showWidth = true,
   showSubpagesToggle = false,
   showOutlineToggle = false,
+  onOpenVersionHistory,
   onDelete,
   deleteLabel = "Delete page",
   childCount = 0,
@@ -199,6 +202,21 @@ export function PageOptionsMenu({
           <div className="page-options-hint">
             Applies to this page only. Defaults follow Settings.
           </div>
+          {onOpenVersionHistory && (
+            <div className="page-options-actions">
+              <button
+                type="button"
+                className="page-options-action-btn"
+                onClick={() => {
+                  setOpen(false);
+                  onOpenVersionHistory();
+                }}
+              >
+                <History size={ICON_SM} strokeWidth={ICON_STROKE} />
+                <span>Version history</span>
+              </button>
+            </div>
+          )}
           {onDelete && (
             <div className="page-options-danger">
               {confirmingDelete ? (

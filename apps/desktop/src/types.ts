@@ -345,3 +345,24 @@ export interface UpdateHandoffPayload {
   ttl_ms: number;
   app_state: Record<string, unknown>;
 }
+
+/** One retained snapshot of a document body (low-frequency version history). */
+export interface DocumentVersion {
+  id: string;
+  docId: string;
+  savedMs: number;
+  bytes: number;
+  hash: string;
+  bodyChars: number;
+  preview: string;
+}
+
+/** Full parsed content of a retained snapshot for read-only preview. */
+export interface DocumentVersionDetail {
+  id: string;
+  docId: string;
+  savedMs: number;
+  title: string;
+  bodyMarkdown: string;
+  bodyChars: number;
+}

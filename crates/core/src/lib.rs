@@ -18,6 +18,7 @@ pub mod model;
 pub mod order;
 pub mod starter;
 pub mod sync;
+pub mod versions;
 pub mod watcher;
 pub mod workspace;
 
@@ -41,6 +42,10 @@ pub use starter::{StarterSeedFile, StarterSeedManifest, StarterSeedResult};
 pub use sync::{
     MediaSyncPolicy, S3SyncConfig, SyncConflict, SyncOptions, SyncPairingPayload, SyncProgress,
     SyncReport, SyncStatus,
+};
+pub use versions::{
+    DocumentVersion, DocumentVersionDetail, MAJOR_CHANGE_CHARS, MAX_VERSIONS_PER_DOC,
+    MIN_SNAPSHOT_INTERVAL_MS,
 };
 pub use watcher::WorkspaceWatcher;
 pub use workspace::{resolve_workspace_dir, resolve_workspace_state_dir, Workspace};

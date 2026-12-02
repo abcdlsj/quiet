@@ -121,6 +121,8 @@ pub struct Workspace {
     self_write_guard: Arc<SelfWriteGuard>,
     /// Serializes read-modify-write updates to local state files (`recent.json`, `followed.json`, etc.).
     internal_state_lock: Mutex<()>,
+    /// Serializes per-document version snapshot writes and compaction (independent of `internal_state_lock`).
+    versions_lock: Mutex<()>,
     /// Serializes cross-device sync cycles per workspace.
     sync_lock: Mutex<()>,
 }
@@ -160,6 +162,7 @@ impl Workspace {
             db: Mutex::new(db),
             self_write_guard: Arc::new(SelfWriteGuard::new()),
             internal_state_lock: Mutex::new(()),
+            versions_lock: Mutex::new(()),
             sync_lock: Mutex::new(()),
         })
     }
@@ -194,6 +197,12 @@ impl Workspace {
         self.internal_state_lock
             .lock()
             .expect("internal state mutex poisoned")
+    }
+
+    pub(crate) fn lock_versions(&self) -> std::sync::MutexGuard<'_, ()> {
+        self.versions_lock
+            .lock()
+            .expect("versions mutex poisoned")
     }
 
     pub(crate) fn lock_sync(&self) -> std::sync::MutexGuard<'_, ()> {
@@ -617,6 +626,25 @@ impl Workspace {
         body_markdown: &str,
         new_title: Option<&str>,
     ) -> Result<DocumentRecord> {
+        self.save_document_body_inner(id_or_path, body_markdown, new_title, true)
+    }
+
+    pub(crate) fn save_document_body_without_snapshot(
+        &self,
+        id_or_path: &str,
+        body_markdown: &str,
+        new_title: Option<&str>,
+    ) -> Result<DocumentRecord> {
+        self.save_document_body_inner(id_or_path, body_markdown, new_title, false)
+    }
+
+    fn save_document_body_inner(
+        &self,
+        id_or_path: &str,
+        body_markdown: &str,
+        new_title: Option<&str>,
+        record_snapshot: bool,
+    ) -> Result<DocumentRecord> {
         let rec = {
             let db = self.db.lock().expect("index db mutex poisoned");
             db.get_by_id_or_path(id_or_path)?
@@ -625,6 +653,9 @@ impl Workspace {
 
         let abs = resolve_safe_path(&self.root, &rec.rel_path)?;
         let raw = fs::read_to_string(&abs)?;
+        if record_snapshot {
+            let _ = self.snapshot_before_write(&rec.id, &raw, Some(body_markdown), false);
+        }
         let parsed = parse_document(&raw);
         let mut fm = parsed.frontmatter;
         if fm.id.is_none() {
@@ -665,6 +696,9 @@ impl Workspace {
         let rec = self.resolve_document_record(id_or_path)?;
         let abs = resolve_safe_path(&self.root, &rec.rel_path)?;
         let raw = fs::read_to_string(&abs)?;
+        if let Some(incoming_body) = opts.body.as_deref() {
+            let _ = self.snapshot_before_write(&rec.id, &raw, Some(incoming_body), false);
+        }
         let parsed = parse_document(&raw);
 
         let mut fm = parsed.frontmatter;
@@ -1024,6 +1058,11 @@ impl Workspace {
                 fs::remove_file(&abs)?;
             }
             self.remove_rel_path(&rec.rel_path)?;
+        }
+
+        // Clean up any local version snapshots belonging to deleted documents.
+        for id in &deleted_ids {
+            let _ = self.clear_document_versions(id);
         }
 
         let deleted_count = deleted_ids.len();

@@ -22,7 +22,8 @@ use quiet_core::sync::{
 };
 use quiet_core::{
     resolve_workspace_dir, ActivityHeatmap, ActivityScope, AddStreamOptions, AssetUploadResult,
-    DeleteDocumentResult, DocumentDetail, DocumentRecord, ExternalDocument, ExternalFileWatcher,
+    DeleteDocumentResult, DocumentDetail, DocumentRecord, DocumentVersion, DocumentVersionDetail,
+    ExternalDocument, ExternalFileWatcher,
     FollowedExternalFile, MonthBucket, OpenTarget, PageTreeNode, PathCompletionResponse,
     RecentViewEntry, RecordRecentViewInput, ReviewMode, SearchResult, StreamListOptions,
     StreamListResult, UpdateDocumentOptions, ViewQuerySpec, Workspace, WorkspaceChangeEvent,
@@ -382,6 +383,51 @@ async fn save_document(
     tauri::async_runtime::spawn_blocking(move || {
         ws.save_document_body(&id_or_path, &body_markdown, title.as_deref())
             .map_err(|e| e.to_string())
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+async fn list_document_versions(
+    state: State<'_, AppState>,
+    doc_id: String,
+) -> Result<Vec<DocumentVersion>, String> {
+    let ws = state.current_workspace();
+    tauri::async_runtime::spawn_blocking(move || {
+        ws.list_document_versions(&doc_id).map_err(|e| e.to_string())
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+async fn read_document_version(
+    state: State<'_, AppState>,
+    doc_id: String,
+    version_id: String,
+) -> Result<DocumentVersionDetail, String> {
+    let ws = state.current_workspace();
+    tauri::async_runtime::spawn_blocking(move || {
+        ws.read_document_version(&doc_id, &version_id)
+            .map_err(|e| e.to_string())
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+async fn restore_document_version(
+    state: State<'_, AppState>,
+    doc_id: String,
+    version_id: String,
+) -> Result<DocumentDetail, String> {
+    let ws = state.current_workspace();
+    tauri::async_runtime::spawn_blocking(move || {
+        let restored = ws
+            .restore_document_version(&doc_id, &version_id)
+            .map_err(|e| e.to_string())?;
+        ws.read_document(&restored.id).map_err(|e| e.to_string())
     })
     .await
     .map_err(|e| e.to_string())?
@@ -1566,6 +1612,9 @@ pub fn run() {
             get_page_tree,
             read_document,
             save_document,
+            list_document_versions,
+            read_document_version,
+            restore_document_version,
             set_document_properties,
             upload_image_asset,
             paste_clipboard_image,

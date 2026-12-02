@@ -12,6 +12,8 @@ import type {
   DeleteDocumentResult,
   DocumentDetail,
   DocumentRecord,
+  DocumentVersion,
+  DocumentVersionDetail,
   ExternalDocument,
   FollowedExternalFile,
   MonthBucket,
@@ -92,6 +94,19 @@ export const api = {
       bodyMarkdown,
       title,
     });
+  },
+
+  listDocumentVersions(docId: string): Promise<DocumentVersion[]> {
+    return invoke<DocumentVersion[]>("list_document_versions", { docId });
+  },
+
+  readDocumentVersion(docId: string, versionId: string): Promise<DocumentVersionDetail> {
+    return invoke<DocumentVersionDetail>("read_document_version", { docId, versionId });
+  },
+
+  /** Restores a snapshot's body (force-snapshotting the replaced body first) and returns the fresh detail. */
+  restoreDocumentVersion(docId: string, versionId: string): Promise<DocumentDetail> {
+    return invoke<DocumentDetail>("restore_document_version", { docId, versionId });
   },
 
   /** Sets (or clears with `null`) extra frontmatter properties; body and `updated_at` stay. */
