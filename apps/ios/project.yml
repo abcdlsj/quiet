@@ -31,6 +31,11 @@ targets:
       - path: Quiet/Resources/EditorBundle
         type: folder
         buildPhase: resources
+      # Bundled "Space Grotesk" faces for the content-font preset (see
+      # scripts/instance-space-grotesk.py). Listed as files so they land at the
+      # bundle root, which is what Info.plist UIAppFonts resolves against.
+      - path: Quiet/Resources/Fonts
+        buildPhase: resources
     settings:
       base:
         # app.quiet.ios is already taken in the Apple developer portal, so free

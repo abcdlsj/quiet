@@ -27,45 +27,48 @@ enum QuietThemeMode: String, CaseIterable, Identifiable {
 
 enum QuietContentFont: String, CaseIterable, Identifiable {
     case `default` = "default"
-    case system = "system"
+    case space = "space"
     case serif = "serif"
-    case kai = "kai"
-    case mono = "mono"
 
     var id: String { rawValue }
 
     var label: String {
         switch self {
         case .default: return "Quiet Default"
-        case .system: return "System (SF / PingFang)"
+        case .space: return "Space Grotesk"
         case .serif: return "Serif (New York / Songti)"
-        case .kai: return "Kaiti (Brush)"
-        case .mono: return "Monospace"
         }
     }
 
     var hint: String {
         switch self {
         case .default: return "Avenir Next for Latin & numbers, PingFang for Chinese."
-        case .system: return "San Francisco with platform CJK fallback."
+        case .space: return "Bundled Space Grotesk; PingFang for Chinese."
         case .serif: return "Book serif rhythm for long-form reading."
-        case .kai: return "Warm Kaiti brush feel for literary drafts."
-        case .mono: return "SF Mono with PingFang for technical notes."
         }
     }
+
+    /// Space Grotesk's x-height is smaller than PingFang's, so every bundled face is
+    /// rendered slightly larger to keep mixed CJK/Latin lines visually even. This
+    /// mirrors the `size-adjust: 108%` the web build declares for the same family.
+    private static let spaceScale: CGFloat = 1.08
 
     func swiftUIFont(size: CGFloat, weight: Font.Weight = .regular) -> Font {
         switch self {
         case .default:
             return .custom("AvenirNext-Regular", size: size)
-        case .system:
-            return .system(size: size, weight: weight, design: .default)
+        case .space:
+            let scaled = size * Self.spaceScale
+            switch weight {
+            case .bold, .heavy, .black:
+                return .custom("SpaceGrotesk-Bold", size: scaled)
+            case .medium, .semibold:
+                return .custom("SpaceGrotesk-Medium", size: scaled)
+            default:
+                return .custom("SpaceGrotesk-Regular", size: scaled)
+            }
         case .serif:
             return .system(size: size, weight: weight, design: .serif)
-        case .kai:
-            return .custom("Kaiti SC", size: size)
-        case .mono:
-            return .system(size: size, weight: weight, design: .monospaced)
         }
     }
 }

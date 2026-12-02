@@ -49,6 +49,12 @@
 	<true/>
 	<key>LSSupportsOpeningDocumentsInPlace</key>
 	<true/>
+	<key>UIAppFonts</key>
+	<array>
+		<string>SpaceGrotesk-Regular.ttf</string>
+		<string>SpaceGrotesk-Medium.ttf</string>
+		<string>SpaceGrotesk-Bold.ttf</string>
+	</array>
 	<key>NSPhotoLibraryUsageDescription</key>
 	<string>Quiet inserts selected photos directly into your local Markdown workspace assets.</string>
 	<key>NSCameraUsageDescription</key>
