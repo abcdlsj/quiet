@@ -222,7 +222,7 @@ Notion 让人舒服的核心不在于复杂功能，而在于**温润的低对�
 
 > * **中西文混排字体栈：**中文一律回落 "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei"；西文字符与数字则由用户在设置中二选一（界面与正文各自独立）：
   * **界面字体（3 档）：**Quiet default（"Avenir Next" + \-apple-system）/ System（San Francisco）/ Space Grotesk（随包内嵌，`size-adjust: 108%` 补偿其 0.486em 的小 x-height 以对齐 PingFang 的 0.60em）；
-  * **正文字体（3 档）：**Quiet default / Space Grotesk / Serif（"New York" + "Songti SC" 长文衬线，唯一改变阅读气质的选项）；
+  * **正文字体（4 档）：**Quiet default / System（San Francisco）/ Space Grotesk / Serif（"New York" + "Songti SC" 长文衬线）；System 必选保留——很多读者只接受系统原生字形，默认与 System 是「不变」，Space Grotesk 与 Serif 才是「换气质」；
   * 每个选项要么是 macOS 系统自带、要么随包内嵌，不存在「没装就悄悄回落系统」的假选项；不用 Inter/CJK sans/等宽/楷体等额外档位。
   * 代码与等宽块固定采用 "JetBrains Mono", "SF Mono", monospace，与上述选择无关。  
 > * **全局等宽数字对齐：**所有时间戳、随笔计数、章节字数与表格数值列强制声明 font-variant-numeric: tabular-nums，确保纵向列表视觉像仪表盘一样严丝合缝。  

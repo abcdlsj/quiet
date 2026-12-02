@@ -88,12 +88,13 @@ describe("page display options", () => {
 
   it("maps fonts to the existing typography stacks and Default to the global setting", () => {
     expect(pageFontStack("default")).toBeNull();
+    expect(pageFontStack("system")).toBe(fontStack(CONTENT_FONT_PRESETS, "system"));
     expect(pageFontStack("space")).toBe(fontStack(CONTENT_FONT_PRESETS, "space"));
     expect(pageFontStack("serif")).toBe(fontStack(CONTENT_FONT_PRESETS, "serif"));
     // Retired preset ids from older frontmatter fold back to inheriting the global font.
     expect(sanitizePageDisplay({ font: "sans" }).font).toBe("default");
     expect(sanitizePageDisplay({ font: "mono" }).font).toBe("default");
-    expect(sanitizePageDisplay({ font: "system" }).font).toBe("default");
+    expect(sanitizePageDisplay({ font: "inter" }).font).toBe("default");
   });
 
   it("remembers external files by path in local storage, capped", () => {

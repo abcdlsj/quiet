@@ -27,6 +27,7 @@ enum QuietThemeMode: String, CaseIterable, Identifiable {
 
 enum QuietContentFont: String, CaseIterable, Identifiable {
     case `default` = "default"
+    case system = "system"
     case space = "space"
     case serif = "serif"
 
@@ -35,6 +36,7 @@ enum QuietContentFont: String, CaseIterable, Identifiable {
     var label: String {
         switch self {
         case .default: return "Quiet Default"
+        case .system: return "System"
         case .space: return "Space Grotesk"
         case .serif: return "Serif (New York / Songti)"
         }
@@ -43,6 +45,7 @@ enum QuietContentFont: String, CaseIterable, Identifiable {
     var hint: String {
         switch self {
         case .default: return "Avenir Next for Latin & numbers, PingFang for Chinese."
+        case .system: return "San Francisco, the platform face. Nothing new to learn."
         case .space: return "Bundled Space Grotesk; PingFang for Chinese."
         case .serif: return "Book serif rhythm for long-form reading."
         }
@@ -57,6 +60,8 @@ enum QuietContentFont: String, CaseIterable, Identifiable {
         switch self {
         case .default:
             return .custom("AvenirNext-Regular", size: size)
+        case .system:
+            return .system(size: size, weight: weight)
         case .space:
             let scaled = size * Self.spaceScale
             switch weight {

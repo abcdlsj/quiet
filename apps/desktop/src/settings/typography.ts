@@ -6,10 +6,11 @@
  * - **Interface**: Quiet default, System, Space Grotesk — the chrome stays on a
  *   short leash, and every option is either a macOS system face or bundled, so no
  *   preset can silently degrade to a "font not installed" fallback.
- * - **Content**: Quiet default, Space Grotesk, Serif — its own list, because the
- *   reading face is a different decision from the chrome. "System" is deliberately
- *   absent here: next to Quiet default it is the same neutral sans in a reading
- *   context, whereas the serif is the one option that changes the reading mode.
+ * - **Content**: Quiet default, System, Space Grotesk, Serif — its own list, because
+ *   the reading face is a different decision from the chrome. System stays available
+ *   here on purpose: plenty of readers want the platform face and nothing else, so
+ *   the list is "stick with what you know" (default / System) plus two characters
+ *   (Space Grotesk, Serif).
  *
  * Content size and line height stay free values clamped to readable ranges.
  * Everything is applied live through CSS custom properties on `<html>` (consumed by
@@ -52,6 +53,7 @@ export const UI_FONT_PRESETS: readonly FontPreset[] = [
 /** Reading faces: independent of the interface choice. */
 export const CONTENT_FONT_PRESETS: readonly FontPreset[] = [
   UI_FONT_PRESETS[0],
+  UI_FONT_PRESETS[1],
   UI_FONT_PRESETS[2],
   {
     id: "serif",

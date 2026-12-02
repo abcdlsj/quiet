@@ -10,7 +10,7 @@
  */
 import { CONTENT_FONT_PRESETS, fontStack } from "./typography";
 
-export const PAGE_FONTS = ["default", "space", "serif"] as const;
+export const PAGE_FONTS = ["default", "system", "space", "serif"] as const;
 export const PAGE_WIDTHS = ["default", "wide", "full"] as const;
 export type PageFont = (typeof PAGE_FONTS)[number];
 export type PageWidth = (typeof PAGE_WIDTHS)[number];
@@ -45,6 +45,7 @@ export const PAGE_DISPLAY_KEYS: readonly string[] = [
 
 export const PAGE_FONT_LABELS: Record<PageFont, string> = {
   default: "Default",
+  system: "System",
   space: "Space Grotesk",
   serif: "Serif (Songti)",
 };
@@ -57,10 +58,11 @@ export const PAGE_WIDTH_LABELS: Record<PageWidth, string> = {
 
 /** Typography preset each page font maps to (the app's existing stacks).
  *
- * A per-page font only mirrors the three content presets. Retired frontmatter
- * values (`sans`, `mono`, and the old `serif` id shape) fold back to "default"
- * (inherit the global content font) instead of breaking old notes. */
+ * A per-page font mirrors the four content presets. Retired frontmatter
+ * values (`sans`, `mono`, `inter`, `kai`) fold back to "default" (inherit the
+ * global content font) instead of breaking old notes. */
 const FONT_PRESET_ID: Record<Exclude<PageFont, "default">, string> = {
+  system: "system",
   space: "space",
   serif: "serif",
 };

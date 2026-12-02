@@ -32,9 +32,10 @@ describe("font preset catalogue", () => {
     const uiIds = UI_FONT_PRESETS.map((p) => p.id);
     const contentIds = CONTENT_FONT_PRESETS.map((p) => p.id);
     expect(CONTENT_FONT_PRESETS).not.toBe(UI_FONT_PRESETS);
-    expect(contentIds).toEqual(["default", "space", "serif"]);
+    expect(contentIds).toEqual(["default", "system", "space", "serif"]);
     expect(uiIds).toContain("system");
-    expect(contentIds).not.toContain("system");
+    // System is a first-class reading choice: many readers want the platform face.
+    expect(contentIds).toContain("system");
     expect(new Set(contentIds).size).toBe(contentIds.length);
   });
 

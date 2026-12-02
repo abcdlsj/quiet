@@ -92,6 +92,7 @@ function badgeColorForTag(tag: string): string {
  */
 const CONTENT_FONT_STACKS: Record<string, string> = {
   default: '"Avenir Next", -apple-system, "PingFang SC", "Hiragino Sans GB", sans-serif',
+  system: '-apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", sans-serif',
   space: '"Space Grotesk", "PingFang SC", "Hiragino Sans GB", -apple-system, sans-serif',
   serif: '"New York", "Iowan Old Style", Georgia, "Songti SC", "STSong", serif',
 };
