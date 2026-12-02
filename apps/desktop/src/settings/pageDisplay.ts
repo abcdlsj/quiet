@@ -10,7 +10,7 @@
  */
 import { CONTENT_FONT_PRESETS, fontStack } from "./typography";
 
-export const PAGE_FONTS = ["default", "sans", "serif", "mono"] as const;
+export const PAGE_FONTS = ["default", "space", "serif"] as const;
 export const PAGE_WIDTHS = ["default", "wide", "full"] as const;
 export type PageFont = (typeof PAGE_FONTS)[number];
 export type PageWidth = (typeof PAGE_WIDTHS)[number];
@@ -45,9 +45,8 @@ export const PAGE_DISPLAY_KEYS: readonly string[] = [
 
 export const PAGE_FONT_LABELS: Record<PageFont, string> = {
   default: "Default",
-  sans: "Sans",
-  serif: "Serif",
-  mono: "Mono",
+  space: "Space Grotesk",
+  serif: "Serif (Songti)",
 };
 
 export const PAGE_WIDTH_LABELS: Record<PageWidth, string> = {
@@ -56,11 +55,14 @@ export const PAGE_WIDTH_LABELS: Record<PageWidth, string> = {
   full: "Full width",
 };
 
-/** Typography preset each page font maps to (the app's existing stacks). */
+/** Typography preset each page font maps to (the app's existing stacks).
+ *
+ * A per-page font only mirrors the three content presets. Retired frontmatter
+ * values (`sans`, `mono`, and the old `serif` id shape) fold back to "default"
+ * (inherit the global content font) instead of breaking old notes. */
 const FONT_PRESET_ID: Record<Exclude<PageFont, "default">, string> = {
-  sans: "default",
+  space: "space",
   serif: "serif",
-  mono: "mono",
 };
 
 function oneOf<T extends string>(values: readonly T[], raw: unknown): T {

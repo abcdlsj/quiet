@@ -4,6 +4,38 @@
  * Shared across desktop (Tauri/React), editor-canvas (M2), and iOS WebView (M4).
  */
 
+/* Space Grotesk — the bundled "Grotesk" face, offered for both the interface and
+ * the reading surface (SIL OFL 1.1, see ./fonts/OFL-SpaceGrotesk.txt). It is
+ * bundled rather than assumed installed so the preset renders identically on every
+ * machine; CJK keeps falling back to PingFang.
+ *
+ * `size-adjust: 108%` compensates Space Grotesk's small x-height (0.486em) against
+ * PingFang SC (0.60em): without it Latin words and digits look shrunken next to
+ * Chinese. It has no true italic, so browser-synthesised obliques are expected. */
+@font-face {
+  font-family: "Space Grotesk";
+  font-style: normal;
+  font-weight: 300 700;
+  font-display: swap;
+  size-adjust: 108%;
+  src: url("./fonts/SpaceGrotesk-Variable.woff2") format("woff2");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC,
+    U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215,
+    U+FEFF, U+FFFD;
+}
+
+@font-face {
+  font-family: "Space Grotesk";
+  font-style: normal;
+  font-weight: 300 700;
+  font-display: swap;
+  size-adjust: 108%;
+  src: url("./fonts/SpaceGrotesk-VariableExt.woff2") format("woff2");
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304,
+    U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4,
+    U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+
 :root {
   color-scheme: light;
 
@@ -74,8 +106,11 @@
    * Latin/UI faces come first so digits and Latin words use them; CJK falls through
    * to PingFang / Hiragino / Noto / YaHei. `--font-ui` and `--font-content` are the
    * live, user-selectable families (Settings → Typography); they default to
-   * `--font-sans` per DESIGN.md §6.3. */
-  --font-sans: "Avenir Next", "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Noto Sans CJK SC", "Microsoft YaHei", sans-serif;
+   * `--font-sans` per DESIGN.md §6.3. Interface: Quiet default / System / Space
+   * Grotesk. Content: Quiet default / Space Grotesk / Serif. Every option is either
+   * a macOS system face or bundled, so no preset degrades to a silent fallback. */
+  --font-sans: "Avenir Next", -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Noto Sans CJK SC", "Microsoft YaHei", sans-serif;
+  --font-space: "Space Grotesk", "PingFang SC", "Hiragino Sans GB", "Noto Sans CJK SC", "Microsoft YaHei", -apple-system, sans-serif;
   --font-serif: "New York", "Iowan Old Style", Georgia, "Songti SC", "STSong", "Noto Serif CJK SC", serif;
   --font-mono: "JetBrains Mono", "SF Mono", ui-monospace, SFMono-Regular, Menlo, "PingFang SC", monospace;
   --font-ui: var(--font-sans);

@@ -85,13 +85,15 @@ function badgeColorForTag(tag: string): string {
   return BADGE_COLORS[hash % BADGE_COLORS.length];
 }
 
+/**
+ * Content-font presets, mirroring `QuietContentFont` in the SwiftUI shell. Space
+ * Grotesk is bundled through `@quiet/design-tokens/tokens.css` (which also applies
+ * the `size-adjust` compensation), so the editor and the native chrome agree.
+ */
 const CONTENT_FONT_STACKS: Record<string, string> = {
-  default:
-    '"Avenir Next", "Inter", -apple-system, "PingFang SC", "Hiragino Sans GB", sans-serif',
-  system: '-apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif',
+  default: '"Avenir Next", -apple-system, "PingFang SC", "Hiragino Sans GB", sans-serif',
+  space: '"Space Grotesk", "PingFang SC", "Hiragino Sans GB", -apple-system, sans-serif',
   serif: '"New York", "Iowan Old Style", Georgia, "Songti SC", "STSong", serif',
-  kai: 'Georgia, "Kaiti SC", "STKaiti", serif',
-  mono: '"JetBrains Mono", "SF Mono", ui-monospace, "PingFang SC", monospace',
 };
 
 function postToSwift(type: string, payload?: Record<string, unknown>) {

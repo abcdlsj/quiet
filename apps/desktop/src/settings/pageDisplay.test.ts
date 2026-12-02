@@ -25,14 +25,14 @@ describe("page display options", () => {
     expect(
       pageDisplayFromMeta(
         JSON.stringify({
-          page_font: "serif",
+          page_font: "space",
           page_width: "wide",
           page_subpages: false,
           page_outline: true,
         })
       )
     ).toEqual({
-      font: "serif",
+      font: "space",
       width: "wide",
       showSubpages: false,
       showOutline: true,
@@ -49,8 +49,8 @@ describe("page display options", () => {
       showSubpages: true,
       showOutline: false,
     });
-    expect(sanitizePageDisplay({ font: " MONO ", width: "Full" })).toEqual({
-      font: "mono",
+    expect(sanitizePageDisplay({ font: " Space ", width: "Full" })).toEqual({
+      font: "space",
       width: "full",
       showSubpages: true,
       showOutline: false,
@@ -73,13 +73,13 @@ describe("page display options", () => {
     });
     expect(
       pageDisplayToFields({
-        font: "mono",
+        font: "space",
         width: "full",
         showSubpages: false,
         showOutline: true,
       })
     ).toEqual({
-      page_font: "mono",
+      page_font: "space",
       page_width: "full",
       page_subpages: false,
       page_outline: true,
@@ -88,20 +88,23 @@ describe("page display options", () => {
 
   it("maps fonts to the existing typography stacks and Default to the global setting", () => {
     expect(pageFontStack("default")).toBeNull();
+    expect(pageFontStack("space")).toBe(fontStack(CONTENT_FONT_PRESETS, "space"));
     expect(pageFontStack("serif")).toBe(fontStack(CONTENT_FONT_PRESETS, "serif"));
-    expect(pageFontStack("mono")).toBe(fontStack(CONTENT_FONT_PRESETS, "mono"));
-    expect(pageFontStack("sans")).toBe(fontStack(CONTENT_FONT_PRESETS, "default"));
+    // Retired preset ids from older frontmatter fold back to inheriting the global font.
+    expect(sanitizePageDisplay({ font: "sans" }).font).toBe("default");
+    expect(sanitizePageDisplay({ font: "mono" }).font).toBe("default");
+    expect(sanitizePageDisplay({ font: "system" }).font).toBe("default");
   });
 
   it("remembers external files by path in local storage, capped", () => {
     const storage = memoryStorage();
     saveExternalPageDisplay(
       "/a.md",
-      { font: "serif", width: "wide", showSubpages: true, showOutline: false },
+      { font: "space", width: "wide", showSubpages: true, showOutline: false },
       storage
     );
     expect(loadExternalPageDisplay("/a.md", storage)).toEqual({
-      font: "serif",
+      font: "space",
       width: "wide",
       showSubpages: true,
       showOutline: false,
@@ -123,7 +126,7 @@ describe("page display options", () => {
     for (let i = 0; i <= EXTERNAL_DISPLAY_MAX_ENTRIES; i += 1) {
       saveExternalPageDisplay(
         `/f${i}.md`,
-        { font: "mono", width: "default", showSubpages: true, showOutline: false },
+        { font: "space", width: "default", showSubpages: true, showOutline: false },
         storage
       );
     }
@@ -131,7 +134,7 @@ describe("page display options", () => {
     expect(Object.keys(map)).toHaveLength(EXTERNAL_DISPLAY_MAX_ENTRIES);
     expect(map["/f0.md"]).toBeUndefined();
     expect(map[`/f${EXTERNAL_DISPLAY_MAX_ENTRIES}.md`]).toEqual({
-      font: "mono",
+      font: "space",
       width: "default",
       showSubpages: true,
       showOutline: false,

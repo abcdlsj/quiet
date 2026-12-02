@@ -1,11 +1,19 @@
 /**
  * User typography preferences (Settings → Typography).
  *
- * Interface and content fonts are chosen independently from curated presets; the
- * content size and line height are free values clamped to readable ranges. They
- * are applied live through CSS custom properties on `<html>` (consumed by
- * `@quiet/design-tokens` and `@quiet/editor-canvas`) and persisted in
- * `localStorage`.
+ * Interface and content are chosen independently and never share a picker:
+ *
+ * - **Interface**: Quiet default, System, Space Grotesk — the chrome stays on a
+ *   short leash, and every option is either a macOS system face or bundled, so no
+ *   preset can silently degrade to a "font not installed" fallback.
+ * - **Content**: Quiet default, Space Grotesk, Serif — its own list, because the
+ *   reading face is a different decision from the chrome. "System" is deliberately
+ *   absent here: next to Quiet default it is the same neutral sans in a reading
+ *   context, whereas the serif is the one option that changes the reading mode.
+ *
+ * Content size and line height stay free values clamped to readable ranges.
+ * Everything is applied live through CSS custom properties on `<html>` (consumed by
+ * `@quiet/design-tokens` and `@quiet/editor-canvas`) and persisted in `localStorage`.
  */
 
 export interface FontPreset {
@@ -19,12 +27,13 @@ export interface FontPreset {
 const CJK_SANS = '"PingFang SC", "Hiragino Sans GB", "Noto Sans CJK SC", "Microsoft YaHei"';
 const CJK_SERIF = '"Songti SC", "STSong", "Noto Serif CJK SC", "SimSun"';
 
+/** Interface faces: exactly three, all guaranteed to render on any machine. */
 export const UI_FONT_PRESETS: readonly FontPreset[] = [
   {
     id: "default",
     label: "Quiet default",
     hint: "Avenir Next for Latin and numbers, PingFang for Chinese.",
-    stack: `"Avenir Next", "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", ${CJK_SANS}, sans-serif`,
+    stack: `"Avenir Next", -apple-system, BlinkMacSystemFont, ${CJK_SANS}, sans-serif`,
   },
   {
     id: "system",
@@ -33,42 +42,23 @@ export const UI_FONT_PRESETS: readonly FontPreset[] = [
     stack: `-apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, ${CJK_SANS}, sans-serif`,
   },
   {
-    id: "inter",
-    label: "Inter",
-    hint: "Neutral grotesque; falls back to the system face if not installed.",
-    stack: `"Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", ${CJK_SANS}, sans-serif`,
-  },
-  {
-    id: "cjk",
-    label: "CJK sans",
-    hint: "PingFang / Noto Sans CJK for both Chinese and Latin.",
-    stack: `${CJK_SANS}, -apple-system, BlinkMacSystemFont, sans-serif`,
-  },
-  {
-    id: "mono",
-    label: "Monospace",
-    hint: "JetBrains Mono / SF Mono with PingFang for Chinese.",
-    stack: `"JetBrains Mono", "SF Mono", ui-monospace, Menlo, ${CJK_SANS}, monospace`,
+    id: "space",
+    label: "Space Grotesk",
+    hint: "Bundled characterful grotesque; PingFang for Chinese. Digits get a fixed-width feel.",
+    stack: `"Space Grotesk", ${CJK_SANS}, -apple-system, sans-serif`,
   },
 ];
 
+/** Reading faces: independent of the interface choice. */
 export const CONTENT_FONT_PRESETS: readonly FontPreset[] = [
   UI_FONT_PRESETS[0],
-  UI_FONT_PRESETS[1],
+  UI_FONT_PRESETS[2],
   {
     id: "serif",
     label: "Serif (Songti)",
     hint: "New York for Latin, Songti for Chinese. Good for long-form reading.",
     stack: `"New York", "Iowan Old Style", Georgia, ${CJK_SERIF}, serif`,
   },
-  {
-    id: "kai",
-    label: "Kaiti",
-    hint: "Kaiti brush style for Chinese drafts, Georgia for Latin.",
-    stack: `Georgia, "Kaiti SC", "STKaiti", "KaiTi", "Noto Serif CJK SC", serif`,
-  },
-  UI_FONT_PRESETS[3],
-  UI_FONT_PRESETS[4],
 ];
 
 export interface TypographySettings {

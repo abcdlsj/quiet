@@ -6,6 +6,7 @@
     "./tokens.css": "./tokens.css"
   },
   "files": [
-    "tokens.css"
+    "tokens.css",
+    "fonts"
   ]
 }

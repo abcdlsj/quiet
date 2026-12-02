@@ -28,7 +28,7 @@ describe("PageOptionsMenu", () => {
     const widths = within(screen.getByRole("radiogroup", { name: "Page width" }));
     expect(widths.getByRole("radio", { name: "Default" }).getAttribute("aria-checked")).toBe("true");
 
-    fireEvent.click(screen.getByRole("radio", { name: "Serif" }));
+    fireEvent.click(screen.getByRole("radio", { name: "Serif (Songti)" }));
     expect(onChange).toHaveBeenLastCalledWith({ ...base, font: "serif" });
     fireEvent.click(screen.getByRole("radio", { name: "Wide" }));
     expect(onChange).toHaveBeenLastCalledWith({ ...base, width: "wide" });
@@ -40,12 +40,12 @@ describe("PageOptionsMenu", () => {
 
   it("hides the width control in the side peek and closes on Escape", () => {
     render(
-      <PageOptionsMenu display={{ ...base, font: "mono" }} onChange={vi.fn()} showWidth={false} />
+      <PageOptionsMenu display={{ ...base, font: "space" }} onChange={vi.fn()} showWidth={false} />
     );
     fireEvent.click(screen.getByRole("button", { name: "Page options" }));
     expect(screen.queryByRole("radio", { name: "Wide" })).toBeNull();
     expect(
-      screen.getByRole("radio", { name: "Mono" }).getAttribute("aria-checked")
+      screen.getByRole("radio", { name: "Space Grotesk" }).getAttribute("aria-checked")
     ).toBe("true");
 
     act(() => {

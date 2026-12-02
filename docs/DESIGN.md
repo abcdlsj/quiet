@@ -220,7 +220,11 @@ Notion 让人舒服的核心不在于复杂功能，而在于**温润的低对�
 
 ### **6.3 字体排印与版心几何尺度**
 
-> * **中西文混排字体栈：**界面 UI、西文字符及全部数字优先调用 "Avenir Next", Inter, \-apple-system, BlinkMacSystemFont；中文正文默认调用 "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei"（长篇阅读支持在设置中切换优雅衬线宋/楷体）；代码与等宽块采用 "JetBrains Mono", "SF Mono", monospace。  
+> * **中西文混排字体栈：**中文一律回落 "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei"；西文字符与数字则由用户在设置中二选一（界面与正文各自独立）：
+  * **界面字体（3 档）：**Quiet default（"Avenir Next" + \-apple-system）/ System（San Francisco）/ Space Grotesk（随包内嵌，`size-adjust: 108%` 补偿其 0.486em 的小 x-height 以对齐 PingFang 的 0.60em）；
+  * **正文字体（3 档）：**Quiet default / Space Grotesk / Serif（"New York" + "Songti SC" 长文衬线，唯一改变阅读气质的选项）；
+  * 每个选项要么是 macOS 系统自带、要么随包内嵌，不存在「没装就悄悄回落系统」的假选项；不用 Inter/CJK sans/等宽/楷体等额外档位。
+  * 代码与等宽块固定采用 "JetBrains Mono", "SF Mono", monospace，与上述选择无关。  
 > * **全局等宽数字对齐：**所有时间戳、随笔计数、章节字数与表格数值列强制声明 font-variant-numeric: tabular-nums，确保纵向列表视觉像仪表盘一样严丝合缝。  
 > * **黄金阅读版心与字阶：**  
   1. **正文版心：**标准阅读与写作宽度居中锁定为 680px（两侧自适应大留白，每行稳定容纳 38\~42 个汉字）；针对包含多列 view 表格的汇总 Wiki 页面，右上角提供单页级 宽版 (960px) 轻量开关。  
