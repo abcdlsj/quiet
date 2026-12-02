@@ -588,10 +588,13 @@ export function App() {
           curPrimary &&
           (isFullSync || evt.changed_paths.includes(curPrimary.record.rel_path))
         ) {
+          const expectedPrimaryId = curPrimary.record.id;
           api
-            .readDocument(curPrimary.record.id)
+            .readDocument(expectedPrimaryId)
             .then((fresh) => {
-              if (active) setActiveDoc(fresh);
+              if (active && activeDocRef.current?.record.id === expectedPrimaryId) {
+                setActiveDoc(fresh);
+              }
             })
             .catch(() => {});
         }
@@ -602,10 +605,13 @@ export function App() {
           curSplit &&
           (isFullSync || evt.changed_paths.includes(curSplit.record.rel_path))
         ) {
+          const expectedPeekId = curSplit.record.id;
           api
-            .readDocument(curSplit.record.id)
+            .readDocument(expectedPeekId)
             .then((fresh) => {
-              if (active) setPeekDoc(fresh);
+              if (active && peekDocRef.current?.record.id === expectedPeekId) {
+                setPeekDoc(fresh);
+              }
             })
             .catch(() => {});
         }

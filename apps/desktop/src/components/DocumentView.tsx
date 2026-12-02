@@ -130,8 +130,8 @@ export function DocumentView({
   );
   const [backlinksOpen, setBacklinksOpen] = useState(false);
   const [calmTyping, setCalmTyping] = useState(false);
-  const [titleDraft, setTitleDraft] = useState("");
-  const titleDraftRef = useRef("");
+  const [titleDraft, setTitleDraft] = useState<{ docId: string; value: string } | null>(null);
+  const titleDraftRef = useRef<{ docId: string; value: string } | null>(null);
   titleDraftRef.current = titleDraft;
   const calmTimerRef = useRef<number | null>(null);
   const measureRef = useRef<HTMLDivElement>(null);
@@ -160,7 +160,8 @@ export function DocumentView({
         const cur = detailRef.current;
         const save = onSaveDocRef.current;
         if (cur && save) {
-          const trimmed = titleDraftRef.current.trim();
+          const draft = titleDraftRef.current;
+          const trimmed = draft && draft.docId === cur.record.id ? draft.value.trim() : "";
           if (trimmed && trimmed !== cur.record.title) {
             await save(cur.record.id, cur.body_markdown, trimmed);
           }
@@ -209,10 +210,12 @@ export function DocumentView({
   }, [shownDocId]);
 
   useEffect(() => {
-    if (detail) {
-      setTitleDraft(detail.record.title);
-    }
-  }, [detail]);
+    setTitleDraft(null);
+  }, [detail?.record.id, detail?.record.title]);
+
+  useEffect(() => {
+    setBacklinksOpen(false);
+  }, [shownDocId]);
 
   // Continuous typing for >3s fades subtle word count (DESIGN.md §7.2).
   const handleTypingActivity = useCallback(() => {
@@ -290,9 +293,12 @@ export function DocumentView({
   };
   const trail = record.kind === "page" && pageTree ? findAncestorTrail(pageTree, record.id) : [];
 
+  const displayedTitle = titleDraft?.docId === record.id ? titleDraft.value : record.title;
+
   const commitTitleIfChanged = () => {
     if (readOnly || !onSaveDocument) return;
-    const trimmed = titleDraft.trim();
+    if (!titleDraft || titleDraft.docId !== record.id) return;
+    const trimmed = titleDraft.value.trim();
     if (trimmed && trimmed !== record.title) {
       void onSaveDocument(record.id, detail.body_markdown, trimmed);
     }
@@ -394,11 +400,11 @@ export function DocumentView({
             <input
               type="text"
               className="doc-title-input"
-              value={titleDraft}
+              value={displayedTitle}
               placeholder={
                 record.kind === "stream" ? formatTimestamp(record.created_ms, dateFormat) : "Untitled"
               }
-              onChange={(e) => setTitleDraft(e.target.value)}
+              onChange={(e) => setTitleDraft({ docId: record.id, value: e.target.value })}
               onBlur={commitTitleIfChanged}
               onKeyDown={(e) => {
                 if (e.key === "Enter") {

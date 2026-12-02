@@ -178,11 +178,25 @@ export function EditorCanvas({
   const [linkModifierHeld, setLinkModifierHeld] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
 
+  // Tracks last document & markdown synchronized with disk/parent to distinguish
+  // self-updates from external CLI / Agent updates and bind callbacks to the active doc.
+  const lastSyncedDocIdRef = useRef(documentId);
+  const lastSyncedMarkdownRef = useRef(markdown);
+  const lastSyncedHideLeadingHeadingRef = useRef(hideLeadingHeading);
+  const suppressNextUpdateRef = useRef(false);
+
   // Refs to keep ProseMirror handlers fresh without recreating the editor.
+  // Document-scoped callbacks (`onChange`, `onSave`, `onBlur`) stay bound to
+  // `lastSyncedDocIdRef` until the document-switch effect flushes the previous
+  // document, preventing a pending save from overwriting the newly opened page.
   const onChangeRef = useRef(onChange);
-  onChangeRef.current = onChange;
   const onSaveRef = useRef(onSave);
-  onSaveRef.current = onSave;
+  const onBlurRef = useRef(onBlur);
+  if (lastSyncedDocIdRef.current === documentId) {
+    onChangeRef.current = onChange;
+    onSaveRef.current = onSave;
+    onBlurRef.current = onBlur;
+  }
   const onUploadImageRef = useRef(onUploadImage);
   onUploadImageRef.current = onUploadImage;
   const onUploadAssetRef = useRef(onUploadAsset ?? onUploadImage);
@@ -197,8 +211,6 @@ export function EditorCanvas({
   resolveAssetUrlRef.current = resolveAssetUrl;
   const onTypingActivityRef = useRef(onTypingActivity);
   onTypingActivityRef.current = onTypingActivity;
-  const onBlurRef = useRef(onBlur);
-  onBlurRef.current = onBlur;
   const onOpenLinkRef = useRef(onOpenLink);
   onOpenLinkRef.current = onOpenLink;
   const onOpenInternalLinkRef = useRef(onOpenInternalLink);
@@ -225,13 +237,6 @@ export function EditorCanvas({
   );
   // Preserves a stripped leading `# Title` line in memory so saves never delete it from disk.
   const hiddenLeadingHeadingRef = useRef<string | null>(initialSplit.heading);
-
-  // Tracks last markdown synchronized with disk/parent to distinguish self-updates
-  // from external CLI / Agent updates.
-  const lastSyncedDocIdRef = useRef(documentId);
-  const lastSyncedMarkdownRef = useRef(markdown);
-  const lastSyncedHideLeadingHeadingRef = useRef(hideLeadingHeading);
-  const suppressNextUpdateRef = useRef(false);
 
   const editorRef = useRef<ReturnType<typeof useEditor>>(null);
 
@@ -675,14 +680,17 @@ export function EditorCanvas({
       },
     },
     onUpdate: ({ editor: ed }) => {
-      if (suppressNextUpdateRef.current || readOnly) return;
+      if (suppressNextUpdateRef.current || readOnlyRef.current) return;
       onTypingActivityRef.current?.();
       const serialized = serializeFullMarkdown(ed);
       onChangeRef.current?.(serialized);
+      if (!imeController.hasPendingSave && serialized === lastSyncedMarkdownRef.current) {
+        return;
+      }
       imeController.onLocalEdit(serialized);
     },
     onBlur: () => {
-      if (!readOnly) {
+      if (!readOnlyRef.current) {
         imeController.flushSaveNow();
         onBlurRef.current?.();
       }
@@ -754,6 +762,9 @@ export function EditorCanvas({
       imeController.flushSaveNow();
       imeController.reset();
       lastSyncedDocIdRef.current = documentId;
+      onChangeRef.current = onChange;
+      onSaveRef.current = onSave;
+      onBlurRef.current = onBlur;
       lastSyncedMarkdownRef.current = markdown;
       lastSyncedHideLeadingHeadingRef.current = hideLeadingHeading;
 

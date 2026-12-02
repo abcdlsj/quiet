@@ -455,4 +455,90 @@ query:
       expect(onSave).toHaveBeenCalledWith("# Fresh Page\n\nFirst sentence.\n");
     });
   });
+
+  it("flushes pending edits to the previous document's onSave when switching documentId to an empty folder page", async () => {
+    const saveByDoc = vi.fn<(id: string, md: string) => void>();
+    const editorBox: { current: Editor | null } = { current: null };
+
+    const { rerender } = render(
+      <EditorCanvas
+        documentId="thread-memo-1"
+        markdown={"Memo body from stream.\n"}
+        saveDebounceMs={5000}
+        onSave={(md) => saveByDoc("thread-memo-1", md)}
+        onEditorReady={(ed) => {
+          editorBox.current = ed;
+        }}
+      />
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText("Memo body from stream.")).toBeTruthy();
+    });
+
+    // Queue a pending debounced local edit on the memo thread.
+    editorBox.current!.commands.insertContentAt(editorBox.current!.state.doc.content.size, {
+      type: "paragraph",
+      content: [{ type: "text", text: "Unsaved follow-up." }],
+    });
+
+    // Immediately switch to an empty directory page (before the debounce timer fires).
+    rerender(
+      <EditorCanvas
+        documentId="page-dir-1"
+        markdown={""}
+        saveDebounceMs={5000}
+        onSave={(md) => saveByDoc("page-dir-1", md)}
+        onEditorReady={(ed) => {
+          editorBox.current = ed;
+        }}
+      />
+    );
+
+    await waitFor(() => {
+      expect(screen.queryByText("Memo body from stream.")).toBeNull();
+      expect(screen.queryByText("Unsaved follow-up.")).toBeNull();
+    });
+
+    // The flushed save must target the memo thread, never the directory page.
+    expect(saveByDoc).toHaveBeenCalledTimes(1);
+    expect(saveByDoc).toHaveBeenCalledWith(
+      "thread-memo-1",
+      "Memo body from stream.\n\nUnsaved follow-up.\n"
+    );
+  });
+
+  it("clears memo content cleanly when switching to an H1-only directory page with hideLeadingHeading", async () => {
+    const saveByDoc = vi.fn<(id: string, md: string) => void>();
+
+    const { rerender } = render(
+      <EditorCanvas
+        documentId="thread-memo-2"
+        markdown={"Detailed memo content.\n"}
+        hideLeadingHeading
+        saveDebounceMs={10}
+        onSave={(md) => saveByDoc("thread-memo-2", md)}
+      />
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText("Detailed memo content.")).toBeTruthy();
+    });
+
+    rerender(
+      <EditorCanvas
+        documentId="page-dir-2"
+        markdown={"# Folder Page\n"}
+        hideLeadingHeading
+        saveDebounceMs={10}
+        onSave={(md) => saveByDoc("page-dir-2", md)}
+      />
+    );
+
+    await waitFor(() => {
+      expect(screen.queryByText("Detailed memo content.")).toBeNull();
+      expect(screen.queryByText("Folder Page")).toBeNull();
+    });
+    expect(saveByDoc).not.toHaveBeenCalled();
+  });
 });
