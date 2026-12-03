@@ -171,10 +171,20 @@ jobs:
             echo "Using CHANGELOG.md section for ${TAG}"
             cat changelog-section.md > release-notes.md
           else
+            # `gh api` prints the JSON error body on 4xx even though it fails, and
+            # `--jq '.body'` then emits that whole object, so `> file` would leave a
+            # NON-empty file holding `{"message":"Not Found",...}`. Only accept the
+            # output when the call succeeds and produces content; otherwise fall back
+            # (empty here) so the release never ships an error blob as its notes.
             echo "No CHANGELOG.md section for ${TAG}; falling back to GitHub generated notes"
-            gh api "repos/$GH_REPO/releases/generate-notes" \
-              -f tag_name="$TAG" \
-              --jq '.body' > release-notes.md || true
+            if gh api "repos/${GH_REPO}/releases/generate-notes" \
+                 -f tag_name="${TAG}" \
+                 --jq '.body' > release-notes.tmp 2>/dev/null && [ -s release-notes.tmp ]; then
+              mv release-notes.tmp release-notes.md
+            else
+              rm -f release-notes.tmp
+              : > release-notes.md
+            fi
           fi
 
           echo "--- release notes ---"
