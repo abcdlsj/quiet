@@ -433,6 +433,7 @@ export function MobileEditorApp() {
   return (
     <main className="ios-doc-shell">
       <textarea
+        key={doc.id}
         ref={titleAreaRef}
         className="ios-doc-title"
         rows={1}

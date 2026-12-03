@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { EditorContent, useEditor } from "@tiptap/react";
+import { EditorState, TextSelection } from "@tiptap/pm/state";
 import CodeBlockLowlight from "@tiptap/extension-code-block-lowlight";
 import StarterKit from "@tiptap/starter-kit";
 import Highlight from "@tiptap/extension-highlight";
@@ -248,6 +249,51 @@ export function EditorCanvas({
     []
   );
 
+  const replaceContentWithoutHistory = useCallback(
+    (
+      ed: NonNullable<ReturnType<typeof useEditor>>,
+      nextDocJson: ReturnType<typeof markdownToTiptap>,
+      preserveSelectionFrom?: number
+    ) => {
+      const nextDoc = ed.schema.nodeFromJSON(nextDocJson);
+      const tr = ed.state.tr
+        .replaceWith(0, ed.state.doc.content.size, nextDoc.content)
+        .setMeta("addToHistory", false)
+        .setMeta("preventUpdate", true);
+      if (typeof preserveSelectionFrom === "number") {
+        try {
+          const clamped = Math.max(0, Math.min(preserveSelectionFrom, tr.doc.content.size));
+          tr.setSelection(TextSelection.near(tr.doc.resolve(clamped)));
+        } catch {
+          // Ignore selection restoration if document shrank drastically.
+        }
+      }
+      suppressNextUpdateRef.current = true;
+      ed.view.dispatch(tr);
+      suppressNextUpdateRef.current = false;
+    },
+    []
+  );
+
+  const resetEditorDocument = useCallback(
+    (
+      ed: NonNullable<ReturnType<typeof useEditor>>,
+      nextDocJson: ReturnType<typeof markdownToTiptap>
+    ) => {
+      const nextDoc = ed.schema.nodeFromJSON(nextDocJson);
+      const nextState = EditorState.create({
+        doc: nextDoc,
+        plugins: ed.state.plugins,
+      });
+      suppressNextUpdateRef.current = true;
+      ed.view.updateState(nextState);
+      suppressNextUpdateRef.current = false;
+      // Notify listeners (e.g. iOS toolbar undo/redo buttons) that state/selection reset.
+      ed.emit("selectionUpdate", { editor: ed, transaction: nextState.tr });
+    },
+    []
+  );
+
   const applyExternalMarkdown = useCallback(
     (externalMd: string) => {
       const ed = editorRef.current;
@@ -287,18 +333,10 @@ export function EditorCanvas({
       }
 
       const prevSelection = ed.state.selection;
-      suppressNextUpdateRef.current = true;
       const nextDoc = markdownToTiptap(split.body, resolveAssetUrlRef.current);
-      ed.commands.setContent(nextDoc, { emitUpdate: false });
-      try {
-        const clampedPos = Math.min(prevSelection.from, ed.state.doc.content.size);
-        ed.commands.setTextSelection(clampedPos);
-      } catch {
-        // Ignore selection restoration if document shrank drastically
-      }
-      suppressNextUpdateRef.current = false;
+      replaceContentWithoutHistory(ed, nextDoc, prevSelection.from);
     },
-    [serializeFullMarkdown]
+    [replaceContentWithoutHistory, serializeFullMarkdown]
   );
 
   const imeController = useMemo(
@@ -382,10 +420,12 @@ export function EditorCanvas({
       );
       if (eligible.length === 0) return;
 
+      const originDocId = lastSyncedDocIdRef.current;
       setUploadingCount((c) => c + eligible.length);
       try {
         for (const file of eligible) {
           const buffer = await file.arrayBuffer();
+          if (lastSyncedDocIdRef.current !== originDocId) return;
           const bytes = new Uint8Array(buffer);
           if (bytes.byteLength === 0) continue;
           if (isImageFile(file)) {
@@ -393,6 +433,7 @@ export function EditorCanvas({
             if (!handler) continue;
             const ext = inferImageExt(file);
             const canonicalSrc = await handler(bytes, ext, file.type || "image/png");
+            if (lastSyncedDocIdRef.current !== originDocId) return;
             const rawAlt = file.name.replace(/\.[^.]+$/, "");
             const alt = /^image$/i.test(rawAlt) ? "" : rawAlt;
             insertCanonicalImage(canonicalSrc, alt);
@@ -405,6 +446,7 @@ export function EditorCanvas({
               ext,
               file.type || "application/octet-stream"
             );
+            if (lastSyncedDocIdRef.current !== originDocId) return;
             insertAttachmentNode(canonicalSrc, file.name || `attachment.${ext}`, bytes.byteLength, ext);
           }
         }
@@ -424,12 +466,14 @@ export function EditorCanvas({
       const ed = editorRef.current;
       if ((!fileReader && !imageReader) || !ed || ed.isDestroyed) return;
 
+      const originDocId = lastSyncedDocIdRef.current;
       setUploadingCount((c) => c + 1);
       try {
         // Prefer Finder / OS file URLs first so copying a PDF/PNG/ICO file pastes
         // the real file instead of macOS's TIFF file-icon preview.
         if (fileReader) {
           const files = await fileReader();
+          if (lastSyncedDocIdRef.current !== originDocId) return;
           if (files.length > 0) {
             insertPastedFileAssets(files);
             return;
@@ -437,12 +481,13 @@ export function EditorCanvas({
         }
         if (imageReader) {
           const canonicalSrc = await imageReader();
+          if (lastSyncedDocIdRef.current !== originDocId) return;
           if (canonicalSrc) {
             insertCanonicalImage(canonicalSrc, "");
             return;
           }
         }
-        if (fallbackPlainText && !ed.isDestroyed) {
+        if (fallbackPlainText && !ed.isDestroyed && lastSyncedDocIdRef.current === originDocId) {
           ed.chain().focus().insertContent(fallbackPlainText).run();
         }
       } catch (err) {
@@ -519,10 +564,11 @@ export function EditorCanvas({
           return false;
         },
         compositionend: (view) => {
+          const originDocId = lastSyncedDocIdRef.current;
           // Defer one microtask so ProseMirror commits final IME text into state first.
           queueMicrotask(() => {
             const ed = editorRef.current;
-            if (!ed || ed.isDestroyed) return;
+            if (!ed || ed.isDestroyed || lastSyncedDocIdRef.current !== originDocId) return;
             const latestMd = serializeFullMarkdown(ed);
             imeController.onCompositionEnd(latestMd);
             void view;
@@ -773,12 +819,12 @@ export function EditorCanvas({
         : { heading: null, body: markdown };
       hiddenLeadingHeadingRef.current = split.heading;
 
-      suppressNextUpdateRef.current = true;
-      editor.commands.setContent(
-        markdownToTiptap(split.body, resolveAssetUrlRef.current),
-        { emitUpdate: false }
+      setLightbox(null);
+      setLinkHover(null);
+      resetEditorDocument(
+        editor,
+        markdownToTiptap(split.body, resolveAssetUrlRef.current)
       );
-      suppressNextUpdateRef.current = false;
       return;
     }
 
@@ -791,12 +837,10 @@ export function EditorCanvas({
         : { heading: null, body: currentFullMd };
       hiddenLeadingHeadingRef.current = split.heading;
 
-      suppressNextUpdateRef.current = true;
-      editor.commands.setContent(
-        markdownToTiptap(split.body, resolveAssetUrlRef.current),
-        { emitUpdate: false }
+      replaceContentWithoutHistory(
+        editor,
+        markdownToTiptap(split.body, resolveAssetUrlRef.current)
       );
-      suppressNextUpdateRef.current = false;
 
       if (markdown !== lastSyncedMarkdownRef.current) {
         imeController.onExternalUpdate(markdown);
@@ -807,7 +851,16 @@ export function EditorCanvas({
     if (markdown !== lastSyncedMarkdownRef.current) {
       imeController.onExternalUpdate(markdown);
     }
-  }, [documentId, editor, hideLeadingHeading, imeController, markdown, serializeFullMarkdown]);
+  }, [
+    documentId,
+    editor,
+    hideLeadingHeading,
+    imeController,
+    markdown,
+    replaceContentWithoutHistory,
+    resetEditorDocument,
+    serializeFullMarkdown,
+  ]);
 
   // Track the link modifier (Cmd on macOS, Ctrl elsewhere) while the pointer rests.
   useEffect(() => {

@@ -541,4 +541,196 @@ query:
     });
     expect(saveByDoc).not.toHaveBeenCalled();
   });
+
+  it("resets undo/redo history on document switch so Ctrl/Cmd+Z never restores the previous page", async () => {
+    const editorBox: { current: Editor | null } = { current: null };
+    const saveByDoc = vi.fn<(id: string, md: string) => void>();
+
+    const { rerender } = render(
+      <EditorCanvas
+        documentId="page-a"
+        markdown={"Page A original text.\n"}
+        saveDebounceMs={50}
+        onSave={(md) => saveByDoc("page-a", md)}
+        onEditorReady={(ed) => {
+          editorBox.current = ed;
+        }}
+      />
+    );
+
+    await waitFor(() => {
+      expect(editorBox.current).not.toBeNull();
+      expect(screen.getByText("Page A original text.")).toBeTruthy();
+    });
+
+    // Make an edit on Page A so Page A has undo history too.
+    editorBox.current!.commands.insertContentAt(editorBox.current!.state.doc.content.size, {
+      type: "paragraph",
+      content: [{ type: "text", text: "Page A extra line." }],
+    });
+    expect(editorBox.current!.can().undo()).toBe(true);
+
+    // Switch to Page B.
+    rerender(
+      <EditorCanvas
+        documentId="page-b"
+        markdown={"Page B fresh content.\n"}
+        saveDebounceMs={50}
+        onSave={(md) => saveByDoc("page-b", md)}
+        onEditorReady={(ed) => {
+          editorBox.current = ed;
+        }}
+      />
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText("Page B fresh content.")).toBeTruthy();
+      expect(screen.queryByText("Page A original text.")).toBeNull();
+    });
+
+    // Undo/Redo stack must be completely empty after switching pages.
+    expect(editorBox.current!.can().undo()).toBe(false);
+    expect(editorBox.current!.can().redo()).toBe(false);
+
+    // Attempting undo must NOT restore Page A's text into Page B.
+    editorBox.current!.commands.undo();
+    expect(editorBox.current!.getText()).toContain("Page B fresh content.");
+    expect(editorBox.current!.getText()).not.toContain("Page A");
+    expect(saveByDoc).not.toHaveBeenCalledWith("page-b", expect.anything());
+
+    // New edits on Page B should still undo cleanly back to Page B's initial content, never Page A.
+    editorBox.current!.commands.insertContentAt(editorBox.current!.state.doc.content.size, {
+      type: "paragraph",
+      content: [{ type: "text", text: "Page B second line." }],
+    });
+    expect(editorBox.current!.can().undo()).toBe(true);
+    editorBox.current!.commands.undo();
+    expect(editorBox.current!.getText()).toContain("Page B fresh content.");
+    expect(editorBox.current!.getText()).not.toContain("Page B second line.");
+    expect(editorBox.current!.can().undo()).toBe(false);
+  });
+
+  it("drops in-flight async image uploads when documentId switches before upload resolves", async () => {
+    let resolveUpload!: (src: string) => void;
+    const onUploadImage = vi.fn(
+      () =>
+        new Promise<string>((resolve) => {
+          resolveUpload = resolve;
+        })
+    );
+    const editorBox: { current: Editor | null } = { current: null };
+
+    const { rerender } = render(
+      <EditorCanvas
+        documentId="upload-page-a"
+        markdown={"Page A.\n"}
+        onUploadImage={onUploadImage}
+        onEditorReady={(ed) => {
+          editorBox.current = ed;
+        }}
+      />
+    );
+
+    await waitFor(() => {
+      expect(editorBox.current).not.toBeNull();
+    });
+
+    const pm = document.querySelector(".quiet-prosemirror") as HTMLElement;
+    const file = new File([new Uint8Array([137, 80, 78, 71])], "shot.png", {
+      type: "image/png",
+    });
+    fireEvent.paste(pm, {
+      clipboardData: {
+        items: [{ kind: "file", getAsFile: () => file }],
+        files: [file],
+      },
+    });
+
+    await waitFor(() => {
+      expect(onUploadImage).toHaveBeenCalledTimes(1);
+    });
+
+    // Switch to Page B while Page A's upload is still in flight.
+    rerender(
+      <EditorCanvas
+        documentId="upload-page-b"
+        markdown={"Page B.\n"}
+        onUploadImage={onUploadImage}
+        onEditorReady={(ed) => {
+          editorBox.current = ed;
+        }}
+      />
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText("Page B.")).toBeTruthy();
+    });
+
+    resolveUpload("assets/shot.png");
+    await new Promise((r) => setTimeout(r, 20));
+
+    expect(document.querySelector('img[src="assets/shot.png"]')).toBeNull();
+    expect(editorBox.current!.getText()).toContain("Page B.");
+  });
+
+  it("does not pollute undo history when toggling hideLeadingHeading or applying external updates", async () => {
+    const editorBox: { current: Editor | null } = { current: null };
+
+    const { rerender } = render(
+      <EditorCanvas
+        documentId="page-settings"
+        markdown={"# Hidden Title\n\nBody paragraph.\n"}
+        hideLeadingHeading={false}
+        onEditorReady={(ed) => {
+          editorBox.current = ed;
+        }}
+      />
+    );
+
+    await waitFor(() => {
+      expect(editorBox.current).not.toBeNull();
+      expect(screen.getByText("Hidden Title")).toBeTruthy();
+    });
+
+    // Toggle hideLeadingHeading on.
+    rerender(
+      <EditorCanvas
+        documentId="page-settings"
+        markdown={"# Hidden Title\n\nBody paragraph.\n"}
+        hideLeadingHeading
+        onEditorReady={(ed) => {
+          editorBox.current = ed;
+        }}
+      />
+    );
+
+    await waitFor(() => {
+      expect(screen.queryByText("Hidden Title")).toBeNull();
+      expect(screen.getByText("Body paragraph.")).toBeTruthy();
+    });
+
+    expect(editorBox.current!.can().undo()).toBe(false);
+    editorBox.current!.commands.undo();
+    expect(editorBox.current!.getText()).not.toContain("Hidden Title");
+
+    // External update (e.g. CLI/Agent reload) must also stay out of undo history.
+    rerender(
+      <EditorCanvas
+        documentId="page-settings"
+        markdown={"# Hidden Title\n\nExternal synced body.\n"}
+        hideLeadingHeading
+        onEditorReady={(ed) => {
+          editorBox.current = ed;
+        }}
+      />
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText("External synced body.")).toBeTruthy();
+    });
+
+    expect(editorBox.current!.can().undo()).toBe(false);
+    editorBox.current!.commands.undo();
+    expect(editorBox.current!.getText()).toContain("External synced body.");
+  });
 });

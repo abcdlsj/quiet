@@ -158,6 +158,7 @@ export function QuickCaptureModal({
         <div className="capture-modal-footer">
           <div className="capture-meta-inputs">
             <input
+              key={`title-${sessionId}`}
               type="text"
               className="capture-title-input"
               value={title}
@@ -179,6 +180,7 @@ export function QuickCaptureModal({
             />
             <span className="capture-meta-sep" aria-hidden="true" />
             <input
+              key={`tags-${sessionId}`}
               type="text"
               className="capture-tags-input"
               value={tagsText}

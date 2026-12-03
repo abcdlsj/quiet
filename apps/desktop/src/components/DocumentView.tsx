@@ -218,7 +218,15 @@ export function DocumentView({
 
   useEffect(() => {
     setBacklinksOpen(false);
-  }, [shownDocId]);
+    setCalmTyping(false);
+    if (calmTimerRef.current !== null) {
+      window.clearTimeout(calmTimerRef.current);
+      calmTimerRef.current = null;
+    }
+    if (initialScrollTop == null && scrollRef.current) {
+      scrollRef.current.scrollTop = 0;
+    }
+  }, [initialScrollTop, shownDocId]);
 
   // Continuous typing for >3s fades subtle word count (DESIGN.md §7.2).
   const handleTypingActivity = useCallback(() => {
@@ -410,6 +418,7 @@ export function DocumentView({
             <h1 className="doc-title">{record.title || "Untitled"}</h1>
           ) : (
             <input
+              key={record.id}
               type="text"
               className="doc-title-input"
               value={displayedTitle}
