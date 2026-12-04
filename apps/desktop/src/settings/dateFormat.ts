@@ -9,6 +9,7 @@ import { createContext, useContext } from "react";
 import {
   DATE_FORMAT_STORAGE_KEY,
   DEFAULT_DATE_FORMAT,
+  isDateFormatPreset,
   sanitizeDateFormat,
 } from "@quiet/editor-canvas";
 
@@ -30,7 +31,8 @@ type StorageLike = Pick<Storage, "getItem" | "setItem">;
 
 export function loadDateFormat(storage: StorageLike = window.localStorage): string {
   try {
-    return sanitizeDateFormat(storage.getItem(DATE_FORMAT_STORAGE_KEY));
+    const sanitized = sanitizeDateFormat(storage.getItem(DATE_FORMAT_STORAGE_KEY));
+    return isDateFormatPreset(sanitized) ? sanitized : DEFAULT_DATE_FORMAT;
   } catch {
     return DEFAULT_DATE_FORMAT;
   }
@@ -41,7 +43,9 @@ export function saveDateFormat(
   storage: StorageLike = window.localStorage
 ): void {
   try {
-    storage.setItem(DATE_FORMAT_STORAGE_KEY, sanitizeDateFormat(pattern));
+    const sanitized = sanitizeDateFormat(pattern);
+    const next = isDateFormatPreset(sanitized) ? sanitized : DEFAULT_DATE_FORMAT;
+    storage.setItem(DATE_FORMAT_STORAGE_KEY, next);
   } catch {
     // Ignore storage errors in private mode.
   }

@@ -1,8 +1,8 @@
 /**
  * Configurable date & time display format shared across `editor-canvas` and host apps.
  *
- * Supports one-click presets (including compact `YYMMDD HH:mm`) plus any custom
- * token pattern (`YYYY`, `YY`, `MMM`, `MM`, `M`, `DD`, `D`, `HH`, `H`, `mm`, `ss`).
+ * Exposes separated one-click presets (default `YYYY/MM/DD HH:mm`) while keeping the
+ * underlying token formatting/parsing engine (`YYYY`, `YY`, `MMM`, `MM`, `M`, `DD`, `D`, `HH`, `H`, `mm`, `ss`).
  */
 import { createContext, useContext } from "react";
 
@@ -13,9 +13,8 @@ export interface DateFormatPreset {
 }
 
 export const DATE_FORMAT_PRESETS: readonly DateFormatPreset[] = [
-  { id: "iso", label: "YYYY-MM-DD", pattern: "YYYY-MM-DD HH:mm" },
-  { id: "compact", label: "YYMMDD", pattern: "YYMMDD HH:mm" },
   { id: "slash", label: "YYYY/MM/DD", pattern: "YYYY/MM/DD HH:mm" },
+  { id: "iso", label: "YYYY-MM-DD", pattern: "YYYY-MM-DD HH:mm" },
   { id: "short", label: "MMM DD", pattern: "MMM DD, YYYY, HH:mm" },
 ] as const;
 
@@ -91,7 +90,7 @@ export function dateOnlyPattern(pattern: string): string {
     .replace(/[\s,·:-]*(?:HH|H)(?::mm(?::ss)?)?/g, "")
     .replace(/[\s,·:-]+$/, "")
     .trim();
-  return stripped || "YYYY-MM-DD";
+  return stripped || "YYYY/MM/DD";
 }
 
 export function patternHasTimeTokens(pattern: string): boolean {

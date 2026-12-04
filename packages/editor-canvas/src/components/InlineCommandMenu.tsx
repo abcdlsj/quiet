@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import type { Editor } from "@tiptap/core";
-import { Calendar, Clock, FileText, Hash, Search } from "lucide-react";
+import { Bell, Calendar, Clock, FileText, Hash, Search } from "lucide-react";
 import {
   detectInlineTrigger,
   filterMentionPages,
@@ -578,7 +578,7 @@ export function InlineCommandMenu({
                       onClick={() => executeIndex(flatIndex)}
                     >
                       <span className="quiet-command-icon">
-                        <Icon size={15} strokeWidth={1.75} />
+                        <Icon size={15} strokeWidth={item.id === "remind" ? 2.1 : 1.75} />
                       </span>
                       <span className="quiet-command-label">{item.label}</span>
                       <span className="quiet-command-hint">{item.hint}</span>
@@ -596,7 +596,8 @@ export function InlineCommandMenu({
           <div className="quiet-command-group-label">Date & Reminder</div>
           {dateItems.map((item, idx) => {
             const active = idx === activeIndex;
-            const useClock = item.kind === "timestamp" || item.attrs.reminder;
+            const isTimestamp = item.kind === "timestamp";
+            const isReminder = item.kind === "mentionDate" && item.attrs.reminder;
             return (
               <button
                 key={item.id}
@@ -609,8 +610,10 @@ export function InlineCommandMenu({
                 onClick={() => executeIndex(idx)}
               >
                 <span className="quiet-command-icon">
-                  {useClock ? (
+                  {isTimestamp ? (
                     <Clock size={15} strokeWidth={1.75} />
+                  ) : isReminder ? (
+                    <Bell size={15} strokeWidth={2.1} />
                   ) : (
                     <Calendar size={15} strokeWidth={1.75} />
                   )}

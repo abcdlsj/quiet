@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  DATE_FORMAT_PRESETS,
   DATE_FORMAT_STORAGE_KEY,
   DEFAULT_DATE_FORMAT,
   dateOnlyPattern,
@@ -62,13 +63,38 @@ describe("date format setting", () => {
     expect(parseWithPattern("not-a-date", "YYMMDD HH:mm")).toBeNull();
   });
 
-  it("persists and recognizes presets", () => {
+  it("defaults to YYYY/MM/DD HH:mm and only exposes separated presets", () => {
+    expect(DEFAULT_DATE_FORMAT).toBe("YYYY/MM/DD HH:mm");
+    expect(formatWithPattern(new Date(2026, 11, 5, 9, 30).getTime(), DEFAULT_DATE_FORMAT)).toBe(
+      "2026/12/05 09:30"
+    );
+    expect(DATE_FORMAT_PRESETS.map((p) => p.label)).toEqual([
+      "YYYY/MM/DD",
+      "YYYY-MM-DD",
+      "MMM DD",
+    ]);
+    expect(isDateFormatPreset("YYYY/MM/DD HH:mm")).toBe(true);
+    expect(isDateFormatPreset("YYMMDD HH:mm")).toBe(false);
+    expect(isDateFormatPreset("YY.MM.DD")).toBe(false);
+  });
+
+  it("persists presets and falls back to default for legacy compact or custom values", () => {
     const storage = memoryStorage();
     expect(loadDateFormat(storage)).toBe(DEFAULT_DATE_FORMAT);
+
+    saveDateFormat("YYYY-MM-DD HH:mm", storage);
+    expect(storage.data.get(DATE_FORMAT_STORAGE_KEY)).toBe("YYYY-MM-DD HH:mm");
+    expect(loadDateFormat(storage)).toBe("YYYY-MM-DD HH:mm");
+
+    // Legacy compact or custom values in storage fall back to DEFAULT_DATE_FORMAT
+    const legacyCompact = memoryStorage({ [DATE_FORMAT_STORAGE_KEY]: "YYMMDD HH:mm" });
+    expect(loadDateFormat(legacyCompact)).toBe(DEFAULT_DATE_FORMAT);
+
+    const legacyCustom = memoryStorage({ [DATE_FORMAT_STORAGE_KEY]: "DD.MM.YYYY HH:mm" });
+    expect(loadDateFormat(legacyCustom)).toBe(DEFAULT_DATE_FORMAT);
+
+    // Saving a non-preset pattern clamps to DEFAULT_DATE_FORMAT
     saveDateFormat("YYMMDD HH:mm", storage);
-    expect(storage.data.get(DATE_FORMAT_STORAGE_KEY)).toBe("YYMMDD HH:mm");
-    expect(loadDateFormat(storage)).toBe("YYMMDD HH:mm");
-    expect(isDateFormatPreset("YYMMDD HH:mm")).toBe(true);
-    expect(isDateFormatPreset("YY.MM.DD")).toBe(false);
+    expect(storage.data.get(DATE_FORMAT_STORAGE_KEY)).toBe(DEFAULT_DATE_FORMAT);
   });
 });

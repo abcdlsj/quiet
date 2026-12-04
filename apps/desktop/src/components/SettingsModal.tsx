@@ -26,12 +26,9 @@ import {
   sanitizeFeedName,
 } from "../settings/feedName";
 import {
-  DATE_FORMAT_MAX_LENGTH,
   DATE_FORMAT_PRESETS,
   DEFAULT_DATE_FORMAT,
   formatWithPattern,
-  isDateFormatPreset,
-  sanitizeDateFormat,
 } from "../settings/dateFormat";
 import {
   DEFAULT_METADATA_VISIBILITY,
@@ -629,7 +626,7 @@ function FeedNameRow({ value, onChange }: { value: string; onChange: (name: stri
   );
 }
 
-const SAMPLE_DATE_MS = new Date(2026, 10, 27, 20, 45).getTime();
+const SAMPLE_DATE_MS = new Date(2026, 11, 5, 9, 30).getTime();
 
 function DateFormatRow({
   value,
@@ -638,22 +635,6 @@ function DateFormatRow({
   value: string;
   onChange: (pattern: string) => void;
 }) {
-  const [custom, setCustom] = useState(() => !isDateFormatPreset(value));
-  const [draft, setDraft] = useState(() => (isDateFormatPreset(value) ? "" : value));
-  const inputRef = useRef<HTMLInputElement>(null);
-
-  useEffect(() => {
-    if (sanitizeDateFormat(draft) === value) return;
-    if (isDateFormatPreset(value)) {
-      setCustom(false);
-      setDraft("");
-    } else {
-      setCustom(true);
-      setDraft(value);
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [value]);
-
   return (
     <div className="settings-row settings-row--stacked">
       <div className="settings-row-main">
@@ -667,7 +648,7 @@ function DateFormatRow({
         </div>
         <div className="segmented" role="radiogroup" aria-labelledby="settings-date-format-label">
           {DATE_FORMAT_PRESETS.map((preset) => {
-            const active = !custom && value === preset.pattern;
+            const active = value === preset.pattern;
             return (
               <button
                 key={preset.id}
@@ -675,52 +656,14 @@ function DateFormatRow({
                 role="radio"
                 aria-checked={active}
                 className={`segmented-btn ${active ? "segmented-btn--active" : ""}`}
-                onClick={() => {
-                  setCustom(false);
-                  setDraft("");
-                  onChange(preset.pattern);
-                }}
+                onClick={() => onChange(preset.pattern)}
               >
                 <span>{preset.label}</span>
               </button>
             );
           })}
-          <button
-            type="button"
-            role="radio"
-            aria-checked={custom}
-            className={`segmented-btn ${custom ? "segmented-btn--active" : ""}`}
-            onClick={() => {
-              setCustom(true);
-              if (!draft) setDraft(value);
-              requestAnimationFrame(() => inputRef.current?.focus());
-            }}
-          >
-            <span>Custom</span>
-          </button>
         </div>
       </div>
-      {custom ? (
-        <div className="settings-custom-date">
-          <input
-            ref={inputRef}
-            type="text"
-            className="settings-text-input"
-            aria-label="Custom date format"
-            placeholder="YYMMDD HH:mm"
-            maxLength={DATE_FORMAT_MAX_LENGTH}
-            value={draft}
-            onChange={(e) => {
-              setDraft(e.target.value);
-              onChange(sanitizeDateFormat(e.target.value));
-            }}
-            onBlur={() => setDraft(draft.trim() ? sanitizeDateFormat(draft) : "")}
-          />
-          <span className="settings-row-hint">
-            Tokens: YYYY, YY, MMM, MM, M, DD, D, HH, H, mm, ss
-          </span>
-        </div>
-      ) : null}
     </div>
   );
 }

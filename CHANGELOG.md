@@ -9,7 +9,7 @@ what the update prompt shows.
 
 ## [0.6.1] - 2026-12-04
 
-Quiet 0.6.1 adds global and per-page Linked References visibility toggles, replaces native date/time pickers with a plain-text input matching your global date format, unifies reminder icons to Clock, and separates `@` (inline mentions) from `/link` (page links). Note: upgrading from 0.5.x rebuilds the local search index once on first launch (schema v2 → v3); your Markdown files are untouched.
+Quiet 0.6.1 adds global and per-page Linked References visibility toggles, replaces native date/time pickers with a plain-text input matching your global date format (default `YYYY/MM/DD HH:mm`), restores a bolder Bell reminder icon, and separates `@` (inline mentions) from `/link` (page links). Note: upgrading from 0.5.x rebuilds the local search index once on first launch (schema v2 → v3); your Markdown files are untouched.
 
 ### Added
 - Global Linked References visibility toggle in Settings (`showLinkedReferences`, enabled by default) and per-page tri-state override (`page_linked_references` in Page Options).
@@ -17,7 +17,8 @@ Quiet 0.6.1 adds global and per-page Linked References visibility toggles, repla
 
 ### Changed
 - Replaced native `<input type="date">` / `<input type="time">` controls in the reminder popover with a single plain-text input that parses and formats dates using your global `dateFormat` setting.
-- Unified reminder pill icons to `Clock` across both regular and alert states.
+- Set default date format to `YYYY/MM/DD HH:mm` (e.g. `2026/12/05 09:30`) and limited Date format settings to separated presets (`YYYY/MM/DD`, `YYYY-MM-DD`, `MMM DD`), falling back legacy compact/custom values to default.
+- Restored the `Bell` icon with a bolder stroke for reminders across pills, popover, `@` menu, and `/remind`.
 - Scoped `@` menu strictly to inline mentions/dates while moving page linking to `/link`.
 - Declared macOS `minimumSystemVersion` (`11.0`) in the Tauri bundle configuration.
 

@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { mergeAttributes, Node } from "@tiptap/core";
 import { NodeViewWrapper, ReactNodeViewRenderer, type NodeViewProps } from "@tiptap/react";
-import { Calendar, Clock, X } from "lucide-react";
+import { Bell, Calendar, X } from "lucide-react";
 import { useEditorDateFormat } from "../dateFormat";
 import {
   computeMentionDateFireMs,
@@ -194,7 +194,7 @@ function MentionDateNodeView(props: NodeViewProps) {
       >
         <span className="quiet-mention-date-icon" aria-hidden="true">
           {attrs.reminder ? (
-            <Clock size={12} strokeWidth={1.9} />
+            <Bell size={12} strokeWidth={2.2} />
           ) : (
             <Calendar size={12} strokeWidth={1.9} />
           )}
@@ -255,7 +255,7 @@ function MentionDateNodeView(props: NodeViewProps) {
 
             <label className="quiet-date-popover-toggle">
               <span className="quiet-date-popover-toggle-label">
-                <Clock size={13} strokeWidth={1.8} />
+                <Bell size={13} strokeWidth={2.1} />
                 <span>Remind me</span>
               </span>
               <input

@@ -3,6 +3,7 @@ import { TextSelection } from "@tiptap/pm/state";
 import {
   Calendar,
   ChevronRightSquare,
+  Bell,
   Clock,
   Code2,
   FilePlus2,
@@ -246,7 +247,7 @@ export const SLASH_COMMANDS: readonly SlashCommandItem[] = [
     label: "Reminder",
     hint: "/remind",
     keywords: ["remind", "reminder", "alarm", "timer", "提醒", "闹钟", "tixing"],
-    Icon: Clock,
+    Icon: Bell,
     run: ({ editor, range }) => {
       editor
         .chain()
