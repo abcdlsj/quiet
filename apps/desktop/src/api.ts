@@ -204,6 +204,10 @@ export const api = {
     return invoke<PageTreeNode[]>("reorder_favorites", { orderedIds });
   },
 
+  listTags(): Promise<string[]> {
+    return invoke<string[]>("list_tags");
+  },
+
   queryView(spec: ViewQuerySpec): Promise<Record<string, unknown>[]> {
     return invoke<Record<string, unknown>[]>("query_view", { spec });
   },

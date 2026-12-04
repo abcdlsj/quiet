@@ -1,5 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { EditorCanvas, ImageLightbox, type EditorCanvasHandle } from "@quiet/editor-canvas";
+import {
+  EditorCanvas,
+  ImageLightbox,
+  type EditorCanvasHandle,
+  type MentionPageItem,
+} from "@quiet/editor-canvas";
 import type { FlushRegistry } from "../state/updateHandoff";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import {
@@ -74,6 +79,8 @@ interface StreamTimelineProps {
   initialScrollTop?: number | null;
   initialInlineDraft?: { expanded: boolean; title: string; body: string } | null;
   onRestoredStreamState?: () => void;
+  mentionPages?: MentionPageItem[];
+  availableTags?: string[];
 }
 
 export function StreamTimeline({
@@ -100,6 +107,8 @@ export function StreamTimeline({
   initialScrollTop,
   initialInlineDraft,
   onRestoredStreamState,
+  mentionPages,
+  availableTags,
 }: StreamTimelineProps) {
   const feedName = useFeedName();
   const dateFormat = useDateFormat();
@@ -529,6 +538,8 @@ export function StreamTimeline({
                       onOpenAttachment={openWorkspaceAttachment}
                       resolveAssetUrl={resolveDesktopAssetUrl}
                       onOpenLink={openLink}
+                      mentionPages={mentionPages}
+                      availableTags={availableTags}
                       onSubmitShortcut={(latestMd) => {
                         draftRef.current = latestMd;
                         setDraft(latestMd);
@@ -821,6 +832,8 @@ export function StreamTimeline({
                               ? (href, inPeek) => onOpenInternalLink(href, record.rel_path, inPeek)
                               : undefined
                           }
+                          mentionPages={mentionPages}
+                          availableTags={availableTags}
                           onHandleReady={(h) => {
                             inlineEditHandleRef.current = h;
                           }}
@@ -849,6 +862,8 @@ export function StreamTimeline({
                               ? (href, inPeek) => onOpenInternalLink(href, record.rel_path, inPeek)
                               : undefined
                           }
+                          mentionPages={mentionPages}
+                          availableTags={availableTags}
                           onHandleReady={(h) => {
                             inlineEditHandleRef.current = h;
                           }}

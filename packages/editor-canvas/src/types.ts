@@ -58,6 +58,19 @@ export interface EditorSelectionRange {
   to: number;
 }
 
+export interface MentionPageItem {
+  id: string;
+  title: string;
+  relPath: string;
+  parentTitle?: string;
+}
+
+export interface CreatedSubpageResult {
+  id: string;
+  title: string;
+  relPath: string;
+}
+
 export interface EditorCanvasHandle {
   isComposing: () => boolean;
   hasPendingUploads: () => boolean;
@@ -138,6 +151,15 @@ export interface EditorCanvasProps {
   hideBubbleMenu?: boolean;
   /** Opens links on plain click/tap without requiring Cmd/Ctrl (for touch devices). */
   openLinksOnTap?: boolean;
+  /** Workspace pages available for `@` page mention completion. */
+  mentionPages?: MentionPageItem[];
+  /** Workspace tags available for inline `#tag` autocomplete. */
+  availableTags?: string[];
+  /**
+   * Creates a child page from the `/` slash command (`/page`) and returns its
+   * metadata so the editor can insert an internal Markdown link in place.
+   */
+  onCreateSubpage?: (title?: string) => Promise<CreatedSubpageResult | null> | CreatedSubpageResult | null;
   /** Exposes the underlying Tiptap editor instance for host integrations (e.g. iOS native toolbar). */
   onEditorReady?: (editor: import("@tiptap/core").Editor | null) => void;
   /** Exposes imperative flush / selection / IME-guard helpers for zero-data-loss restarts. */

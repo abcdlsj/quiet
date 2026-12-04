@@ -4,7 +4,6 @@ import { EditorContent, useEditor } from "@tiptap/react";
 import { EditorState, TextSelection } from "@tiptap/pm/state";
 import CodeBlockLowlight from "@tiptap/extension-code-block-lowlight";
 import StarterKit from "@tiptap/starter-kit";
-import Highlight from "@tiptap/extension-highlight";
 import Link from "@tiptap/extension-link";
 import Placeholder from "@tiptap/extension-placeholder";
 import { TableKit } from "@tiptap/extension-table";
@@ -13,6 +12,7 @@ import TaskList from "@tiptap/extension-task-list";
 import { common, createLowlight } from "lowlight";
 
 import { ImageLightbox } from "./components/ImageLightbox";
+import { InlineCommandMenu } from "./components/InlineCommandMenu";
 import { SelectionBubbleMenu } from "./components/SelectionBubbleMenu";
 import {
   AttachmentExtension,
@@ -22,7 +22,13 @@ import {
 import { BlockMoveExtension } from "./extensions/BlockMoveExtension";
 import { CalloutExtension } from "./extensions/CalloutExtension";
 import { HeadingIndicatorExtension } from "./extensions/HeadingIndicatorExtension";
+import { QuietHighlightExtension } from "./extensions/QuietHighlightExtension";
 import { QuietImageExtension } from "./extensions/QuietImageExtension";
+import {
+  ToggleBlockExtension,
+  ToggleContentExtension,
+  ToggleSummaryExtension,
+} from "./extensions/ToggleExtension";
 import { ViewBlockExtension } from "./extensions/ViewBlockExtension";
 import { ImeSyncController } from "./imeGuard";
 import {
@@ -166,6 +172,9 @@ export function EditorCanvas({
   autoFocus = false,
   hideBubbleMenu = false,
   openLinksOnTap = false,
+  mentionPages = [],
+  availableTags = [],
+  onCreateSubpage,
   onEditorReady,
   onHandleReady,
 }: EditorCanvasProps) {
@@ -178,6 +187,8 @@ export function EditorCanvas({
   const [linkHover, setLinkHover] = useState<LinkHover | null>(null);
   const [linkModifierHeld, setLinkModifierHeld] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
+  const imageInputRef = useRef<HTMLInputElement>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
 
   // Tracks last document & markdown synchronized with disk/parent to distinguish
   // self-updates from external CLI / Agent updates and bind callbacks to the active doc.
@@ -510,7 +521,7 @@ export function EditorCanvas({
         lowlight,
         defaultLanguage: "plaintext",
       }),
-      Highlight,
+      QuietHighlightExtension,
       Link.configure({
         // Opening is handled below: Cmd/Ctrl+click only, http(s)/mailto only.
         openOnClick: false,
@@ -527,6 +538,9 @@ export function EditorCanvas({
       }),
       TaskList,
       CalloutExtension,
+      ToggleBlockExtension,
+      ToggleSummaryExtension,
+      ToggleContentExtension,
       TaskItem.configure({ nested: true }),
       QuietImageExtension,
       AttachmentExtension.configure({
@@ -907,6 +921,52 @@ export function EditorCanvas({
       )}
 
       {!readOnly && !hideBubbleMenu && <SelectionBubbleMenu editor={editor} />}
+
+      {!readOnly && (
+        <InlineCommandMenu
+          editor={editor}
+          isComposing={() => imeController.isComposing}
+          mentionPages={mentionPages}
+          availableTags={availableTags}
+          onCreateSubpage={onCreateSubpage}
+          onPickImage={onUploadImage ? () => imageInputRef.current?.click() : undefined}
+          onPickFile={
+            onUploadAsset || onUploadImage ? () => fileInputRef.current?.click() : undefined
+          }
+        />
+      )}
+
+      {!readOnly && (onUploadImage || onUploadAsset) && (
+        <>
+          <input
+            ref={imageInputRef}
+            type="file"
+            accept="image/*"
+            multiple
+            style={{ display: "none" }}
+            tabIndex={-1}
+            aria-hidden="true"
+            onChange={(e) => {
+              const files = Array.from(e.target.files ?? []);
+              e.target.value = "";
+              if (files.length > 0) void ingestFiles(files);
+            }}
+          />
+          <input
+            ref={fileInputRef}
+            type="file"
+            multiple
+            style={{ display: "none" }}
+            tabIndex={-1}
+            aria-hidden="true"
+            onChange={(e) => {
+              const files = Array.from(e.target.files ?? []);
+              e.target.value = "";
+              if (files.length > 0) void ingestFiles(files);
+            }}
+          />
+        </>
+      )}
 
       <EditorContent editor={editor} />
 

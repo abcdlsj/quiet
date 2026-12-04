@@ -733,4 +733,34 @@ query:
     editorBox.current!.commands.undo();
     expect(editorBox.current!.getText()).toContain("External synced body.");
   });
+
+  it("renders toggle blocks with collapsible state and multi-color highlights", async () => {
+    const md = [
+      'A ==default== and <mark data-color="green">green</mark> highlight.',
+      "",
+      "<details>",
+      "<summary>Toggle Heading</summary>",
+      "",
+      "Hidden details body",
+      "",
+      "</details>",
+      "",
+    ].join("\n");
+
+    const { container } = render(<EditorCanvas documentId="doc-p2" markdown={md} />);
+
+    await waitFor(() => {
+      expect(screen.getByText("Toggle Heading")).toBeTruthy();
+    });
+
+    const greenMark = container.querySelector('mark[data-color="green"]');
+    expect(greenMark?.textContent).toBe("green");
+
+    const toggleEl = container.querySelector(".quiet-toggle");
+    expect(toggleEl?.getAttribute("data-open")).toBe("false");
+
+    const toggleBtn = container.querySelector(".quiet-toggle-btn") as HTMLButtonElement;
+    fireEvent.click(toggleBtn);
+    expect(toggleEl?.getAttribute("data-open")).toBe("true");
+  });
 });

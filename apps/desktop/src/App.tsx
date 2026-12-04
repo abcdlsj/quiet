@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { PanelLeftOpen, Star } from "lucide-react";
+import type { CreatedSubpageResult, MentionPageItem } from "@quiet/editor-canvas";
 import { api } from "./api";
 import { CanvasBackButton } from "./components/CanvasBackButton";
 import { DocumentView } from "./components/DocumentView";
@@ -255,6 +256,7 @@ export function App() {
   const [streamHasMore, setStreamHasMore] = useState(false);
   const [streamMonths, setStreamMonths] = useState<MonthBucket[]>([]);
   const [pageTree, setPageTree] = useState<PageTreeNode[]>([]);
+  const [availableTags, setAvailableTags] = useState<string[]>([]);
   const [followedFiles, setFollowedFiles] = useState<FollowedExternalFile[]>([]);
   const [recentViews, setRecentViews] = useState<RecentViewEntry[]>([]);
   const [dropHover, setDropHover] = useState(false);
@@ -414,13 +416,14 @@ export function App() {
 
   const refreshWorkspace = useCallback(async () => {
     // Phase 1: minimal payload for instant first screen.
-    const [info, streamRes, monthsRes, treeRes, recentRes, followedRes] = await Promise.all([
+    const [info, streamRes, monthsRes, treeRes, recentRes, followedRes, tagsRes] = await Promise.all([
       api.getWorkspaceInfo(),
       api.listStream({ limit: FIRST_PAINT_STREAM_LIMIT, offset: 0 }),
       api.getStreamMonths(),
       api.getPageTree(),
       api.listRecentViews().catch(() => [] as RecentViewEntry[]),
       api.listFollowedFiles().catch(() => [] as FollowedExternalFile[]),
+      api.listTags().catch(() => [] as string[]),
     ]);
     setWorkspacePath(info.stats.workspace_path);
     setStreamItems(streamRes.items);
@@ -428,6 +431,7 @@ export function App() {
     setStreamHasMore(streamRes.has_more);
     setStreamMonths(monthsRes);
     setPageTree(treeRes);
+    setAvailableTags(tagsRes);
     setRecentViews(recentRes);
     setFollowedFiles(followedRes);
 
@@ -1489,6 +1493,44 @@ export function App() {
     [navigate]
   );
 
+  const handleCreateInlineSubpage = useCallback(
+    async (parentId: string, title?: string): Promise<CreatedSubpageResult | null> => {
+      try {
+        const created = await api.createPage(title?.trim() || "Untitled", parentId);
+        const treeRes = await api.getPageTree();
+        setPageTree(treeRes);
+        return {
+          id: created.id,
+          title: created.title || "Untitled",
+          relPath: created.rel_path,
+        };
+      } catch (err) {
+        console.error("Failed to create inline subpage:", err);
+        return null;
+      }
+    },
+    []
+  );
+
+  const mentionPages = useMemo<MentionPageItem[]>(() => {
+    const out: MentionPageItem[] = [];
+    const walk = (nodes: PageTreeNode[], parentTitle?: string) => {
+      for (const n of nodes) {
+        out.push({
+          id: n.id,
+          title: n.title || "Untitled",
+          relPath: n.rel_path,
+          parentTitle,
+        });
+        if (n.children.length > 0) {
+          walk(n.children, n.title || "Untitled");
+        }
+      }
+    };
+    walk(pageTree);
+    return out;
+  }, [pageTree]);
+
   const handleMovePage = useCallback(
     async (pageId: string, newParentId: string | null, newIndex: number) => {
       try {
@@ -1549,6 +1591,8 @@ export function App() {
       setPageTree(nextTree);
     } catch (err) {
       console.error("Failed to reorder favorites:", err);
+      // Resync with disk state so a partial failure never leaves stale order in UI.
+      api.getPageTree().then(setPageTree).catch(() => {});
     }
   }, []);
 
@@ -1923,6 +1967,8 @@ export function App() {
                   onOpenInternalLink={(href, rel, inPeek) =>
                     void handleOpenInternalLink(href, rel, inPeek)
                   }
+                  mentionPages={mentionPages}
+                  availableTags={availableTags}
                   onSelectEntry={(rec) => setSelectedStreamEntry(rec)}
                   onPromoteEntry={(rec) => {
                     setSelectedStreamEntry(rec);
@@ -1971,6 +2017,9 @@ export function App() {
                     void handleOpenInternalLink(href, rel, inPeek)
                   }
                   onCreateSubpage={(pid) => handleCreatePage(pid)}
+                  onCreateInlineSubpage={handleCreateInlineSubpage}
+                  mentionPages={mentionPages}
+                  availableTags={availableTags}
                   pageTree={pageTree}
                   onOpenStream={() => navigate({ view: "stream" })}
                   flushRegistry={flushRegistry}
@@ -2010,6 +2059,9 @@ export function App() {
                     void handleOpenInternalLink(href, rel, inPeek)
                   }
                   onCreateSubpage={(pid) => handleCreatePage(pid)}
+                  onCreateInlineSubpage={handleCreateInlineSubpage}
+                  mentionPages={mentionPages}
+                  availableTags={availableTags}
                   onClosePeek={closePeek}
                   onExpandPeek={expandPeek}
                   pageTree={pageTree}
@@ -2047,6 +2099,8 @@ export function App() {
           onClose={() => setCaptureModalOpen(false)}
           onSubmit={handleAddStreamEntry}
           flushRegistry={flushRegistry}
+          mentionPages={mentionPages}
+          availableTags={availableTags}
           restoredDraft={restoredHandoff?.quickCaptureDraft ?? null}
           onConsumeRestoredDraft={() =>
             setRestoredHandoff((prev) =>

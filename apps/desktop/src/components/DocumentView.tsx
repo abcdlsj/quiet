@@ -9,8 +9,10 @@ import {
 import {
   EditorCanvas,
   splitLeadingHeading,
+  type CreatedSubpageResult,
   type EditorCanvasHandle,
   type EditorSelectionRange,
+  type MentionPageItem,
 } from "@quiet/editor-canvas";
 import type { FlushRegistry } from "../state/updateHandoff";
 import {
@@ -64,6 +66,12 @@ interface DocumentViewProps {
   /** Opens an internal `.md` link clicked inside the editor. */
   onOpenInternalLink?: (href: string, currentRelPath: string, openInPeek: boolean) => void;
   onCreateSubpage?: (parentId: string) => Promise<void>;
+  /** Creates a child page from `/page` slash command and returns its metadata for inline linking. */
+  onCreateInlineSubpage?: (parentId: string, title?: string) => Promise<CreatedSubpageResult | null>;
+  /** Flattened workspace pages for `@` mention completion. */
+  mentionPages?: MentionPageItem[];
+  /** Workspace tags for `#tag` autocomplete. */
+  availableTags?: string[];
   onClosePeek?: () => void;
   onExpandPeek?: () => void;
   /** Page tree used to render the ancestor breadcrumb trail. */
@@ -114,6 +122,9 @@ export function DocumentView({
   onDeleteDocument,
   onOpenInternalLink,
   onCreateSubpage,
+  onCreateInlineSubpage,
+  mentionPages,
+  availableTags,
   onClosePeek,
   onExpandPeek,
   pageTree,
@@ -468,6 +479,13 @@ export function DocumentView({
           onOpenInternalLink={
             onOpenInternalLink
               ? (href, inPeek) => onOpenInternalLink(href, record.rel_path, inPeek)
+              : undefined
+          }
+          mentionPages={mentionPages}
+          availableTags={availableTags}
+          onCreateSubpage={
+            !readOnly && record.kind === "page" && onCreateInlineSubpage
+              ? (title) => onCreateInlineSubpage(record.id, title)
               : undefined
           }
           onHandleReady={(h) => {

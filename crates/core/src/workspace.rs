@@ -491,6 +491,32 @@ impl Workspace {
         db.page_tree()
     }
 
+    pub fn list_tags(&self) -> Result<Vec<String>> {
+        let db = self.db.lock().expect("index db mutex poisoned");
+        db.list_tags()
+    }
+
+    /// Rewrites `favorite: true` and contiguous `favorite_order: 0..n` for the
+    /// given page IDs, returning the refreshed page tree.
+    pub fn reorder_favorites(&self, ordered_ids: &[String]) -> Result<Vec<PageTreeNode>> {
+        for (idx, id) in ordered_ids.iter().enumerate() {
+            let mut extra = serde_json::Map::new();
+            extra.insert("favorite".to_string(), serde_json::Value::Bool(true));
+            extra.insert(
+                "favorite_order".to_string(),
+                serde_json::Value::from(idx as i64),
+            );
+            self.update_document(
+                id,
+                &UpdateDocumentOptions {
+                    extra,
+                    ..Default::default()
+                },
+            )?;
+        }
+        self.page_tree()
+    }
+
     pub fn search(&self, query: &str, limit: usize) -> Result<Vec<SearchResult>> {
         let db = self.db.lock().expect("index db mutex poisoned");
         db.search(query, limit)

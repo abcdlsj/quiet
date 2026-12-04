@@ -980,3 +980,38 @@ fn delete_document_removes_page_subtree_and_updates_order_and_index() {
         0
     );
 }
+
+#[test]
+fn reorder_favorites_assigns_contiguous_orders_and_preserves_flags() {
+    let tmp = TempDir::new().unwrap();
+    let ws = Workspace::open(tmp.path()).unwrap();
+
+    let p1 = ws.create_page("Alpha", None).unwrap();
+    let p2 = ws.create_page("Beta", None).unwrap();
+    let p3 = ws.create_page("Gamma", None).unwrap();
+
+    let tree = ws
+        .reorder_favorites(&[p3.id.clone(), p1.id.clone(), p2.id.clone()])
+        .unwrap();
+
+    let by_id: std::collections::HashMap<_, _> = tree.iter().map(|n| (n.id.as_str(), n)).collect();
+    assert!(by_id[p3.id.as_str()].is_favorite);
+    assert_eq!(by_id[p3.id.as_str()].favorite_order, Some(0));
+    assert!(by_id[p1.id.as_str()].is_favorite);
+    assert_eq!(by_id[p1.id.as_str()].favorite_order, Some(1));
+    assert!(by_id[p2.id.as_str()].is_favorite);
+    assert_eq!(by_id[p2.id.as_str()].favorite_order, Some(2));
+}
+
+#[test]
+fn list_tags_returns_distinct_tags_ordered_by_frequency() {
+    let tmp = TempDir::new().unwrap();
+    let ws = Workspace::open(tmp.path()).unwrap();
+
+    ws.add_stream_entry("First #work #idea", &[]).unwrap();
+    ws.add_stream_entry("Second #work #rust", &[]).unwrap();
+    ws.add_stream_entry("Third #work", &[]).unwrap();
+
+    let tags = ws.list_tags().unwrap();
+    assert_eq!(tags, vec!["work", "idea", "rust"]);
+}

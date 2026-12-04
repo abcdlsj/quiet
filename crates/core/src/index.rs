@@ -600,6 +600,50 @@ impl IndexDb {
         Ok(build_tree_recursive(&None, &by_parent))
     }
 
+    /// Returns distinct workspace tags (from frontmatter `tags` and inline `#tag`
+    /// tokens in document bodies) ordered by usage frequency desc, then alphabetically.
+    pub fn list_tags(&self) -> Result<Vec<String>> {
+        let mut counts: HashMap<String, usize> = HashMap::new();
+
+        {
+            let mut stmt = self
+                .conn
+                .prepare("SELECT tags_json FROM documents WHERE tags_json != '[]'")?;
+            let rows = stmt.query_map([], |row| row.get::<_, String>(0))?;
+            for row in rows {
+                let raw = row?;
+                if let Ok(tags) = serde_json::from_str::<Vec<String>>(&raw) {
+                    for tag in tags {
+                        let clean = tag.trim().trim_start_matches('#').to_string();
+                        if !clean.is_empty() {
+                            *counts.entry(clean).or_insert(0) += 1;
+                        }
+                    }
+                }
+            }
+        }
+
+        {
+            let mut stmt = self
+                .conn
+                .prepare("SELECT body_plain FROM documents_fts WHERE body_plain LIKE '%#%'")?;
+            let rows = stmt.query_map([], |row| row.get::<_, String>(0))?;
+            for row in rows {
+                let body = row?;
+                for tag in extract_inline_hashtags(&body) {
+                    *counts.entry(tag).or_insert(0) += 1;
+                }
+            }
+        }
+
+        let mut pairs: Vec<(String, usize)> = counts.into_iter().collect();
+        pairs.sort_by(|a, b| {
+            b.1.cmp(&a.1)
+                .then_with(|| a.0.to_lowercase().cmp(&b.0.to_lowercase()))
+        });
+        Ok(pairs.into_iter().map(|(tag, _)| tag).collect())
+    }
+
     /// Returns direct children (with their subtrees) for a given parent page ID.
     pub fn page_children(&self, parent_id: &str) -> Result<Vec<PageTreeNode>> {
         let tree = self.page_tree()?;
@@ -904,6 +948,40 @@ fn row_to_document(row: &rusqlite::Row<'_>) -> rusqlite::Result<DocumentRecord> 
     })
 }
 
+fn extract_inline_hashtags(text: &str) -> Vec<String> {
+    let mut tags = Vec::new();
+    let chars: Vec<char> = text.chars().collect();
+    let mut i = 0;
+    while i < chars.len() {
+        if chars[i] == '#' && (i == 0 || chars[i - 1].is_whitespace()) {
+            let start = i + 1;
+            let mut end = start;
+            while end < chars.len()
+                && (chars[end].is_alphanumeric()
+                    || chars[end] == '_'
+                    || chars[end] == '-'
+                    || chars[end] == '/')
+            {
+                end += 1;
+            }
+            if end > start {
+                let candidate: String = chars[start..end].iter().collect();
+                // Skip pure-hex color codes like #fff / #37352f and numeric-only refs like #123
+                let all_digits = candidate.chars().all(|c| c.is_ascii_digit());
+                let is_hex_color = (candidate.len() == 3 || candidate.len() == 6)
+                    && candidate.chars().all(|c| c.is_ascii_hexdigit());
+                if !all_digits && !is_hex_color {
+                    tags.push(candidate);
+                }
+                i = end;
+                continue;
+            }
+        }
+        i += 1;
+    }
+    tags
+}
+
 fn parse_favorite_meta(meta_json: &str) -> (bool, Option<i64>) {
     let Ok(serde_json::Value::Object(map)) = serde_json::from_str::<serde_json::Value>(meta_json)
     else {
@@ -977,4 +1055,32 @@ fn parse_month_bounds_ms(ym: &str) -> Option<(i64, i64)> {
         .with_ymd_and_hms(next_year, next_month, 1, 0, 0, 0)
         .single()?;
     Some((start.timestamp_millis(), end.timestamp_millis()))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn parse_favorite_meta_handles_valid_and_invalid_json() {
+        assert_eq!(parse_favorite_meta("not valid json"), (false, None));
+        assert_eq!(parse_favorite_meta("[]"), (false, None));
+        assert_eq!(parse_favorite_meta("{}"), (false, None));
+        assert_eq!(
+            parse_favorite_meta(r#"{"favorite": "yes", "favorite_order": "0"}"#),
+            (false, None)
+        );
+        assert_eq!(
+            parse_favorite_meta(r#"{"favorite": true}"#),
+            (true, None)
+        );
+        assert_eq!(
+            parse_favorite_meta(r#"{"favorite": true, "favorite_order": 3}"#),
+            (true, Some(3))
+        );
+        assert_eq!(
+            parse_favorite_meta(r#"{"favorite": false, "favorite_order": 1}"#),
+            (false, Some(1))
+        );
+    }
 }

@@ -479,4 +479,48 @@ describe("nested inline marks", () => {
       ],
     });
   });
+
+  it("round-trips multi-color highlights while preserving ==default==", () => {
+    const md =
+      'Default ==yellow==, <mark data-color="blue">blue note</mark>, and <mark data-color="rose">**bold rose**</mark>.\n';
+    const doc = markdownToTiptap(md);
+    const para = doc.content?.[0];
+    expect(para?.content).toEqual([
+      { type: "text", text: "Default " },
+      { type: "text", text: "yellow", marks: [{ type: "highlight" }] },
+      { type: "text", text: ", " },
+      { type: "text", text: "blue note", marks: [{ type: "highlight", attrs: { color: "blue" } }] },
+      { type: "text", text: ", and " },
+      {
+        type: "text",
+        text: "bold rose",
+        marks: [{ type: "highlight", attrs: { color: "rose" } }, { type: "bold" }],
+      },
+      { type: "text", text: "." },
+    ]);
+    expect(tiptapToMarkdown(doc)).toBe(md);
+  });
+
+  it("round-trips collapsible <details><summary> toggle blocks with nested content", () => {
+    const md = [
+      "Before toggle.",
+      "",
+      "<details>",
+      "<summary>Expandable **summary**</summary>",
+      "",
+      "Inner paragraph.",
+      "",
+      "- First bullet",
+      "- Second bullet",
+      "",
+      "</details>",
+      "",
+      "After toggle.",
+      "",
+    ].join("\n");
+
+    const doc = markdownToTiptap(md);
+    expect(doc.content?.map((n) => n.type)).toEqual(["paragraph", "toggleBlock", "paragraph"]);
+    expect(tiptapToMarkdown(doc)).toBe(md);
+  });
 });

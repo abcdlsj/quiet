@@ -1,5 +1,9 @@
 import { useEffect, useRef, useState } from "react";
-import { EditorCanvas, type EditorCanvasHandle } from "@quiet/editor-canvas";
+import {
+  EditorCanvas,
+  type EditorCanvasHandle,
+  type MentionPageItem,
+} from "@quiet/editor-canvas";
 import type { FlushRegistry } from "../state/updateHandoff";
 import { MODAL_EXIT_MS } from "../state/motion";
 import { usePresence } from "../state/usePresence";
@@ -20,6 +24,8 @@ interface QuickCaptureModalProps {
   flushRegistry?: FlushRegistry;
   restoredDraft?: { title: string; tags: string; body: string } | null;
   onConsumeRestoredDraft?: () => void;
+  mentionPages?: MentionPageItem[];
+  availableTags?: string[];
 }
 
 export function QuickCaptureModal({
@@ -29,6 +35,8 @@ export function QuickCaptureModal({
   flushRegistry,
   restoredDraft,
   onConsumeRestoredDraft,
+  mentionPages,
+  availableTags,
 }: QuickCaptureModalProps) {
   const feedName = useFeedName();
   const presence = usePresence(open, MODAL_EXIT_MS);
@@ -147,6 +155,8 @@ export function QuickCaptureModal({
             onOpenAttachment={openWorkspaceAttachment}
             resolveAssetUrl={resolveDesktopAssetUrl}
             onOpenLink={openLink}
+            mentionPages={mentionPages}
+            availableTags={availableTags}
             onSubmitShortcut={(latestMd) => {
               contentRef.current = latestMd;
               setContent(latestMd);

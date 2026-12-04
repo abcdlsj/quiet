@@ -332,6 +332,31 @@
   padding: 0 2px;
 }
 
+.quiet-prosemirror mark[data-color="amber"] {
+  background: var(--highlight-amber-bg);
+  color: var(--highlight-amber-ink);
+}
+
+.quiet-prosemirror mark[data-color="green"] {
+  background: var(--highlight-green-bg);
+  color: var(--highlight-green-ink);
+}
+
+.quiet-prosemirror mark[data-color="blue"] {
+  background: var(--highlight-blue-bg);
+  color: var(--highlight-blue-ink);
+}
+
+.quiet-prosemirror mark[data-color="purple"] {
+  background: var(--highlight-purple-bg);
+  color: var(--highlight-purple-ink);
+}
+
+.quiet-prosemirror mark[data-color="rose"] {
+  background: var(--highlight-rose-bg);
+  color: var(--highlight-rose-ink);
+}
+
 .quiet-prosemirror a {
   color: var(--ink-primary);
   text-decoration: underline;
@@ -664,6 +689,225 @@
 .quiet-bubble-btn.is-active {
   background: var(--bg-active);
   color: var(--ink-primary);
+}
+
+.quiet-bubble-highlight-wrap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+}
+
+.quiet-bubble-palette {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 6px 8px;
+  border-radius: 8px;
+  background: var(--bg-elevated);
+  box-shadow: var(--shadow-popover);
+  animation: quiet-fade-in 100ms ease;
+}
+
+.quiet-bubble-swatch {
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  border: 1px solid var(--hairline-subtle);
+  border-radius: 999px;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: transform 100ms ease, box-shadow 100ms ease;
+}
+
+.quiet-bubble-swatch:hover {
+  transform: scale(1.12);
+}
+
+.quiet-bubble-swatch.is-selected {
+  box-shadow: 0 0 0 2px var(--bg-elevated), 0 0 0 3.5px var(--ink-primary);
+}
+
+.quiet-bubble-swatch--clear {
+  background: var(--bg-sidebar);
+  color: var(--ink-secondary);
+}
+
+.quiet-bubble-swatch--clear:hover {
+  background: var(--bg-hover);
+  color: var(--ink-primary);
+}
+
+/* ============================================================================
+ * Collapsible Toggle Block (<details><summary>)
+ * ========================================================================== */
+
+.quiet-prosemirror .quiet-toggle {
+  display: flex;
+  align-items: flex-start;
+  gap: 4px;
+  margin: 0 0 var(--paragraph-gap);
+}
+
+.quiet-toggle-btn {
+  flex-shrink: 0;
+  width: 22px;
+  height: calc(1em * var(--content-leading, var(--leading-body)));
+  padding: 0;
+  margin: 0;
+  border: none;
+  border-radius: var(--radius-badge);
+  background: transparent;
+  color: var(--ink-secondary);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  user-select: none;
+}
+
+.quiet-toggle-btn:hover {
+  background: var(--bg-hover);
+  color: var(--ink-primary);
+}
+
+.quiet-toggle-chevron {
+  transition: transform 130ms ease;
+}
+
+.quiet-toggle[data-open="true"] > .quiet-toggle-btn .quiet-toggle-chevron {
+  transform: rotate(90deg);
+}
+
+.quiet-toggle-inner {
+  flex: 1;
+  min-width: 0;
+}
+
+.quiet-toggle-summary {
+  font-weight: 500;
+  color: var(--ink-primary);
+  min-height: calc(1em * var(--content-leading, var(--leading-body)));
+}
+
+.quiet-toggle-content {
+  margin-top: 4px;
+  padding-left: 2px;
+}
+
+.quiet-toggle-content > :last-child {
+  margin-bottom: 0;
+}
+
+.quiet-toggle[data-open="false"] .quiet-toggle-content {
+  display: none;
+}
+
+/* ============================================================================
+ * Inline Command Menu (/, @, #)
+ * ========================================================================== */
+
+.quiet-command-menu {
+  position: fixed;
+  z-index: 80;
+  width: 272px;
+  max-height: 320px;
+  overflow-y: auto;
+  padding: 6px;
+  border-radius: var(--radius-card);
+  background: var(--bg-elevated);
+  box-shadow: var(--shadow-popover);
+  font-family: var(--font-ui, var(--font-sans));
+  font-size: var(--text-ui);
+  line-height: var(--leading-ui);
+  color: var(--ink-primary);
+  user-select: none;
+  animation: quiet-fade-in 90ms ease;
+}
+
+.quiet-command-menu--above {
+  transform: translateY(-100%);
+}
+
+.quiet-command-group + .quiet-command-group {
+  margin-top: 6px;
+  padding-top: 6px;
+  border-top: 1px solid var(--hairline-subtle);
+}
+
+.quiet-command-group-label {
+  padding: 2px 8px 4px;
+  font-size: var(--text-micro);
+  line-height: var(--leading-micro);
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--ink-muted);
+}
+
+.quiet-command-item {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 30px;
+  padding: 0 8px;
+  border: none;
+  border-radius: var(--radius-item);
+  background: transparent;
+  color: var(--ink-primary);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.quiet-command-item:hover,
+.quiet-command-item.is-active {
+  background: var(--bg-hover);
+}
+
+.quiet-command-icon {
+  width: 20px;
+  height: 20px;
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--ink-secondary);
+}
+
+.quiet-command-item.is-active .quiet-command-icon {
+  color: var(--ink-primary);
+}
+
+.quiet-command-label {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.quiet-command-hint {
+  flex-shrink: 0;
+  max-width: 96px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--text-micro);
+  line-height: var(--leading-micro);
+  color: var(--ink-muted);
+}
+
+.quiet-command-empty {
+  padding: 12px 10px;
+  font-size: var(--text-meta);
+  color: var(--ink-muted);
+  text-align: center;
 }
 
 /* ============================================================================

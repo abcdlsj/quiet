@@ -694,6 +694,7 @@ ${people
       });
       return buildTree(null);
     },
+    list_tags: () => ["design", "reading", "rust", "ideas", "weekly"],
     create_page: ({ title }) => strip(pages[0] && { ...pages[0], title }),
     reindex_workspace: () => allDocs().length,
     report_bench_metrics: () => null,

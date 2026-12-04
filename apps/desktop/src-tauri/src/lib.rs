@@ -792,26 +792,18 @@ async fn reorder_favorites(
 ) -> Result<Vec<PageTreeNode>, String> {
     let ws = state.current_workspace();
     tauri::async_runtime::spawn_blocking(move || {
-        for (idx, id) in ordered_ids.iter().enumerate() {
-            let mut extra = serde_json::Map::new();
-            extra.insert("favorite".to_string(), serde_json::Value::Bool(true));
-            extra.insert(
-                "favorite_order".to_string(),
-                serde_json::Value::from(idx as i64),
-            );
-            ws.update_document(
-                id,
-                &UpdateDocumentOptions {
-                    extra,
-                    ..Default::default()
-                },
-            )
-            .map_err(|e| e.to_string())?;
-        }
-        ws.page_tree().map_err(|e| e.to_string())
+        ws.reorder_favorites(&ordered_ids).map_err(|e| e.to_string())
     })
     .await
     .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+async fn list_tags(state: State<'_, AppState>) -> Result<Vec<String>, String> {
+    let ws = state.current_workspace();
+    tauri::async_runtime::spawn_blocking(move || ws.list_tags().map_err(|e| e.to_string()))
+        .await
+        .map_err(|e| e.to_string())?
 }
 
 #[tauri::command]
@@ -1688,6 +1680,7 @@ pub fn run() {
             update_document_timestamps,
             set_page_favorite,
             reorder_favorites,
+            list_tags,
             query_view,
             get_activity_heatmap,
             add_stream_entry,

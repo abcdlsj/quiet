@@ -58,6 +58,16 @@
   --backdrop-scrim: rgba(15, 15, 15, 0.24);
   --highlight-bg: #fef3c7;
   --highlight-ink: #37352f;
+  --highlight-amber-bg: #faebdd;
+  --highlight-amber-ink: #37352f;
+  --highlight-green-bg: #e2f1e6;
+  --highlight-green-ink: #37352f;
+  --highlight-blue-bg: #e1f0f8;
+  --highlight-blue-ink: #37352f;
+  --highlight-purple-bg: #f0e9f7;
+  --highlight-purple-ink: #37352f;
+  --highlight-rose-bg: #fae6ef;
+  --highlight-rose-ink: #37352f;
   --selection-bg: rgba(35, 131, 226, 0.22);
   --quote-bar: #37352f;
 
@@ -178,6 +188,16 @@
   --backdrop-scrim: rgba(0, 0, 0, 0.55);
   --highlight-bg: rgba(217, 115, 13, 0.28);
   --highlight-ink: #f3e8d8;
+  --highlight-amber-bg: rgba(229, 154, 76, 0.30);
+  --highlight-amber-ink: #f4e4d1;
+  --highlight-green-bg: rgba(68, 131, 97, 0.30);
+  --highlight-green-ink: #d9eee1;
+  --highlight-blue-bg: rgba(51, 126, 169, 0.32);
+  --highlight-blue-ink: #d8ecf7;
+  --highlight-purple-bg: rgba(144, 101, 176, 0.32);
+  --highlight-purple-ink: #ebdef5;
+  --highlight-rose-bg: rgba(193, 76, 138, 0.30);
+  --highlight-rose-ink: #f5dce8;
   --selection-bg: rgba(35, 131, 226, 0.36);
   --quote-bar: #9b9a97;
 
@@ -241,6 +261,16 @@
     --backdrop-scrim: rgba(0, 0, 0, 0.55);
     --highlight-bg: rgba(217, 115, 13, 0.28);
     --highlight-ink: #f3e8d8;
+    --highlight-amber-bg: rgba(229, 154, 76, 0.30);
+    --highlight-amber-ink: #f4e4d1;
+    --highlight-green-bg: rgba(68, 131, 97, 0.30);
+    --highlight-green-ink: #d9eee1;
+    --highlight-blue-bg: rgba(51, 126, 169, 0.32);
+    --highlight-blue-ink: #d8ecf7;
+    --highlight-purple-bg: rgba(144, 101, 176, 0.32);
+    --highlight-purple-ink: #ebdef5;
+    --highlight-rose-bg: rgba(193, 76, 138, 0.30);
+    --highlight-rose-ink: #f5dce8;
     --selection-bg: rgba(35, 131, 226, 0.36);
     --quote-bar: #9b9a97;
 

@@ -120,6 +120,84 @@ function parseBlocks(
       continue;
     }
 
+    // Collapsible toggle block (`<details><summary>...</summary>...</details>`)
+    const detailsOpenMatch = /^<details(?:\s+open(?:="[^"]*")?)?\s*>(.*)$/i.exec(trimmed);
+    if (detailsOpenMatch) {
+      const hasOpenAttr = /^<details\s+open/i.test(trimmed);
+      const innerRawLines: string[] = [];
+      const afterOpen = detailsOpenMatch[1];
+      let depth = 1;
+
+      const closeIdxSameLine = afterOpen.toLowerCase().indexOf("</details>");
+      if (closeIdxSameLine !== -1) {
+        innerRawLines.push(afterOpen.slice(0, closeIdxSameLine));
+        i += 1;
+      } else {
+        if (afterOpen.trim()) {
+          innerRawLines.push(afterOpen);
+        }
+        i += 1;
+        while (i < lines.length && depth > 0) {
+          const curLine = lines[i];
+          const curLow = curLine.trim().toLowerCase();
+          if (/^<details(?:\s|>)/i.test(curLow) && !curLow.includes("</details>")) {
+            depth += 1;
+            innerRawLines.push(curLine);
+          } else if (curLow === "</details>") {
+            depth -= 1;
+            if (depth > 0) {
+              innerRawLines.push(curLine);
+            }
+          } else if (curLow.endsWith("</details>") && depth === 1) {
+            const beforeClose = curLine.slice(0, curLine.toLowerCase().lastIndexOf("</details>"));
+            if (beforeClose.trim()) {
+              innerRawLines.push(beforeClose);
+            }
+            depth = 0;
+          } else {
+            innerRawLines.push(curLine);
+          }
+          i += 1;
+        }
+      }
+
+      let summaryText = "";
+      const bodyLines: string[] = [];
+      let foundSummary = false;
+      for (const rawLine of innerRawLines) {
+        if (!foundSummary) {
+          const sumMatch = /^\s*<summary>([\s\S]*?)<\/summary>(.*)$/i.exec(rawLine);
+          if (sumMatch) {
+            summaryText = sumMatch[1].trim();
+            foundSummary = true;
+            if (sumMatch[2].trim()) {
+              bodyLines.push(sumMatch[2].trim());
+            }
+            continue;
+          }
+        }
+        bodyLines.push(rawLine);
+      }
+
+      const summaryInline = summaryText ? parseInline(summaryText) : [];
+      const innerBlocks = parseBlocks(bodyLines, resolveAssetUrl);
+      nodes.push({
+        type: "toggleBlock",
+        attrs: { open: hasOpenAttr },
+        content: [
+          {
+            type: "toggleSummary",
+            content: summaryInline.length > 0 ? summaryInline : undefined,
+          },
+          {
+            type: "toggleContent",
+            content: innerBlocks.length > 0 ? innerBlocks : [{ type: "paragraph" }],
+          },
+        ],
+      });
+      continue;
+    }
+
     // Horizontal rule
     if (/^(-{3,}|\*{3,}|_{3,})$/.test(trimmed)) {
       nodes.push({ type: "horizontalRule" });
@@ -268,6 +346,7 @@ function parseBlocks(
         /^(#{1,6})\s+/.test(curTrimmed) ||
         /^!\[([^\]]*)\]\(([^)]+)\)$/.test(curTrimmed) ||
         matchAttachmentBlockLine(curTrimmed) !== null ||
+        /^<details(?:\s|>)/i.test(curTrimmed) ||
         curTrimmed.startsWith(">") ||
         isListLine(cur) ||
         (cur.includes("|") &&
@@ -515,10 +594,23 @@ function addMark(marks: InlineMark[], mark: InlineMark): InlineMark[] {
   return hasMark(marks, mark.type) ? marks : [...marks, mark];
 }
 
+export const HIGHLIGHT_COLORS = ["amber", "green", "blue", "purple", "rose"] as const;
+export type HighlightColor = (typeof HIGHLIGHT_COLORS)[number];
+
+export function normalizeHighlightColor(value: unknown): HighlightColor | null {
+  const color = String(value ?? "").trim().toLowerCase();
+  return (HIGHLIGHT_COLORS as readonly string[]).includes(color)
+    ? (color as HighlightColor)
+    : null;
+}
+
 function sameMark(a: InlineMark, b: InlineMark): boolean {
   if (a.type !== b.type) return false;
   if (a.type === "link") {
     return String(a.attrs?.href ?? "") === String(b.attrs?.href ?? "");
+  }
+  if (a.type === "highlight") {
+    return String(a.attrs?.color ?? "") === String(b.attrs?.color ?? "");
   }
   return true;
 }
@@ -818,6 +910,34 @@ function parseInline(text: string, activeMarks: InlineMark[] = []): JSONContent[
       }
     }
 
+    // Multi-color HTML highlight `<mark data-color="...">...</mark>` or `<mark>...</mark>`
+    if (ch === "<" && !hasMark(activeMarks, "highlight")) {
+      const openMark = /^<mark(?:\s+data-color=["']([a-zA-Z]+)["'])?\s*>/i.exec(text.slice(i));
+      if (openMark) {
+        const contentStart = i + openMark[0].length;
+        const closeMarkIdx = text.toLowerCase().indexOf("</mark>", contentStart);
+        if (closeMarkIdx !== -1) {
+          const color = normalizeHighlightColor(openMark[1]);
+          const highlightMark: InlineMark = color
+            ? { type: "highlight", attrs: { color } }
+            : { type: "highlight" };
+          const inner = parseInline(
+            text.slice(contentStart, closeMarkIdx),
+            addMark(activeMarks, highlightMark)
+          );
+          for (const node of inner) {
+            if (node.type === "text") {
+              pushTextNode(result, node.text ?? "", node.marks ?? []);
+            } else {
+              result.push(node);
+            }
+          }
+          i = closeMarkIdx + "</mark>".length;
+          continue;
+        }
+      }
+    }
+
     // Highlight `==...==`
     if (
       ch === "=" &&
@@ -1017,6 +1137,21 @@ function serializeBlock(node: JSONContent, indentLevel: number): string | null {
       if (inner) lines.push(...inner.split("\n"));
       return lines.map((l) => (l ? `> ${l}` : ">")).join("\n");
     }
+    case "toggleBlock": {
+      const children = node.content ?? [];
+      const summaryNode = children.find((c) => c.type === "toggleSummary");
+      const contentNode = children.find((c) => c.type === "toggleContent");
+      const summaryText = serializeInline(summaryNode?.content).trim();
+      const bodyMd = (contentNode?.content ?? [])
+        .map((child) => serializeBlock(child, 0))
+        .filter((s): s is string => s !== null)
+        .join("\n\n")
+        .trim();
+      if (!bodyMd) {
+        return `<details>\n<summary>${summaryText}</summary>\n</details>`;
+      }
+      return `<details>\n<summary>${summaryText}</summary>\n\n${bodyMd}\n\n</details>`;
+    }
     case "codeBlock": {
       const lang = String(node.attrs?.language ?? "").trim();
       const text = (node.content ?? [])
@@ -1163,8 +1298,10 @@ function wrapWithMark(text: string, mark: InlineMark): string {
       return `*${text}*`;
     case "strike":
       return `~~${text}~~`;
-    case "highlight":
-      return `==${text}==`;
+    case "highlight": {
+      const color = normalizeHighlightColor(mark.attrs?.color);
+      return color ? `<mark data-color="${color}">${text}</mark>` : `==${text}==`;
+    }
     case "link": {
       const href = String(mark.attrs?.href ?? "");
       const wrapped = /[()]/.test(href) ? `<${href}>` : href;
