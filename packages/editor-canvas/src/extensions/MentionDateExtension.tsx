@@ -194,9 +194,9 @@ function MentionDateNodeView(props: NodeViewProps) {
       >
         <span className="quiet-mention-date-icon" aria-hidden="true">
           {attrs.reminder ? (
-            <Bell size={12} strokeWidth={2.2} />
+            <Bell size={13} strokeWidth={2.2} />
           ) : (
-            <Calendar size={12} strokeWidth={1.9} />
+            <Calendar size={13} strokeWidth={1.9} />
           )}
         </span>
         <span className="quiet-mention-date-label tabular-nums">@{label}</span>
