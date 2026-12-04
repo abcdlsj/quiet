@@ -44,6 +44,10 @@
 </p>
 
 <p align="center">
+  <code>brew install --cask abcdlsj/tap/quiet</code>
+</p>
+
+<p align="center">
   <img src="docs/screenshots/heatmap-light.jpg" width="840" alt="Quiet Thread timeline with the activity heatmap open">
 </p>
 
