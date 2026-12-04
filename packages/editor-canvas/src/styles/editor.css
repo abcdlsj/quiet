@@ -1369,7 +1369,13 @@
   align-items: center;
   justify-content: center;
   flex-shrink: 0;
+  line-height: 0;
   opacity: 0.85;
+  transform: translateY(0.5px);
+}
+
+.quiet-mention-date-icon svg {
+  display: block;
 }
 
 .quiet-mention-date.is-plain {
