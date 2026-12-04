@@ -199,6 +199,21 @@ enum Commands {
         json: bool,
     },
 
+    /// List `@(YYYY-MM-DD [HH:mm] !)` reminders across the workspace
+    Reminders {
+        /// Include completed reminders inside checked `- [x]` task items
+        #[arg(long)]
+        all: bool,
+
+        /// Only show reminders that are already due (fire_at <= now)
+        #[arg(long)]
+        due: bool,
+
+        /// Emit structured JSON output
+        #[arg(long)]
+        json: bool,
+    },
+
     /// Atomically replace or append a declarative ```view block from stdin
     #[command(after_long_help = help::UPSERT_VIEW_AFTER_HELP)]
     UpsertView {
@@ -940,6 +955,40 @@ fn run(cli: Cli) -> Result<ExitCode, Box<dyn std::error::Error>> {
                 println!("No pages in workspace.");
             } else {
                 print_tree(&tree, 0);
+            }
+        }
+        Commands::Reminders { all, due, json } => {
+            let ws = Workspace::open(&ws_root)?;
+            let now_ms = chrono::Utc::now().timestamp_millis();
+            let cutoff = due.then_some(now_ms);
+            let items = ws.list_reminders(all, cutoff)?;
+            if json {
+                println!("{}", serde_json::to_string_pretty(&items)?);
+            } else if items.is_empty() {
+                println!("No matching reminders.");
+            } else {
+                for item in items {
+                    let local_ts = chrono::TimeZone::timestamp_millis_opt(&chrono::Local, item.fire_at_ms)
+                        .single()
+                        .map(|dt| dt.format("%Y-%m-%d %H:%M").to_string())
+                        .unwrap_or_else(|| item.fire_at_ms.to_string());
+                    let state = if item.is_done {
+                        "done"
+                    } else if item.fire_at_ms <= now_ms {
+                        "due"
+                    } else {
+                        "upcoming"
+                    };
+                    let title = if item.doc_title.is_empty() {
+                        &item.doc_rel_path
+                    } else {
+                        &item.doc_title
+                    };
+                    println!(
+                        "[{}] {}  {}  ({}:{})",
+                        state, local_ts, item.snippet, title, item.line_no
+                    );
+                }
             }
         }
         Commands::UpsertView { target, view_id } => {

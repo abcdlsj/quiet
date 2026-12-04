@@ -22,6 +22,7 @@ import {
 import { BlockMoveExtension } from "./extensions/BlockMoveExtension";
 import { CalloutExtension } from "./extensions/CalloutExtension";
 import { HeadingIndicatorExtension } from "./extensions/HeadingIndicatorExtension";
+import { MentionDateExtension } from "./extensions/MentionDateExtension";
 import { QuietHighlightExtension } from "./extensions/QuietHighlightExtension";
 import { QuietImageExtension } from "./extensions/QuietImageExtension";
 import {
@@ -522,6 +523,7 @@ export function EditorCanvas({
         defaultLanguage: "plaintext",
       }),
       QuietHighlightExtension,
+      MentionDateExtension,
       Link.configure({
         // Opening is handled below: Cmd/Ctrl+click only, http(s)/mailto only.
         openOnClick: false,

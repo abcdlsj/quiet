@@ -7,11 +7,11 @@ use rusqlite::{params, Connection, OptionalExtension};
 use crate::error::Result;
 use crate::fts_simple::{build_fts_query, register_simple_tokenizer};
 use crate::model::{
-    BacklinkItem, DocumentKind, DocumentRecord, MonthBucket, PageTreeNode, ReviewMode,
-    SearchResult, StreamListOptions, StreamListResult, ViewQuerySpec,
+    BacklinkItem, DocumentKind, DocumentRecord, ExtractedReminder, MonthBucket, PageTreeNode,
+    ReminderItem, ReviewMode, SearchResult, StreamListOptions, StreamListResult, ViewQuerySpec,
 };
 
-const SCHEMA_VERSION: &str = "2";
+const SCHEMA_VERSION: &str = "3";
 
 /// Input row for inserting/updating a document inside SQLite.
 #[derive(Debug, Clone)]
@@ -21,6 +21,7 @@ pub struct IndexDocumentInput {
     pub tags_text: String,
     pub links: Vec<(String, String)>,
     pub assets: Vec<(String, u64, bool)>,
+    pub reminders: Vec<ExtractedReminder>,
 }
 
 /// SQLite WAL + FTS5 derived index (`DESIGN.md` §3.3).
@@ -81,6 +82,7 @@ impl IndexDb {
                 "DROP TABLE IF EXISTS documents_fts;
                  DROP TABLE IF EXISTS page_links;
                  DROP TABLE IF EXISTS asset_refs;
+                 DROP TABLE IF EXISTS reminders;
                  DROP TABLE IF EXISTS documents;",
             )?;
         }
@@ -141,7 +143,19 @@ impl IndexDb {
             );
 
             CREATE INDEX IF NOT EXISTS idx_asset_refs_hash
-                ON asset_refs(asset_hash);",
+                ON asset_refs(asset_hash);
+
+            CREATE TABLE IF NOT EXISTS reminders (
+                doc_id     TEXT NOT NULL,
+                line_no    INTEGER NOT NULL,
+                fire_at_ms INTEGER NOT NULL,
+                snippet    TEXT NOT NULL DEFAULT '',
+                is_done    INTEGER NOT NULL DEFAULT 0,
+                PRIMARY KEY (doc_id, line_no, fire_at_ms)
+            );
+
+            CREATE INDEX IF NOT EXISTS idx_reminders_fire
+                ON reminders(is_done, fire_at_ms ASC);",
         )?;
 
         self.conn.execute(
@@ -159,6 +173,7 @@ impl IndexDb {
             "DELETE FROM documents_fts;
              DELETE FROM page_links;
              DELETE FROM asset_refs;
+             DELETE FROM reminders;
              DELETE FROM documents;",
         )?;
 
@@ -181,6 +196,10 @@ impl IndexDb {
             let mut asset_stmt = tx.prepare(
                 "INSERT OR REPLACE INTO asset_refs (doc_id, asset_hash, byte_size, local_cached)
                  VALUES (?1, ?2, ?3, ?4)",
+            )?;
+            let mut reminder_stmt = tx.prepare(
+                "INSERT OR REPLACE INTO reminders (doc_id, line_no, fire_at_ms, snippet, is_done)
+                 VALUES (?1, ?2, ?3, ?4, ?5)",
             )?;
 
             for item in docs {
@@ -220,6 +239,16 @@ impl IndexDb {
                         i64::from(*local_cached),
                     ])?;
                 }
+
+                for rem in &item.reminders {
+                    reminder_stmt.execute(params![
+                        r.id,
+                        rem.line_no as i64,
+                        rem.fire_at_ms,
+                        rem.snippet,
+                        i64::from(rem.is_done),
+                    ])?;
+                }
             }
         }
 
@@ -251,6 +280,7 @@ impl IndexDb {
             tx.execute("DELETE FROM documents_fts WHERE doc_id = ?1", params![id])?;
             tx.execute("DELETE FROM page_links WHERE source_id = ?1", params![id])?;
             tx.execute("DELETE FROM asset_refs WHERE doc_id = ?1", params![id])?;
+            tx.execute("DELETE FROM reminders WHERE doc_id = ?1", params![id])?;
             tx.execute("DELETE FROM documents WHERE id = ?1", params![id])?;
         }
 
@@ -309,6 +339,20 @@ impl IndexDb {
             )?;
         }
 
+        for rem in &item.reminders {
+            tx.execute(
+                "INSERT OR REPLACE INTO reminders (doc_id, line_no, fire_at_ms, snippet, is_done)
+                 VALUES (?1, ?2, ?3, ?4, ?5)",
+                params![
+                    r.id,
+                    rem.line_no as i64,
+                    rem.fire_at_ms,
+                    rem.snippet,
+                    i64::from(rem.is_done),
+                ],
+            )?;
+        }
+
         tx.commit()?;
         Ok(())
     }
@@ -331,6 +375,7 @@ impl IndexDb {
         tx.execute("DELETE FROM documents_fts WHERE doc_id = ?1", params![id])?;
         tx.execute("DELETE FROM page_links WHERE source_id = ?1", params![id])?;
         tx.execute("DELETE FROM asset_refs WHERE doc_id = ?1", params![id])?;
+        tx.execute("DELETE FROM reminders WHERE doc_id = ?1", params![id])?;
         tx.execute("DELETE FROM documents WHERE id = ?1", params![id])?;
         tx.commit()?;
         Ok(true)
@@ -642,6 +687,58 @@ impl IndexDb {
                 .then_with(|| a.0.to_lowercase().cmp(&b.0.to_lowercase()))
         });
         Ok(pairs.into_iter().map(|(tag, _)| tag).collect())
+    }
+
+    /// Lists indexed reminders ordered chronologically by `fire_at_ms ASC`.
+    pub fn list_reminders(
+        &self,
+        include_done: bool,
+        due_before_ms: Option<i64>,
+    ) -> Result<Vec<ReminderItem>> {
+        let mut sql = String::from(
+            "SELECT r.doc_id, d.title, d.rel_path, d.kind, r.line_no, r.fire_at_ms, r.snippet, r.is_done
+             FROM reminders r
+             JOIN documents d ON d.id = r.doc_id
+             WHERE 1 = 1",
+        );
+        if !include_done {
+            sql.push_str(" AND r.is_done = 0");
+        }
+        if due_before_ms.is_some() {
+            sql.push_str(" AND r.fire_at_ms <= ?1");
+        }
+        sql.push_str(" ORDER BY r.fire_at_ms ASC, r.doc_id ASC, r.line_no ASC");
+
+        let mut stmt = self.conn.prepare(&sql)?;
+        let map_row = |row: &rusqlite::Row<'_>| {
+            let kind_str: String = row.get(3)?;
+            let line_no: i64 = row.get(4)?;
+            let is_done: i64 = row.get(7)?;
+            Ok(ReminderItem {
+                doc_id: row.get(0)?,
+                doc_title: row.get(1)?,
+                doc_rel_path: row.get(2)?,
+                doc_kind: DocumentKind::from_db(&kind_str),
+                line_no: line_no.max(1) as usize,
+                fire_at_ms: row.get(5)?,
+                snippet: row.get(6)?,
+                is_done: is_done != 0,
+            })
+        };
+
+        let mut out = Vec::new();
+        if let Some(cutoff) = due_before_ms {
+            let rows = stmt.query_map(params![cutoff], map_row)?;
+            for row in rows {
+                out.push(row?);
+            }
+        } else {
+            let rows = stmt.query_map([], map_row)?;
+            for row in rows {
+                out.push(row?);
+            }
+        }
+        Ok(out)
     }
 
     /// Returns direct children (with their subtrees) for a given parent page ID.

@@ -1,11 +1,12 @@
 use std::collections::BTreeSet;
 
+use chrono::{Local, NaiveDate, NaiveDateTime, NaiveTime, TimeZone};
 use pulldown_cmark::{CodeBlockKind, Event, HeadingLevel, Options, Parser, Tag, TagEnd};
 use serde_json::{Map as JsonMap, Value as JsonValue};
 use serde_yaml_ng::{Mapping as YamlMapping, Value as YamlValue};
 
 use crate::error::{QuietError, Result};
-use crate::model::Frontmatter;
+use crate::model::{ExtractedReminder, Frontmatter};
 
 const EXCERPT_MAX_CHARS: usize = 300;
 const EXCERPT_MAX_LINES: usize = 8;
@@ -24,6 +25,7 @@ pub struct ParsedDocument {
     pub raw_links: Vec<(String, String)>,
     pub asset_hashes: Vec<String>,
     pub preview_images: Vec<String>,
+    pub reminders: Vec<ExtractedReminder>,
 }
 
 /// Splits optional leading YAML frontmatter (`---`) from the Markdown body.
@@ -100,6 +102,7 @@ pub fn parse_document(raw: &str) -> ParsedDocument {
     };
 
     let extracted = extract_markdown_features(body_markdown);
+    let reminders = extract_reminders(body_markdown);
 
     ParsedDocument {
         frontmatter,
@@ -113,6 +116,7 @@ pub fn parse_document(raw: &str) -> ParsedDocument {
         raw_links: extracted.raw_links,
         asset_hashes: extracted.asset_hashes,
         preview_images: extracted.preview_images,
+        reminders,
     }
 }
 
@@ -732,4 +736,223 @@ fn find_view_block_span(raw: &str, target_view_id: &str) -> Option<(usize, usize
     }
 
     None
+}
+
+/// Extracts all active reminder tokens `@(YYYY-MM-DD [HH:mm] !)` from Markdown prose,
+/// ignoring fenced code blocks and inline backtick spans.
+///
+/// Plain dates without `!` (e.g. `@(2026-12-05)` or `@(2026-12-05 16:30)`) are ignored.
+/// Reminders inside a checked Markdown task item (`- [x] ...`) are marked `is_done = true`.
+pub fn extract_reminders(body_markdown: &str) -> Vec<ExtractedReminder> {
+    let mut out = Vec::new();
+    let mut in_fence: Option<char> = None;
+
+    for (idx, line) in body_markdown.lines().enumerate() {
+        let trimmed = line.trim_start();
+        if let Some(fence_ch) = in_fence {
+            if is_fence_close(trimmed, fence_ch) {
+                in_fence = None;
+            }
+            continue;
+        }
+        if let Some(fence_ch) = detect_fence_open(trimmed) {
+            in_fence = Some(fence_ch);
+            continue;
+        }
+
+        let is_done = is_checked_task_line(trimmed);
+        let tokens = scan_reminder_tokens_in_line(line);
+        if tokens.is_empty() {
+            continue;
+        }
+
+        let snippet = build_reminder_snippet(trimmed);
+        for (raw_token, fire_at_ms) in tokens {
+            out.push(ExtractedReminder {
+                line_no: idx + 1,
+                raw_token,
+                fire_at_ms,
+                snippet: snippet.clone(),
+                is_done,
+            });
+        }
+    }
+
+    out
+}
+
+fn detect_fence_open(trimmed: &str) -> Option<char> {
+    if trimmed.starts_with("```") {
+        Some('`')
+    } else if trimmed.starts_with("~~~") {
+        Some('~')
+    } else {
+        None
+    }
+}
+
+fn is_fence_close(trimmed: &str, fence_ch: char) -> bool {
+    let mut count = 0usize;
+    for ch in trimmed.chars() {
+        if ch == fence_ch {
+            count += 1;
+        } else if ch.is_whitespace() {
+            continue;
+        } else {
+            return false;
+        }
+    }
+    count >= 3
+}
+
+fn is_checked_task_line(trimmed: &str) -> bool {
+    let bytes = trimmed.as_bytes();
+    if bytes.len() < 6 {
+        return false;
+    }
+    let marker = bytes[0];
+    if marker != b'-' && marker != b'*' && marker != b'+' {
+        return false;
+    }
+    bytes[1] == b' '
+        && bytes[2] == b'['
+        && (bytes[3] == b'x' || bytes[3] == b'X')
+        && bytes[4] == b']'
+        && bytes[5].is_ascii_whitespace()
+}
+
+fn build_reminder_snippet(trimmed: &str) -> String {
+    let mut s = trimmed;
+    for prefix in [
+        "- [x] ", "- [X] ", "- [ ] ", "* [x] ", "* [X] ", "* [ ] ", "+ [x] ", "+ [X] ", "+ [ ] ",
+        "- ", "* ", "+ ", "> ",
+    ] {
+        if let Some(rest) = s.strip_prefix(prefix) {
+            s = rest.trim_start();
+            break;
+        }
+    }
+
+    // Strip `@(...)` reminder tokens so notification body shows clean human text.
+    let mut cleaned = String::with_capacity(s.len());
+    let bytes = s.as_bytes();
+    let mut i = 0usize;
+    while i < bytes.len() {
+        if bytes[i] == b'@' && i + 1 < bytes.len() && bytes[i + 1] == b'(' {
+            if let Some(rel_end) = s[i + 2..].find(')') {
+                let candidate = &s[i..i + 2 + rel_end + 1];
+                if parse_reminder_token(candidate).is_some() {
+                    i += 2 + rel_end + 1;
+                    continue;
+                }
+            }
+        }
+        let ch = s[i..].chars().next().unwrap();
+        cleaned.push(ch);
+        i += ch.len_utf8();
+    }
+
+    let collapsed = cleaned.split_whitespace().collect::<Vec<_>>().join(" ");
+    let final_text = if collapsed.is_empty() {
+        trimmed.to_string()
+    } else {
+        collapsed
+    };
+    final_text.chars().take(140).collect()
+}
+
+fn scan_reminder_tokens_in_line(line: &str) -> Vec<(String, i64)> {
+    let mut out = Vec::new();
+    let bytes = line.as_bytes();
+    let mut i = 0usize;
+    let mut in_code = false;
+
+    while i < bytes.len() {
+        if bytes[i] == b'`' {
+            in_code = !in_code;
+            i += 1;
+            continue;
+        }
+        if !in_code && bytes[i] == b'@' && i + 1 < bytes.len() && bytes[i + 1] == b'(' {
+            if let Some(rel_end) = line[i + 2..].find(')') {
+                let end = i + 2 + rel_end + 1;
+                let candidate = &line[i..end];
+                if let Some(fire_at_ms) = parse_reminder_token(candidate) {
+                    out.push((candidate.to_string(), fire_at_ms));
+                    i = end;
+                    continue;
+                }
+            }
+        }
+        i += 1;
+    }
+
+    out
+}
+
+/// Parses `@(YYYY-MM-DD !)` or `@(YYYY-MM-DD HH:mm !)` into local Unix epoch milliseconds.
+/// Returns `None` for plain dates without `!` or malformed timestamps.
+pub fn parse_reminder_token(token: &str) -> Option<i64> {
+    let inner = token.strip_prefix("@(")?.strip_suffix(')')?;
+    let without_bang = inner.strip_suffix(" !")?;
+    let mut parts = without_bang.split(' ');
+    let date_part = parts.next()?;
+    let time_part = parts.next();
+    if parts.next().is_some() {
+        return None;
+    }
+
+    let date = NaiveDate::parse_from_str(date_part, "%Y-%m-%d").ok()?;
+    let time = match time_part {
+        Some(t) => NaiveTime::parse_from_str(t, "%H:%M").ok()?,
+        None => NaiveTime::from_hms_opt(9, 0, 0)?,
+    };
+
+    let naive = NaiveDateTime::new(date, time);
+    let local_dt = Local
+        .from_local_datetime(&naive)
+        .earliest()
+        .or_else(|| Local.from_local_datetime(&naive).latest())?;
+    Some(local_dt.timestamp_millis())
+}
+
+#[cfg(test)]
+mod reminder_tests {
+    use super::*;
+
+    #[test]
+    fn extracts_active_and_done_reminders_skipping_code_and_plain_dates() {
+        let md = "\
+# Tasks
+
+- [ ] Ship Phase 3 @(2026-12-05 16:30 !)
+- [x] Already done @(2026-12-04 09:00 !)
+Plain date @(2026-12-06) should be ignored.
+Inline code `@(2026-12-05 10:00 !)` should be ignored.
+
+```md
+@(2026-12-05 11:00 !)
+```
+
+All day reminder @(2026-12-07 !)
+";
+        let reminders = extract_reminders(md);
+        assert_eq!(reminders.len(), 3);
+
+        assert_eq!(reminders[0].line_no, 3);
+        assert_eq!(reminders[0].raw_token, "@(2026-12-05 16:30 !)");
+        assert_eq!(reminders[0].snippet, "Ship Phase 3");
+        assert!(!reminders[0].is_done);
+
+        assert_eq!(reminders[1].line_no, 4);
+        assert_eq!(reminders[1].raw_token, "@(2026-12-04 09:00 !)");
+        assert_eq!(reminders[1].snippet, "Already done");
+        assert!(reminders[1].is_done);
+
+        assert_eq!(reminders[2].line_no, 12);
+        assert_eq!(reminders[2].raw_token, "@(2026-12-07 !)");
+        assert_eq!(reminders[2].snippet, "All day reminder");
+        assert!(!reminders[2].is_done);
+        assert!(reminders[2].fire_at_ms > reminders[0].fire_at_ms);
+    }
 }

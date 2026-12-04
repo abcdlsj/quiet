@@ -523,4 +523,27 @@ describe("nested inline marks", () => {
     expect(doc.content?.map((n) => n.type)).toEqual(["paragraph", "toggleBlock", "paragraph"]);
     expect(tiptapToMarkdown(doc)).toBe(md);
   });
+
+  it("round-trips inline @(YYYY-MM-DD [HH:mm] [!]) date & reminder tokens while preserving code spans", () => {
+    const md = [
+      "Meeting on @(2026-12-05) with alert @(2026-12-05 16:30 !) and literal `@(2026-12-06 !)`.",
+      "",
+      "- [ ] Follow up @(2026-12-07 !)",
+      "- [x] Shipped @(2026-12-04 09:00 !)",
+      "",
+    ].join("\n");
+
+    const doc = markdownToTiptap(md);
+    const firstPara = doc.content?.[0]?.content ?? [];
+    expect(firstPara).toEqual([
+      { type: "text", text: "Meeting on " },
+      { type: "mentionDate", attrs: { date: "2026-12-05", time: null, reminder: false } },
+      { type: "text", text: " with alert " },
+      { type: "mentionDate", attrs: { date: "2026-12-05", time: "16:30", reminder: true } },
+      { type: "text", text: " and literal " },
+      { type: "text", text: "@(2026-12-06 !)", marks: [{ type: "code" }] },
+      { type: "text", text: "." },
+    ]);
+    expect(tiptapToMarkdown(doc)).toBe(md);
+  });
 });

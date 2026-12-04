@@ -67,6 +67,36 @@ pub struct BacklinkItem {
     pub context_line: String,
 }
 
+/// Reminder token `@(YYYY-MM-DD [HH:mm] !)` extracted from a Markdown document.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ExtractedReminder {
+    pub line_no: usize,
+    pub raw_token: String,
+    pub fire_at_ms: i64,
+    pub snippet: String,
+    pub is_done: bool,
+}
+
+/// Indexed reminder joined with its owning document metadata.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ReminderItem {
+    pub doc_id: String,
+    pub doc_title: String,
+    pub doc_rel_path: String,
+    pub doc_kind: DocumentKind,
+    pub line_no: usize,
+    pub fire_at_ms: i64,
+    pub snippet: String,
+    pub is_done: bool,
+}
+
+impl ReminderItem {
+    /// Deterministic key for fired-notification deduplication.
+    pub fn dedup_key(&self) -> String {
+        format!("{}:{}:{}", self.doc_id, self.line_no, self.fire_at_ms)
+    }
+}
+
 /// Query parameters for paginated stream timeline retrieval.
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct StreamListOptions {

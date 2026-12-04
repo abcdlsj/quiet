@@ -1015,3 +1015,50 @@ fn list_tags_returns_distinct_tags_ordered_by_frequency() {
     let tags = ws.list_tags().unwrap();
     assert_eq!(tags, vec!["work", "idea", "rust"]);
 }
+
+#[test]
+fn indexes_and_queries_reminders_across_docs_and_task_states() {
+    let tmp = TempDir::new().unwrap();
+    let ws = Workspace::open(tmp.path()).unwrap();
+
+    let page = ws
+        .create_page_with_options(&quiet_core::CreatePageOptions {
+            title: "Sprint".to_string(),
+            body: Some(
+                "# Sprint\n\n- [ ] Past alert @(2025-01-10 09:00 !)\n- [x] Done alert @(2025-01-05 09:00 !)\nPlain date @(2025-01-12)\n"
+                    .to_string(),
+            ),
+            ..Default::default()
+        })
+        .unwrap();
+
+    let stream = ws
+        .add_stream_entry("Future reminder @(2030-06-15 14:00 !)", &[])
+        .unwrap();
+
+    // Active reminders only (excludes checked `- [x]` and plain dates)
+    let active = ws.list_reminders(false, None).unwrap();
+    assert_eq!(active.len(), 2);
+    assert_eq!(active[0].doc_id, page.id);
+    assert_eq!(active[0].snippet, "Past alert");
+    assert!(!active[0].is_done);
+    assert_eq!(active[1].doc_id, stream.id);
+    assert_eq!(active[1].snippet, "Future reminder");
+
+    // Due filter (cutoff = 2026-01-01)
+    let cutoff_2026 = 1_767_225_600_000i64;
+    let due = ws.list_reminders(false, Some(cutoff_2026)).unwrap();
+    assert_eq!(due.len(), 1);
+    assert_eq!(due[0].doc_id, page.id);
+
+    // Include done
+    let all = ws.list_reminders(true, None).unwrap();
+    assert_eq!(all.len(), 3);
+    assert!(all[0].is_done);
+
+    // Deleting the page cleans up its reminders
+    ws.delete_document(&page.id).unwrap();
+    let remaining = ws.list_reminders(true, None).unwrap();
+    assert_eq!(remaining.len(), 1);
+    assert_eq!(remaining[0].doc_id, stream.id);
+}

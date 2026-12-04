@@ -330,7 +330,12 @@ export function App() {
     null
   );
   const [inlineCaptureTrigger, setInlineCaptureTrigger] = useState(0);
-  const [toast, setToast] = useState<{ id: number; message: string } | null>(null);
+  const [toast, setToast] = useState<{
+    id: number;
+    message: string;
+    actionLabel?: string;
+    onAction?: () => void;
+  } | null>(null);
 
   const loadingMoreRef = useRef(false);
   const benchRanRef = useRef(false);
@@ -991,6 +996,39 @@ export function App() {
       unlisten?.();
     };
   }, []);
+
+  // Surface fired reminders in-app with one-click jump to the owning document.
+  useEffect(() => {
+    let active = true;
+    let unlisten: (() => void) | undefined;
+    void api
+      .onReminderFired((item) => {
+        if (!active) return;
+        const title = item.doc_title || item.doc_rel_path;
+        const body = item.snippet ? `${title}: ${item.snippet}` : title;
+        setToast({
+          id: Date.now(),
+          message: `Reminder — ${body}`,
+          actionLabel: "Open",
+          onAction: () => {
+            if (item.doc_kind === "page") {
+              navigate({ view: "page", id: item.doc_id });
+            } else {
+              navigate({ view: "stream", focusId: item.doc_id });
+            }
+          },
+        });
+      })
+      .then((fn) => {
+        if (active) unlisten = fn;
+        else fn();
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+      unlisten?.();
+    };
+  }, [navigate]);
 
   const handleOpenFileDialog = useCallback(async () => {
     try {
@@ -2218,7 +2256,21 @@ export function App() {
 
         {toast && (
           <div key={toast.id} className="toast" role="alert" onClick={() => setToast(null)}>
-            {toast.message}
+            <span>{toast.message}</span>
+            {toast.actionLabel && toast.onAction && (
+              <button
+                type="button"
+                className="toast-action"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  const fn = toast.onAction;
+                  setToast(null);
+                  fn?.();
+                }}
+              >
+                {toast.actionLabel}
+              </button>
+            )}
           </div>
         )}
       </div>

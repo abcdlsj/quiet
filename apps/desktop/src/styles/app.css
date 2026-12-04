@@ -4345,6 +4345,9 @@ button.doc-crumb:hover:not(:disabled) {
   left: 50%;
   bottom: 24px;
   z-index: 200;
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
   max-width: min(560px, calc(100vw - 48px));
   padding: 8px 14px;
   border-radius: var(--radius-item);
@@ -4357,6 +4360,23 @@ button.doc-crumb:hover:not(:disabled) {
   cursor: default;
   transform: translateX(-50%);
   animation: quiet-toast-in 160ms ease-out;
+}
+
+.toast-action {
+  flex-shrink: 0;
+  padding: 3px 9px;
+  border-radius: 5px;
+  border: 1px solid var(--hairline-subtle);
+  background: var(--bg-sidebar);
+  color: var(--ink-primary);
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.toast-action:hover {
+  background: var(--bg-active);
 }
 
 @keyframes quiet-toast-in {

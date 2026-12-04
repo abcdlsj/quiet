@@ -22,6 +22,7 @@ import type {
   PageTreeNode,
   RecentViewEntry,
   RecordRecentViewInput,
+  ReminderItem,
   ReviewMode,
   S3SyncConfig,
   SearchResponse,
@@ -206,6 +207,13 @@ export const api = {
 
   listTags(): Promise<string[]> {
     return invoke<string[]>("list_tags");
+  },
+
+  listReminders(includeDone = false, dueOnly = false): Promise<ReminderItem[]> {
+    return invoke<ReminderItem[]>("list_reminders", {
+      includeDone,
+      dueOnly,
+    });
   },
 
   queryView(spec: ViewQuerySpec): Promise<Record<string, unknown>[]> {
@@ -418,6 +426,12 @@ export const api = {
 
   onUpdaterStatus(handler: (status: UpdateStatus) => void): Promise<UnlistenFn> {
     return listen<UpdateStatus>("updater-status", (evt) => {
+      handler(evt.payload);
+    });
+  },
+
+  onReminderFired(handler: (item: ReminderItem) => void): Promise<UnlistenFn> {
+    return listen<ReminderItem>("reminder-fired", (evt) => {
       handler(evt.payload);
     });
   },

@@ -1,5 +1,6 @@
 import type { JSONContent } from "@tiptap/core";
 import yaml from "js-yaml";
+import { formatMentionDateToken, parseMentionDateToken } from "./reminders";
 import type { AssetUrlResolver } from "./types";
 
 const defaultResolveAssetUrl: AssetUrlResolver = (src) => src;
@@ -867,6 +868,23 @@ function parseInline(text: string, activeMarks: InlineMark[] = []): JSONContent[
       continue;
     }
 
+    // Inline date/reminder token `@(YYYY-MM-DD [HH:mm] [!])`
+    if (ch === "@" && text.startsWith("@(", i)) {
+      const closeParen = text.indexOf(")", i + 2);
+      if (closeParen !== -1) {
+        const candidate = text.slice(i, closeParen + 1);
+        const parsedDate = parseMentionDateToken(candidate);
+        if (parsedDate) {
+          result.push({
+            type: "mentionDate",
+            attrs: parsedDate,
+          });
+          i = closeParen + 1;
+          continue;
+        }
+      }
+    }
+
     // Inline link `[label](href)` with recursively parsed inline marks in label
     if (ch === "[" && !hasMark(activeMarks, "link")) {
       const link = parseLinkAt(text, i);
@@ -1321,6 +1339,15 @@ function serializeInline(nodes?: JSONContent[]): string {
     const node = nodes[i];
     if (node.type === "hardBreak") {
       out += "\n";
+      i += 1;
+      continue;
+    }
+    if (node.type === "mentionDate") {
+      out += formatMentionDateToken({
+        date: String(node.attrs?.date ?? ""),
+        time: node.attrs?.time ? String(node.attrs.time) : null,
+        reminder: Boolean(node.attrs?.reminder),
+      });
       i += 1;
       continue;
     }

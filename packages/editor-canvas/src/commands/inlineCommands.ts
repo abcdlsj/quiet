@@ -24,6 +24,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import type { CreatedSubpageResult, MentionPageItem } from "../types";
+import { defaultReminderAttrs } from "../reminders";
 
 export type InlineTriggerKind = "/" | "@" | "#";
 
@@ -211,7 +212,18 @@ export const SLASH_COMMANDS: readonly SlashCommandItem[] = [
     keywords: ["today", "date", "今天", "日期", "jintian", "riqi"],
     Icon: Calendar,
     run: ({ editor, range }) => {
-      editor.chain().focus().deleteRange(range).insertContent(`${formatLocalDate()} `).run();
+      editor
+        .chain()
+        .focus()
+        .deleteRange(range)
+        .insertContent([
+          {
+            type: "mentionDate",
+            attrs: { date: formatLocalDate(), time: null, reminder: false },
+          },
+          { type: "text", text: " " },
+        ])
+        .run();
     },
   },
   {
@@ -233,8 +245,18 @@ export const SLASH_COMMANDS: readonly SlashCommandItem[] = [
     keywords: ["remind", "reminder", "alarm", "timer", "提醒", "闹钟", "tixing"],
     Icon: Bell,
     run: ({ editor, range }) => {
-      const token = `@(${formatLocalDate()} 09:00 !) `;
-      editor.chain().focus().deleteRange(range).insertContent(token).run();
+      editor
+        .chain()
+        .focus()
+        .deleteRange(range)
+        .insertContent([
+          {
+            type: "mentionDate",
+            attrs: defaultReminderAttrs(),
+          },
+          { type: "text", text: " " },
+        ])
+        .run();
     },
   },
 

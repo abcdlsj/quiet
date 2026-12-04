@@ -34,9 +34,9 @@ pub use history::{RecentViewEntry, RecentViewKind, RecordRecentViewInput, MAX_RE
 pub use inbox::{FollowedExternalFile, INBOX_DIR_REL_PATH, INBOX_PAGE_REL_PATH};
 pub use model::{
     AddStreamOptions, AssetUploadResult, CreatePageOptions, DeleteDocumentResult, DocumentDetail,
-    DocumentKind, DocumentRecord, MonthBucket, PageTreeNode, ReviewMode, SearchResult,
-    StreamListOptions, StreamListResult, UnprocessedItem, UpdateDocumentOptions, ViewQuerySpec,
-    WorkspaceChangeEvent, WorkspaceStats,
+    DocumentKind, DocumentRecord, ExtractedReminder, MonthBucket, PageTreeNode, ReminderItem,
+    ReviewMode, SearchResult, StreamListOptions, StreamListResult, UnprocessedItem,
+    UpdateDocumentOptions, ViewQuerySpec, WorkspaceChangeEvent, WorkspaceStats,
 };
 pub use starter::{StarterSeedFile, StarterSeedManifest, StarterSeedResult};
 pub use sync::{

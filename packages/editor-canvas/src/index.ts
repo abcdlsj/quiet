@@ -4,6 +4,19 @@ export {
   formatByteSize,
   inferAttachmentExt,
 } from "./extensions/AttachmentExtension";
+export { MentionDateExtension } from "./extensions/MentionDateExtension";
+export {
+  buildDateShortcuts,
+  computeMentionDateFireMs,
+  defaultReminderAttrs,
+  formatMentionDateLabel,
+  formatMentionDateToken,
+  isDateFocusedQuery,
+  parseMentionDateToken,
+  reminderAfterMinutes,
+  type DateShortcutItem,
+  type MentionDateAttrs,
+} from "./reminders";
 export { ImageLightbox } from "./components/ImageLightbox";
 export { ImeSyncController } from "./imeGuard";
 export {

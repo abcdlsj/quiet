@@ -7,6 +7,7 @@ use std::time::Instant;
 mod default_handler;
 #[cfg(target_os = "macos")]
 mod macos_window;
+mod reminders;
 mod updater;
 
 use default_handler::DefaultMarkdownStatus;
@@ -807,6 +808,32 @@ async fn list_tags(state: State<'_, AppState>) -> Result<Vec<String>, String> {
 }
 
 #[tauri::command]
+async fn list_reminders(
+    state: State<'_, AppState>,
+    include_done: Option<bool>,
+    due_only: Option<bool>,
+) -> Result<Vec<quiet_core::ReminderItem>, String> {
+    let ws = state.current_workspace();
+    let include_done = include_done.unwrap_or(false);
+    let cutoff = if due_only.unwrap_or(false) {
+        Some(
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|d| d.as_millis() as i64)
+                .unwrap_or(0),
+        )
+    } else {
+        None
+    };
+    tauri::async_runtime::spawn_blocking(move || {
+        ws.list_reminders(include_done, cutoff)
+            .map_err(|e| e.to_string())
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
 async fn query_view(
     state: State<'_, AppState>,
     spec: ViewQuerySpec,
@@ -1592,6 +1619,7 @@ pub fn run() {
             // Reconcile disk changes off the main thread so cold start stays instant.
             spawn_background_reconcile(handle.clone(), ws);
             spawn_background_auto_sync(handle.clone());
+            reminders::spawn_reminder_scheduler(handle.clone());
             if std::env::var_os("QUIET_BENCH_REPORT").is_none()
                 && std::env::var_os("QUIET_VERIFY_DIR").is_none()
             {
@@ -1681,6 +1709,7 @@ pub fn run() {
             set_page_favorite,
             reorder_favorites,
             list_tags,
+            list_reminders,
             query_view,
             get_activity_heatmap,
             add_stream_entry,

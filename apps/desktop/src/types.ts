@@ -223,6 +223,17 @@ export interface FollowedExternalFile {
   added_ms: number;
 }
 
+export interface ReminderItem {
+  doc_id: string;
+  doc_title: string;
+  doc_rel_path: string;
+  doc_kind: DocumentKind;
+  line_no: number;
+  fire_at_ms: number;
+  snippet: string;
+  is_done: boolean;
+}
+
 /** System default Markdown app status (mirrors `default_handler::DefaultMarkdownStatus`). */
 export interface DefaultMarkdownStatus {
   supported: boolean;

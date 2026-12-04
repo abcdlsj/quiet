@@ -343,6 +343,7 @@ impl Workspace {
             tags_text,
             links,
             assets,
+            reminders: parsed.reminders,
         };
 
         let mut db = self.db.lock().expect("index db mutex poisoned");
@@ -494,6 +495,15 @@ impl Workspace {
     pub fn list_tags(&self) -> Result<Vec<String>> {
         let db = self.db.lock().expect("index db mutex poisoned");
         db.list_tags()
+    }
+
+    pub fn list_reminders(
+        &self,
+        include_done: bool,
+        due_before_ms: Option<i64>,
+    ) -> Result<Vec<crate::model::ReminderItem>> {
+        let db = self.db.lock().expect("index db mutex poisoned");
+        db.list_reminders(include_done, due_before_ms)
     }
 
     /// Rewrites `favorite: true` and contiguous `favorite_order: 0..n` for the
@@ -1503,6 +1513,7 @@ impl Workspace {
                 tags_text,
                 links,
                 assets,
+                reminders: parsed.reminders,
             });
         }
 
