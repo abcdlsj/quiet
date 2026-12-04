@@ -161,11 +161,11 @@ function MentionDateNodeView(props: NodeViewProps) {
       >
         <span className="quiet-mention-date-icon" aria-hidden="true">
           {isOverdue ? (
-            <BellRing size={12} strokeWidth={1.85} />
+            <BellRing size={11} strokeWidth={1.85} />
           ) : attrs.reminder ? (
-            <Bell size={12} strokeWidth={1.85} />
+            <Bell size={11} strokeWidth={1.85} />
           ) : (
-            <Calendar size={12} strokeWidth={1.85} />
+            <Calendar size={11} strokeWidth={1.85} />
           )}
         </span>
         <span className="quiet-mention-date-label">@{label}</span>

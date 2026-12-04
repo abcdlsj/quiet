@@ -228,6 +228,7 @@ pub fn build_sync_status(ws: &Workspace, config: Option<&S3SyncConfig>) -> Resul
     Ok(SyncStatus {
         configured: config.is_some(),
         enabled: config.is_some_and(|c| c.enabled),
+        syncing: false,
         provider: config.map(|c| c.provider.clone()),
         endpoint: config.map(|c| c.endpoint.clone()),
         bucket: config.map(|c| c.bucket.clone()),

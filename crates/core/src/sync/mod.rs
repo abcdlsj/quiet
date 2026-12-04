@@ -22,8 +22,9 @@ use crate::workspace::Workspace;
 
 impl Workspace {
     /// Reads the saved S3/R2 sync configuration from device-local `state_dir`.
+    /// Never blocks behind an active sync cycle (config is written atomically).
     pub fn sync_config(&self) -> Result<Option<S3SyncConfig>> {
-        let _guard = self.lock_sync();
+        let _guard = self.try_lock_sync().ok();
         load_sync_config(self.state_dir())
     }
 
@@ -40,10 +41,15 @@ impl Workspace {
     }
 
     /// Returns a read-only sync status summary (zero network calls).
+    /// Never blocks behind an active sync cycle; sets `status.syncing = true`
+    /// when another sync operation currently holds the lock.
     pub fn sync_status(&self) -> Result<SyncStatus> {
-        let _guard = self.lock_sync();
+        let guard = self.try_lock_sync().ok();
+        let syncing = guard.is_none();
         let cfg = load_sync_config(self.state_dir())?;
-        engine::build_sync_status(self, cfg.as_ref())
+        let mut status = engine::build_sync_status(self, cfg.as_ref())?;
+        status.syncing = syncing;
+        Ok(status)
     }
 
     /// Verifies bucket reachability and credentials for the given configuration.
@@ -54,7 +60,7 @@ impl Workspace {
 
     /// Exports a `quiet-sync://v1/...` URI + crisp SVG QR code for pairing another device.
     pub fn export_sync_pairing(&self) -> Result<SyncPairingPayload> {
-        let _guard = self.lock_sync();
+        let _guard = self.try_lock_sync().ok();
         let cfg = load_sync_config(self.state_dir())?.ok_or_else(|| {
             QuietError::InvalidInput("sync is not configured for this workspace".to_string())
         })?;
@@ -152,5 +158,50 @@ impl Workspace {
             Some(transport),
             Some(config),
         )
+    }
+}
+
+#[cfg(test)]
+mod lock_tests {
+    use super::*;
+    use tempfile::tempdir;
+
+    #[test]
+    fn sync_status_and_config_do_not_block_while_sync_lock_is_held() {
+        let dir = tempdir().unwrap();
+        let ws = Workspace::open(dir.path()).unwrap();
+
+        let cfg = S3SyncConfig {
+            provider: "r2".to_string(),
+            endpoint: "https://example.r2.cloudflarestorage.com".to_string(),
+            region: "auto".to_string(),
+            bucket: "quiet-test".to_string(),
+            prefix: String::new(),
+            force_path_style: true,
+            access_key_id: "ak".to_string(),
+            secret_access_key: "sk".to_string(),
+            encryption_key: None,
+            media_policy: MediaSyncPolicy::Eager,
+            media_cache_max_bytes: DEFAULT_MEDIA_CACHE_MAX_BYTES,
+            device_name: "Mac".to_string(),
+            device_id: generate_device_id(),
+            enabled: true,
+            poll_interval_secs: DEFAULT_POLL_INTERVAL_SECS,
+        };
+        ws.save_sync_config(&cfg).unwrap();
+
+        let idle = ws.sync_status().unwrap();
+        assert!(idle.configured);
+        assert!(!idle.syncing);
+
+        // Hold the sync mutex as `sync_now_with_progress` does during an active sync cycle.
+        let _active_guard = ws.lock_sync();
+        let while_syncing = ws.sync_status().unwrap();
+        assert!(while_syncing.configured);
+        assert!(while_syncing.syncing);
+        assert_eq!(while_syncing.bucket.as_deref(), Some("quiet-test"));
+
+        let read_cfg = ws.sync_config().unwrap();
+        assert!(read_cfg.is_some());
     }
 }

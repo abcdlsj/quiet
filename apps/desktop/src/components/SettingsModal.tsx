@@ -47,6 +47,7 @@ import {
 } from "../settings/startupPage";
 import { DEFAULT_TABS_ENABLED } from "../settings/tabs";
 import { DEFAULT_HIDE_MARKDOWN_TITLE } from "../settings/markdownTitle";
+import { DEFAULT_SHOW_SUBPAGES } from "../settings/showSubpages";
 import { CustomSelect } from "./CustomSelect";
 import { PageTreePicker } from "./PageTreePicker";
 import { SyncSettingsSection } from "./SyncSettingsSection";
@@ -69,6 +70,8 @@ interface SettingsModalProps {
   tabsEnabled?: boolean;
   /** Whether to hide a document's leading `# Title` heading from the body. */
   hideMarkdownTitle?: boolean;
+  /** Whether pages show the bottom Subpages section by default (per-page overrides win). */
+  showSubpages?: boolean;
   /** Default home view opened on app launch (feed or any workspace page). */
   startupPage?: StartupPageSetting;
   /** Workspace page tree used to populate the Startup page selector. */
@@ -79,6 +82,7 @@ interface SettingsModalProps {
   onChangeMetadataVisibility?: (next: MetadataVisibility) => void;
   onChangeTabsEnabled?: (enabled: boolean) => void;
   onChangeHideMarkdownTitle?: (hide: boolean) => void;
+  onChangeShowSubpages?: (show: boolean) => void;
   onChangeStartupPage?: (next: StartupPageSetting) => void;
   onChangeTypography: (next: TypographySettings) => void;
   onClose: () => void;
@@ -103,6 +107,7 @@ export function SettingsModal({
   metadataVisibility = DEFAULT_METADATA_VISIBILITY,
   tabsEnabled = DEFAULT_TABS_ENABLED,
   hideMarkdownTitle = DEFAULT_HIDE_MARKDOWN_TITLE,
+  showSubpages = DEFAULT_SHOW_SUBPAGES,
   startupPage = DEFAULT_STARTUP_PAGE,
   pageTree = [],
   onChangeTheme,
@@ -112,6 +117,7 @@ export function SettingsModal({
   onChangeMetadataVisibility,
   onChangeTabsEnabled,
   onChangeHideMarkdownTitle,
+  onChangeShowSubpages,
   onChangeStartupPage,
   onClose,
   updateStatus,
@@ -141,6 +147,7 @@ export function SettingsModal({
     isDefaultMetadataVisibility(metadataVisibility) &&
     tabsEnabled === DEFAULT_TABS_ENABLED &&
     hideMarkdownTitle === DEFAULT_HIDE_MARKDOWN_TITLE &&
+    showSubpages === DEFAULT_SHOW_SUBPAGES &&
     isDefaultStartupPage(startupPage);
 
   return (
@@ -226,6 +233,28 @@ export function SettingsModal({
                   aria-checked={hideMarkdownTitle}
                   className={`quiet-switch ${hideMarkdownTitle ? "quiet-switch--on" : ""}`}
                   onClick={() => onChangeHideMarkdownTitle(!hideMarkdownTitle)}
+                >
+                  <span className="quiet-switch-thumb" />
+                </button>
+              </div>
+            )}
+            {onChangeShowSubpages && (
+              <div className="settings-row">
+                <div className="settings-row-text">
+                  <span className="settings-row-label" id="settings-show-subpages-label">
+                    Show subpages by default
+                  </span>
+                  <span className="settings-row-hint">
+                    Display the Subpages section at the bottom of pages. Per-page options override this setting.
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-labelledby="settings-show-subpages-label"
+                  aria-checked={showSubpages}
+                  className={`quiet-switch ${showSubpages ? "quiet-switch--on" : ""}`}
+                  onClick={() => onChangeShowSubpages(!showSubpages)}
                 >
                   <span className="quiet-switch-thumb" />
                 </button>
@@ -470,6 +499,7 @@ export function SettingsModal({
               onChangeMetadataVisibility?.({ ...DEFAULT_METADATA_VISIBILITY });
               onChangeTabsEnabled?.(DEFAULT_TABS_ENABLED);
               onChangeHideMarkdownTitle?.(DEFAULT_HIDE_MARKDOWN_TITLE);
+              onChangeShowSubpages?.(DEFAULT_SHOW_SUBPAGES);
               onChangeStartupPage?.({ ...DEFAULT_STARTUP_PAGE });
             }}
           >

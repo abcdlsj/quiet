@@ -295,6 +295,7 @@ export interface SyncReport {
 export interface SyncStatus {
   configured: boolean;
   enabled: boolean;
+  syncing?: boolean;
   provider: string | null;
   endpoint: string | null;
   bucket: string | null;

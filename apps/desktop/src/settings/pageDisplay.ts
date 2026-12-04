@@ -14,12 +14,14 @@ export const PAGE_FONTS = ["default", "system", "space", "serif"] as const;
 export const PAGE_WIDTHS = ["default", "wide", "full"] as const;
 export type PageFont = (typeof PAGE_FONTS)[number];
 export type PageWidth = (typeof PAGE_WIDTHS)[number];
+/** Tri-state per-page subpages override: `"default"` inherits global Settings. */
+export type PageSubpagesSetting = "default" | boolean;
 
 export interface PageDisplay {
   font: PageFont;
   width: PageWidth;
-  /** Whether the bottom Subpages section is shown (defaults to `true`). */
-  showSubpages: boolean;
+  /** Whether the bottom Subpages section is shown (`"default"` follows global Settings). */
+  showSubpages: PageSubpagesSetting;
   /** Whether the floating indented heading outline (TOC) is shown (defaults to `false`). */
   showOutline: boolean;
 }
@@ -27,7 +29,7 @@ export interface PageDisplay {
 export const DEFAULT_PAGE_DISPLAY: PageDisplay = {
   font: "default",
   width: "default",
-  showSubpages: true,
+  showSubpages: "default",
   showOutline: false,
 };
 
@@ -74,12 +76,26 @@ function oneOf<T extends string>(values: readonly T[], raw: unknown): T {
 
 export function sanitizePageDisplay(input: unknown): PageDisplay {
   const raw = (input && typeof input === "object" ? input : {}) as Record<string, unknown>;
+  const showSubpages: PageSubpagesSetting =
+    raw.showSubpages === true
+      ? true
+      : raw.showSubpages === false
+        ? false
+        : "default";
   return {
     font: oneOf(PAGE_FONTS, raw.font),
     width: oneOf(PAGE_WIDTHS, raw.width),
-    showSubpages: raw.showSubpages === false ? false : true,
+    showSubpages,
     showOutline: raw.showOutline === true,
   };
+}
+
+/** Resolves effective subpages visibility: per-page explicit > global default. */
+export function resolveShowSubpages(
+  pageSetting: PageSubpagesSetting,
+  globalDefault: boolean
+): boolean {
+  return pageSetting === "default" ? globalDefault : pageSetting;
 }
 
 /** Reads the options from a record's indexed frontmatter (`meta_json`). */
@@ -107,7 +123,7 @@ export function pageDisplayToFields(
   return {
     [PAGE_FONT_KEY]: d.font === "default" ? null : d.font,
     [PAGE_WIDTH_KEY]: d.width === "default" ? null : d.width,
-    [PAGE_SUBPAGES_KEY]: d.showSubpages ? null : false,
+    [PAGE_SUBPAGES_KEY]: d.showSubpages === "default" ? null : d.showSubpages,
     [PAGE_OUTLINE_KEY]: d.showOutline ? true : null,
   };
 }
@@ -153,7 +169,7 @@ export function saveExternalPageDisplay(
   if (
     d.font !== "default" ||
     d.width !== "default" ||
-    !d.showSubpages ||
+    d.showSubpages !== "default" ||
     d.showOutline
   ) {
     map[path] = d;

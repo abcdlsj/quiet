@@ -110,6 +110,11 @@ import {
   loadHideMarkdownTitle,
   saveHideMarkdownTitle,
 } from "./settings/markdownTitle";
+import {
+  ShowSubpagesContext,
+  loadShowSubpages,
+  saveShowSubpages,
+} from "./settings/showSubpages";
 import { loadViewMode, type ListViewMode } from "./utils/viewMode";
 
 const FIRST_PAINT_STREAM_LIMIT = 60;
@@ -198,6 +203,7 @@ export function App() {
   );
   const [tabsEnabled, setTabsEnabled] = useState<boolean>(loadTabsEnabled);
   const [hideMarkdownTitle, setHideMarkdownTitle] = useState<boolean>(loadHideMarkdownTitle);
+  const [showSubpages, setShowSubpages] = useState<boolean>(loadShowSubpages);
   const [startupPage, setStartupPage] = useState<StartupPageSetting>(loadLastStartupPage);
   const [streamViewMode, setStreamViewMode] = useState<ListViewMode>(() => loadViewMode("stream"));
   const [pendingDelete, setPendingDelete] = useState<{
@@ -385,6 +391,10 @@ export function App() {
   useEffect(() => {
     saveHideMarkdownTitle(hideMarkdownTitle);
   }, [hideMarkdownTitle]);
+
+  useEffect(() => {
+    saveShowSubpages(showSubpages);
+  }, [showSubpages]);
 
   // Keep external file display options synced with the active external path.
   useEffect(() => {
@@ -1788,6 +1798,7 @@ export function App() {
       <DateFormatContext.Provider value={dateFormat}>
       <MetadataVisibilityContext.Provider value={metadataVisibility}>
       <HideMarkdownTitleContext.Provider value={hideMarkdownTitle}>
+      <ShowSubpagesContext.Provider value={showSubpages}>
       <div className="app-shell">
         <div ref={themeFadeRef} className="theme-fade" aria-hidden="true" />
         {/* Left edge hover trigger for Notion Peek Sidebar when collapsed */}
@@ -2156,6 +2167,7 @@ export function App() {
           metadataVisibility={metadataVisibility}
           tabsEnabled={tabsEnabled}
           hideMarkdownTitle={hideMarkdownTitle}
+          showSubpages={showSubpages}
           startupPage={startupPage}
           pageTree={pageTree}
           onChangeTheme={changeTheme}
@@ -2165,6 +2177,7 @@ export function App() {
           onChangeMetadataVisibility={setMetadataVisibility}
           onChangeTabsEnabled={handleChangeTabsEnabled}
           onChangeHideMarkdownTitle={setHideMarkdownTitle}
+          onChangeShowSubpages={setShowSubpages}
           onChangeStartupPage={handleChangeStartupPage}
           onClose={() => setSettingsOpen(false)}
           updateStatus={updateStatus}
@@ -2274,6 +2287,7 @@ export function App() {
           </div>
         )}
       </div>
+      </ShowSubpagesContext.Provider>
       </HideMarkdownTitleContext.Provider>
       </MetadataVisibilityContext.Provider>
       </DateFormatContext.Provider>

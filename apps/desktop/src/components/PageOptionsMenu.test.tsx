@@ -7,7 +7,12 @@ afterEach(() => {
 });
 
 describe("PageOptionsMenu", () => {
-  const base = { font: "default" as const, width: "default" as const, showSubpages: true, showOutline: false };
+  const base = {
+    font: "default" as const,
+    width: "default" as const,
+    showSubpages: "default" as const,
+    showOutline: false,
+  };
 
   it("opens from the ⋯ button and reports font, width, subpages, and outline changes", () => {
     const onChange = vi.fn();
@@ -32,8 +37,14 @@ describe("PageOptionsMenu", () => {
     expect(onChange).toHaveBeenLastCalledWith({ ...base, font: "serif" });
     fireEvent.click(screen.getByRole("radio", { name: "Wide" }));
     expect(onChange).toHaveBeenLastCalledWith({ ...base, width: "wide" });
-    fireEvent.click(screen.getByRole("switch", { name: "Show subpages" }));
+    const subpages = within(screen.getByRole("radiogroup", { name: "Subpages" }));
+    expect(subpages.getByRole("radio", { name: "Default" }).getAttribute("aria-checked")).toBe(
+      "true"
+    );
+    fireEvent.click(subpages.getByRole("radio", { name: "Hide" }));
     expect(onChange).toHaveBeenLastCalledWith({ ...base, showSubpages: false });
+    fireEvent.click(subpages.getByRole("radio", { name: "Show" }));
+    expect(onChange).toHaveBeenLastCalledWith({ ...base, showSubpages: true });
     fireEvent.click(screen.getByRole("switch", { name: "Floating outline" }));
     expect(onChange).toHaveBeenLastCalledWith({ ...base, showOutline: true });
   });

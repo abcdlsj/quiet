@@ -456,6 +456,9 @@ pub struct SyncReport {
 pub struct SyncStatus {
     pub configured: bool,
     pub enabled: bool,
+    /// `true` when another sync cycle currently holds the workspace sync lock.
+    #[serde(default)]
+    pub syncing: bool,
     pub provider: Option<String>,
     pub endpoint: Option<String>,
     pub bucket: Option<String>,

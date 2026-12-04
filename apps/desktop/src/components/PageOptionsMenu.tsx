@@ -164,38 +164,54 @@ export function PageOptionsMenu({
               </div>
             </>
           )}
-          {(showSubpagesToggle || showOutlineToggle) && (
+          {showSubpagesToggle && (
+            <>
+              <div className="page-options-label" id="page-options-subpages">
+                Subpages
+              </div>
+              <div
+                className="segmented page-width-segmented"
+                role="radiogroup"
+                aria-labelledby="page-options-subpages"
+              >
+                {(
+                  [
+                    { value: "default" as const, label: "Default" },
+                    { value: true as const, label: "Show" },
+                    { value: false as const, label: "Hide" },
+                  ] as const
+                ).map((opt) => (
+                  <button
+                    key={String(opt.value)}
+                    type="button"
+                    role="radio"
+                    aria-checked={display.showSubpages === opt.value}
+                    className={`segmented-btn ${
+                      display.showSubpages === opt.value ? "segmented-btn--active" : ""
+                    }`}
+                    onClick={() => onChange({ ...display, showSubpages: opt.value })}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
+            </>
+          )}
+          {showOutlineToggle && (
             <div className="page-options-toggles">
-              {showSubpagesToggle && (
-                <div className="page-options-toggle-row">
-                  <span className="page-options-toggle-label">Show subpages</span>
-                  <button
-                    type="button"
-                    role="switch"
-                    aria-checked={display.showSubpages}
-                    aria-label="Show subpages"
-                    className={`quiet-switch ${display.showSubpages ? "quiet-switch--on" : ""}`}
-                    onClick={() => onChange({ ...display, showSubpages: !display.showSubpages })}
-                  >
-                    <span className="quiet-switch-thumb" />
-                  </button>
-                </div>
-              )}
-              {showOutlineToggle && (
-                <div className="page-options-toggle-row">
-                  <span className="page-options-toggle-label">Floating outline</span>
-                  <button
-                    type="button"
-                    role="switch"
-                    aria-checked={display.showOutline}
-                    aria-label="Floating outline"
-                    className={`quiet-switch ${display.showOutline ? "quiet-switch--on" : ""}`}
-                    onClick={() => onChange({ ...display, showOutline: !display.showOutline })}
-                  >
-                    <span className="quiet-switch-thumb" />
-                  </button>
-                </div>
-              )}
+              <div className="page-options-toggle-row">
+                <span className="page-options-toggle-label">Floating outline</span>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={display.showOutline}
+                  aria-label="Floating outline"
+                  className={`quiet-switch ${display.showOutline ? "quiet-switch--on" : ""}`}
+                  onClick={() => onChange({ ...display, showOutline: !display.showOutline })}
+                >
+                  <span className="quiet-switch-thumb" />
+                </button>
+              </div>
             </div>
           )}
 

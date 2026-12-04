@@ -37,13 +37,19 @@ import { findAncestorTrail } from "../utils/properties";
 import { prefersReducedMotion } from "../state/motion";
 import { PageOptionsMenu } from "./PageOptionsMenu";
 import { PageProperties } from "./PageProperties";
-import { pageDisplayFromMeta, pageFontStack, type PageDisplay } from "../settings/pageDisplay";
+import {
+  pageDisplayFromMeta,
+  pageFontStack,
+  resolveShowSubpages,
+  type PageDisplay,
+} from "../settings/pageDisplay";
 import { FloatingOutline } from "./FloatingOutline";
 import { SubpagesSection } from "./SubpagesSection";
 import { useFeedName } from "../settings/feedName";
 import { useDateFormat } from "../settings/dateFormat";
 import { useMetadataVisibility } from "../settings/metadataVisibility";
 import { useHideMarkdownTitle } from "../settings/markdownTitle";
+import { useShowSubpages } from "../settings/showSubpages";
 
 interface DocumentViewProps {
   detail: DocumentDetail | null;
@@ -138,6 +144,7 @@ export function DocumentView({
   const dateFormat = useDateFormat();
   const metadataVisibility = useMetadataVisibility();
   const hideMarkdownTitle = useHideMarkdownTitle();
+  const globalShowSubpages = useShowSubpages();
   // Shown immediately while the frontmatter write is in flight.
   const [pendingDisplay, setPendingDisplay] = useState<{ id: string; display: PageDisplay } | null>(
     null
@@ -493,9 +500,9 @@ export function DocumentView({
           }}
         />
 
-        {/* Automatic borderless child chapters list for parent pages (DESIGN.md §7.2); toggleable per page */}
+        {/* Automatic borderless child chapters list for parent pages (DESIGN.md §7.2); per-page override > global default */}
         {record.kind === "page" &&
-          display.showSubpages &&
+          resolveShowSubpages(display.showSubpages, globalShowSubpages) &&
           (children.length > 0 || (!readOnly && onCreateSubpage)) && (
             <SubpagesSection
               pageId={record.id}

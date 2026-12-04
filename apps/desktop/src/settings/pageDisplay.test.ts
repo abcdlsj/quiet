@@ -6,6 +6,7 @@ import {
   pageDisplayFromMeta,
   pageDisplayToFields,
   pageFontStack,
+  resolveShowSubpages,
   saveExternalPageDisplay,
   sanitizePageDisplay,
 } from "./pageDisplay";
@@ -40,21 +41,25 @@ describe("page display options", () => {
     expect(pageDisplayFromMeta(JSON.stringify({ page_font: "Comic", page_width: 3 }))).toEqual({
       font: "default",
       width: "default",
-      showSubpages: true,
+      showSubpages: "default",
       showOutline: false,
     });
     expect(pageDisplayFromMeta("not json")).toEqual({
       font: "default",
       width: "default",
-      showSubpages: true,
+      showSubpages: "default",
       showOutline: false,
     });
     expect(sanitizePageDisplay({ font: " Space ", width: "Full" })).toEqual({
       font: "space",
       width: "full",
-      showSubpages: true,
+      showSubpages: "default",
       showOutline: false,
     });
+    expect(resolveShowSubpages("default", true)).toBe(true);
+    expect(resolveShowSubpages("default", false)).toBe(false);
+    expect(resolveShowSubpages(true, false)).toBe(true);
+    expect(resolveShowSubpages(false, true)).toBe(false);
   });
 
   it("writes defaults as key removals so untouched pages keep clean frontmatter", () => {
@@ -62,7 +67,7 @@ describe("page display options", () => {
       pageDisplayToFields({
         font: "default",
         width: "default",
-        showSubpages: true,
+        showSubpages: "default",
         showOutline: false,
       })
     ).toEqual({
@@ -84,6 +89,19 @@ describe("page display options", () => {
       page_subpages: false,
       page_outline: true,
     });
+    expect(
+      pageDisplayToFields({
+        font: "default",
+        width: "default",
+        showSubpages: true,
+        showOutline: false,
+      })
+    ).toEqual({
+      page_font: null,
+      page_width: null,
+      page_subpages: true,
+      page_outline: null,
+    });
   });
 
   it("maps fonts to the existing typography stacks and Default to the global setting", () => {
@@ -101,25 +119,25 @@ describe("page display options", () => {
     const storage = memoryStorage();
     saveExternalPageDisplay(
       "/a.md",
-      { font: "space", width: "wide", showSubpages: true, showOutline: false },
+      { font: "space", width: "wide", showSubpages: "default", showOutline: false },
       storage
     );
     expect(loadExternalPageDisplay("/a.md", storage)).toEqual({
       font: "space",
       width: "wide",
-      showSubpages: true,
+      showSubpages: "default",
       showOutline: false,
     });
     expect(loadExternalPageDisplay("/b.md", storage)).toEqual({
       font: "default",
       width: "default",
-      showSubpages: true,
+      showSubpages: "default",
       showOutline: false,
     });
 
     saveExternalPageDisplay(
       "/a.md",
-      { font: "default", width: "default", showSubpages: true, showOutline: false },
+      { font: "default", width: "default", showSubpages: "default", showOutline: false },
       storage
     );
     expect(JSON.parse(storage.getItem(EXTERNAL_DISPLAY_STORAGE_KEY)!)).toEqual({});
@@ -127,7 +145,7 @@ describe("page display options", () => {
     for (let i = 0; i <= EXTERNAL_DISPLAY_MAX_ENTRIES; i += 1) {
       saveExternalPageDisplay(
         `/f${i}.md`,
-        { font: "space", width: "default", showSubpages: true, showOutline: false },
+        { font: "space", width: "default", showSubpages: "default", showOutline: false },
         storage
       );
     }
@@ -137,7 +155,7 @@ describe("page display options", () => {
     expect(map[`/f${EXTERNAL_DISPLAY_MAX_ENTRIES}.md`]).toEqual({
       font: "space",
       width: "default",
-      showSubpages: true,
+      showSubpages: "default",
       showOutline: false,
     });
   });

@@ -73,6 +73,7 @@ function formatSyncTime(ms: number | null): string {
 
 export function SyncSettingsSection({ open }: { open: boolean }) {
   const [status, setStatus] = useState<SyncStatus | null>(null);
+  const [loadFailed, setLoadFailed] = useState(false);
   const [form, setForm] = useState<S3SyncConfig>(emptyConfig);
   const [showForm, setShowForm] = useState(false);
   const [pairing, setPairing] = useState<SyncPairingPayload | null>(null);
@@ -92,13 +93,14 @@ export function SyncSettingsSection({ open }: { open: boolean }) {
         typeof api.getSyncConfig === "function" ? api.getSyncConfig() : Promise.resolve(null),
       ]);
       setStatus(st);
+      setLoadFailed(false);
       if (cfg) {
         setForm(cfg);
       } else {
         setForm(emptyConfig());
       }
     } catch {
-      setStatus(null);
+      setLoadFailed(true);
     }
   };
 
@@ -129,6 +131,16 @@ export function SyncSettingsSection({ open }: { open: boolean }) {
       unlisten?.();
     };
   }, [open]);
+
+  // While a background sync cycle holds the sync lock, refresh status periodically
+  // so the UI transitions back to idle automatically once sync completes.
+  useEffect(() => {
+    if (!open || !status?.syncing) return;
+    const timer = window.setInterval(() => {
+      void loadState();
+    }, 1500);
+    return () => window.clearInterval(timer);
+  }, [open, status?.syncing]);
 
   const activeProviderMeta =
     PROVIDERS.find((p) => p.id === form.provider) ?? PROVIDERS[0];
@@ -285,7 +297,9 @@ export function SyncSettingsSection({ open }: { open: boolean }) {
     }
   };
 
+  const loading = status === null && !loadFailed;
   const configured = Boolean(status?.configured);
+  const isSyncing = busy === "sync" || Boolean(status?.syncing);
 
   return (
     <section className="settings-section" aria-labelledby="settings-sync">
@@ -298,9 +312,11 @@ export function SyncSettingsSection({ open }: { open: boolean }) {
           <div className="settings-row-text">
             <div className="settings-about-title">
               <span className="settings-row-label">
-                {configured
-                  ? `${(status?.provider ?? "r2").toUpperCase()} · ${status?.bucket ?? ""}`
-                  : "Cross-device sync"}
+                {loading
+                  ? "Reading sync state…"
+                  : configured
+                    ? `${(status?.provider ?? "r2").toUpperCase()} · ${status?.bucket ?? ""}`
+                    : "Cross-device sync"}
               </span>
               {configured && status?.encrypted && (
                 <span className="quiet-badge" data-color="green">
@@ -310,26 +326,28 @@ export function SyncSettingsSection({ open }: { open: boolean }) {
               )}
             </div>
             <span className="settings-row-hint">
-              {configured
-                ? `Last synced: ${formatSyncTime(status?.last_sync_ms ?? null)} · ${
-                    status?.tracked_files ?? 0
-                  } files · ${status?.pending_local_changes ?? 0} pending`
-                : "Serverless Log-Structured CAS sync over Cloudflare R2 ($0 egress) or any S3-compatible bucket. Local index lives outside your vault, so iCloud Drive / Syncthing / Git are also safe."}
+              {loading
+                ? "Checking local sync configuration and status…"
+                : configured
+                  ? `${status?.syncing ? "Sync in progress · " : ""}Last synced: ${formatSyncTime(status?.last_sync_ms ?? null)} · ${
+                      status?.tracked_files ?? 0
+                    } files · ${status?.pending_local_changes ?? 0} pending`
+                  : "Serverless Log-Structured CAS sync over Cloudflare R2 ($0 egress) or any S3-compatible bucket. Local index lives outside your vault, so iCloud Drive / Syncthing / Git are also safe."}
             </span>
           </div>
 
           <div className="settings-sync-actions">
-            {configured ? (
+            {loading ? null : configured ? (
               <>
                 <button
                   type="button"
                   className="pill-btn"
-                  disabled={busy !== null}
+                  disabled={busy !== null || isSyncing}
                   onClick={() => void handleSyncNow()}
                 >
                   <RefreshCw size={ICON_SM} strokeWidth={ICON_STROKE} />
                   <span>
-                    {busy === "sync"
+                    {isSyncing
                       ? progress && progress.total > 0
                         ? `Syncing ${progress.done}/${progress.total}…`
                         : "Syncing…"
