@@ -19,6 +19,8 @@ Quiet 0.6.1 adds global and per-page Linked References visibility toggles, repla
 - Replaced native `<input type="date">` / `<input type="time">` controls in the reminder popover with a single plain-text input that parses and formats dates using your global `dateFormat` setting.
 - Set default date format to `YYYY/MM/DD HH:mm` (e.g. `2026/12/05 09:30`) and limited Date format settings to separated presets (`YYYY/MM/DD`, `YYYY-MM-DD`, `MMM DD`), falling back legacy compact/custom values to default.
 - Restored the `Bell` icon with a bolder stroke for reminders across pills, popover, `@` menu, and `/remind`.
+- Inline date/reminder pills now match the surrounding prose size and baseline (previously rendered
+  smaller and sat above the text line).
 - Scoped `@` menu strictly to inline mentions/dates while moving page linking to `/link`.
 - Declared macOS `minimumSystemVersion` (`11.0`) in the Tauri bundle configuration.
 
