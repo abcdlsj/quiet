@@ -10,6 +10,8 @@ const RESERVED_KEYS = new Set([
   "updated_at",
   "tags",
   "agent_processed",
+  "favorite",
+  "favorite_order",
 ]);
 
 export type PropertyValue =

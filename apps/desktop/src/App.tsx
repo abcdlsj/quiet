@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react";
 import { flushSync } from "react-dom";
-import { PanelLeftOpen } from "lucide-react";
+import { PanelLeftOpen, Star } from "lucide-react";
 import { api } from "./api";
 import { CanvasBackButton } from "./components/CanvasBackButton";
 import { DocumentView } from "./components/DocumentView";
@@ -1505,6 +1505,53 @@ export function App() {
     []
   );
 
+  const handleToggleFavorite = useCallback(
+    async (pageId: string, currentlyFavorite: boolean) => {
+      try {
+        let nextOrder: number | null = null;
+        if (!currentlyFavorite) {
+          let maxOrder = -1;
+          const walk = (nodes: PageTreeNode[]) => {
+            for (const n of nodes) {
+              if (n.is_favorite && typeof n.favorite_order === "number") {
+                maxOrder = Math.max(maxOrder, n.favorite_order);
+              }
+              walk(n.children);
+            }
+          };
+          walk(pageTree);
+          nextOrder = maxOrder + 1;
+        }
+        const updatedRecord = await api.setPageFavorite(
+          pageId,
+          !currentlyFavorite,
+          nextOrder
+        );
+        const nextTree = await api.getPageTree();
+        setPageTree(nextTree);
+        if (activeDocRef.current?.record.id === pageId) {
+          setActiveDoc((prev) =>
+            prev && prev.record.id === pageId
+              ? { ...prev, record: updatedRecord }
+              : prev
+          );
+        }
+      } catch (err) {
+        console.error("Failed to toggle favorite:", err);
+      }
+    },
+    [pageTree]
+  );
+
+  const handleReorderFavorites = useCallback(async (orderedIds: string[]) => {
+    try {
+      const nextTree = await api.reorderFavorites(orderedIds);
+      setPageTree(nextTree);
+    } catch (err) {
+      console.error("Failed to reorder favorites:", err);
+    }
+  }, []);
+
   const handlePromoteStream = useCallback(
     async (streamId: string, title: string, parentId: string | null) => {
       const promoted = await api.promoteStreamToPage(streamId, title, parentId);
@@ -1695,6 +1742,10 @@ export function App() {
               descendantCount: countTreeDescendants(node),
             })
           }
+          onToggleFavorite={(node) =>
+            void handleToggleFavorite(node.id, Boolean(node.is_favorite))
+          }
+          onReorderFavorites={(orderedIds) => void handleReorderFavorites(orderedIds)}
           onMovePage={(pageId, newParentId, newIndex) =>
             void handleMovePage(pageId, newParentId, newIndex)
           }
@@ -1770,34 +1821,73 @@ export function App() {
                   />
                 </>
               )}
-              {activeRoute.view === "page" && activeDoc && primaryDisplay && (
-                <PageOptionsMenu
-                  display={primaryDisplay}
-                  onChange={handleChangePrimaryPageDisplay}
-                  showWidth
-                  showSubpagesToggle={
-                    activeDoc.record.kind === "page" && activeDoc.children.length > 0
+              {activeRoute.view === "page" && activeDoc && primaryDisplay && (() => {
+                let isActiveFavorite = false;
+                if (activeDoc.record.kind === "page" && activeDoc.record.meta_json) {
+                  try {
+                    const parsed = JSON.parse(activeDoc.record.meta_json) as {
+                      favorite?: unknown;
+                    };
+                    isActiveFavorite = parsed.favorite === true;
+                  } catch {
+                    isActiveFavorite = false;
                   }
-                  showOutlineToggle
-                  onOpenVersionHistory={() =>
-                    setVersionHistoryTarget({
-                      id: activeDoc.record.id,
-                      title: activeDoc.record.title || activeDoc.record.rel_path,
-                    })
-                  }
-                  onDelete={() =>
-                    void handleDeleteDocument(
-                      activeDoc.record.id,
-                      activeDoc.record.title || activeDoc.record.rel_path
-                    )
-                  }
-                  deleteLabel={
-                    activeDoc.record.kind === "stream" ? "Delete" : "Delete page"
-                  }
-                  childCount={activeDoc.children.length}
-                  buttonClassName="titlebar-subtle-btn"
-                />
-              )}
+                }
+                return (
+                  <>
+                    {activeDoc.record.kind === "page" && (
+                      <button
+                        type="button"
+                        className={`icon-btn titlebar-subtle-btn favorite-toggle-btn ${
+                          isActiveFavorite ? "favorite-toggle-btn--active" : ""
+                        }`}
+                        onClick={() =>
+                          void handleToggleFavorite(activeDoc.record.id, isActiveFavorite)
+                        }
+                        title={
+                          isActiveFavorite ? "Remove from Favorites" : "Add to Favorites"
+                        }
+                        aria-label={
+                          isActiveFavorite ? "Remove from Favorites" : "Add to Favorites"
+                        }
+                        aria-pressed={isActiveFavorite}
+                      >
+                        <Star
+                          size={ICON}
+                          strokeWidth={ICON_STROKE}
+                          fill={isActiveFavorite ? "currentColor" : "none"}
+                        />
+                      </button>
+                    )}
+                    <PageOptionsMenu
+                      display={primaryDisplay}
+                      onChange={handleChangePrimaryPageDisplay}
+                      showWidth
+                      showSubpagesToggle={
+                        activeDoc.record.kind === "page" && activeDoc.children.length > 0
+                      }
+                      showOutlineToggle
+                      onOpenVersionHistory={() =>
+                        setVersionHistoryTarget({
+                          id: activeDoc.record.id,
+                          title: activeDoc.record.title || activeDoc.record.rel_path,
+                        })
+                      }
+                      onDelete={() =>
+                        void handleDeleteDocument(
+                          activeDoc.record.id,
+                          activeDoc.record.title || activeDoc.record.rel_path
+                        )
+                      }
+                      deleteLabel={
+                        activeDoc.record.kind === "stream" ? "Delete" : "Delete page"
+                      }
+                      childCount={activeDoc.children.length}
+                      buttonClassName="titlebar-subtle-btn"
+                    />
+                  </>
+                );
+              })()}
               <RecentHistoryMenu
                 entries={recentViews}
                 activeRoute={activeRoute}

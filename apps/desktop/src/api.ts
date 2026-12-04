@@ -188,6 +188,22 @@ export const api = {
     });
   },
 
+  setPageFavorite(
+    idOrPath: string,
+    favorite: boolean,
+    favoriteOrder?: number | null
+  ): Promise<DocumentRecord> {
+    return invoke<DocumentRecord>("set_page_favorite", {
+      idOrPath,
+      favorite,
+      favoriteOrder: favoriteOrder ?? null,
+    });
+  },
+
+  reorderFavorites(orderedIds: string[]): Promise<PageTreeNode[]> {
+    return invoke<PageTreeNode[]>("reorder_favorites", { orderedIds });
+  },
+
   queryView(spec: ViewQuerySpec): Promise<Record<string, unknown>[]> {
     return invoke<Record<string, unknown>[]>("query_view", { spec });
   },

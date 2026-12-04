@@ -35,6 +35,8 @@ export interface PageTreeNode {
   char_count: number;
   total_char_count: number;
   images?: string[];
+  is_favorite?: boolean;
+  favorite_order?: number | null;
   children: PageTreeNode[];
 }
 

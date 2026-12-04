@@ -754,6 +754,67 @@ async fn update_document_timestamps(
 }
 
 #[tauri::command]
+async fn set_page_favorite(
+    state: State<'_, AppState>,
+    id_or_path: String,
+    favorite: bool,
+    favorite_order: Option<i64>,
+) -> Result<DocumentRecord, String> {
+    let ws = state.current_workspace();
+    tauri::async_runtime::spawn_blocking(move || {
+        let mut extra = serde_json::Map::new();
+        if favorite {
+            extra.insert("favorite".to_string(), serde_json::Value::Bool(true));
+            if let Some(order) = favorite_order {
+                extra.insert("favorite_order".to_string(), serde_json::Value::from(order));
+            }
+        } else {
+            extra.insert("favorite".to_string(), serde_json::Value::Null);
+            extra.insert("favorite_order".to_string(), serde_json::Value::Null);
+        }
+        ws.update_document(
+            &id_or_path,
+            &UpdateDocumentOptions {
+                extra,
+                ..Default::default()
+            },
+        )
+        .map_err(|e| e.to_string())
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+async fn reorder_favorites(
+    state: State<'_, AppState>,
+    ordered_ids: Vec<String>,
+) -> Result<Vec<PageTreeNode>, String> {
+    let ws = state.current_workspace();
+    tauri::async_runtime::spawn_blocking(move || {
+        for (idx, id) in ordered_ids.iter().enumerate() {
+            let mut extra = serde_json::Map::new();
+            extra.insert("favorite".to_string(), serde_json::Value::Bool(true));
+            extra.insert(
+                "favorite_order".to_string(),
+                serde_json::Value::from(idx as i64),
+            );
+            ws.update_document(
+                id,
+                &UpdateDocumentOptions {
+                    extra,
+                    ..Default::default()
+                },
+            )
+            .map_err(|e| e.to_string())?;
+        }
+        ws.page_tree().map_err(|e| e.to_string())
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
 async fn query_view(
     state: State<'_, AppState>,
     spec: ViewQuerySpec,
@@ -1625,6 +1686,8 @@ pub fn run() {
             promote_stream_to_page,
             delete_document,
             update_document_timestamps,
+            set_page_favorite,
+            reorder_favorites,
             query_view,
             get_activity_heatmap,
             add_stream_entry,

@@ -904,6 +904,19 @@ fn row_to_document(row: &rusqlite::Row<'_>) -> rusqlite::Result<DocumentRecord> 
     })
 }
 
+fn parse_favorite_meta(meta_json: &str) -> (bool, Option<i64>) {
+    let Ok(serde_json::Value::Object(map)) = serde_json::from_str::<serde_json::Value>(meta_json)
+    else {
+        return (false, None);
+    };
+    let is_favorite = map
+        .get("favorite")
+        .and_then(|v| v.as_bool())
+        .unwrap_or(false);
+    let favorite_order = map.get("favorite_order").and_then(|v| v.as_i64());
+    (is_favorite, favorite_order)
+}
+
 fn build_tree_recursive(
     parent_id: &Option<String>,
     by_parent: &HashMap<Option<String>, Vec<DocumentRecord>>,
@@ -917,6 +930,7 @@ fn build_tree_recursive(
         .map(|doc| {
             let children = build_tree_recursive(&Some(doc.id.clone()), by_parent);
             let sub_chars: usize = children.iter().map(|c| c.total_char_count).sum();
+            let (is_favorite, favorite_order) = parse_favorite_meta(&doc.meta_json);
             PageTreeNode {
                 id: doc.id.clone(),
                 rel_path: doc.rel_path.clone(),
@@ -926,6 +940,8 @@ fn build_tree_recursive(
                 char_count: doc.char_count,
                 total_char_count: doc.char_count + sub_chars,
                 images: doc.images.clone(),
+                is_favorite,
+                favorite_order,
                 children,
             }
         })

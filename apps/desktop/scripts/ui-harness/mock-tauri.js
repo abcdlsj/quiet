@@ -280,6 +280,13 @@ ${people
       .sort((a, b) => a.sort_order - b.sort_order)
       .map((p) => {
         const children = buildTree(p.id);
+        let is_favorite = false;
+        let favorite_order = null;
+        try {
+          const meta = JSON.parse(p.meta_json || "{}");
+          is_favorite = meta.favorite === true;
+          favorite_order = typeof meta.favorite_order === "number" ? meta.favorite_order : null;
+        } catch {}
         return {
           id: p.id,
           rel_path: p.rel_path,
@@ -289,6 +296,8 @@ ${people
           char_count: p.char_count,
           total_char_count:
             p.char_count + children.reduce((s, c) => s + c.total_char_count, 0),
+          is_favorite,
+          favorite_order,
           children,
         };
       });
@@ -660,6 +669,31 @@ ${people
       return strip(rec);
     },
     move_page: () => buildTree(null),
+    set_page_favorite: ({ idOrPath, favorite, favoriteOrder }) => {
+      const rec = findDoc(idOrPath);
+      if (!rec) throw new Error(`not found: ${idOrPath}`);
+      const meta = JSON.parse(rec.meta_json || "{}");
+      if (favorite) {
+        meta.favorite = true;
+        if (typeof favoriteOrder === "number") meta.favorite_order = favoriteOrder;
+      } else {
+        delete meta.favorite;
+        delete meta.favorite_order;
+      }
+      rec.meta_json = JSON.stringify(meta);
+      return strip(rec);
+    },
+    reorder_favorites: ({ orderedIds }) => {
+      orderedIds.forEach((id, idx) => {
+        const rec = findDoc(id);
+        if (!rec) return;
+        const meta = JSON.parse(rec.meta_json || "{}");
+        meta.favorite = true;
+        meta.favorite_order = idx;
+        rec.meta_json = JSON.stringify(meta);
+      });
+      return buildTree(null);
+    },
     create_page: ({ title }) => strip(pages[0] && { ...pages[0], title }),
     reindex_workspace: () => allDocs().length,
     report_bench_metrics: () => null,

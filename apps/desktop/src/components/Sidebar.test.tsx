@@ -269,3 +269,94 @@ describe("Sidebar Inbox section", () => {
     expect(onUnfollow).toHaveBeenCalledWith("/Users/demo/notes/reading-list.md");
   });
 });
+
+describe("Sidebar favorites", () => {
+  it("hides Favorites when none exist and lists nested favorite pages with parent hints in order", () => {
+    const onSelectPage = vi.fn();
+    const onToggleFavorite = vi.fn();
+    const onReorderFavorites = vi.fn();
+
+    const favTree: PageTreeNode[] = [
+      {
+        id: "WORK",
+        rel_path: "pages/Work.md",
+        title: "Work",
+        excerpt: "",
+        sort_order: 0,
+        char_count: 50,
+        total_char_count: 120,
+        children: [
+          {
+            id: "TODO",
+            rel_path: "pages/Work/Todo.md",
+            title: "Todo",
+            excerpt: "",
+            sort_order: 0,
+            char_count: 70,
+            total_char_count: 70,
+            is_favorite: true,
+            favorite_order: 0,
+            children: [],
+          },
+        ],
+      },
+      {
+        id: "WIKI",
+        rel_path: "pages/Wiki.md",
+        title: "Wiki",
+        excerpt: "",
+        sort_order: 1,
+        char_count: 80,
+        total_char_count: 80,
+        is_favorite: true,
+        favorite_order: 1,
+        children: [],
+      },
+    ];
+
+    render(
+      <Sidebar
+        width={230}
+        collapsed={false}
+        peeking={false}
+        streamCount={10}
+        pageTree={favTree}
+        activeRoute={{ view: "stream" }}
+        peekDocId={null}
+        theme="light"
+        workspacePath="/tmp/quiet"
+        onSelectStream={vi.fn()}
+        onSelectPage={onSelectPage}
+        onCreatePage={vi.fn()}
+        onToggleFavorite={onToggleFavorite}
+        onReorderFavorites={onReorderFavorites}
+        onMovePage={vi.fn()}
+        onOpenSearch={vi.fn()}
+        onToggleCollapse={vi.fn()}
+        onCycleTheme={vi.fn()}
+        onOpenSettings={vi.fn()}
+        onReindex={vi.fn()}
+        onSwitchWorkspace={vi.fn()}
+        onStartResize={vi.fn()}
+        onPeekLeave={vi.fn()}
+      />
+    );
+
+    const favList = screen.getByRole("list", { name: "Favorites" });
+    const items = Array.from(favList.querySelectorAll('[role="listitem"]'));
+    expect(items).toHaveLength(2);
+    expect(items[0].textContent).toContain("Todo");
+    expect(items[0].textContent).toContain("Work");
+    expect(items[1].textContent).toContain("Wiki");
+
+    // Clicking a favorite opens it directly
+    fireEvent.click(items[0]);
+    expect(onSelectPage).toHaveBeenCalledWith("TODO", false);
+
+    // Clicking the unstar button toggles favorite off
+    fireEvent.click(screen.getByRole("button", { name: "Remove Todo from Favorites" }));
+    expect(onToggleFavorite).toHaveBeenCalledWith(
+      expect.objectContaining({ id: "TODO", is_favorite: true })
+    );
+  });
+});

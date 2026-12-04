@@ -20,6 +20,7 @@ import {
   RefreshCw,
   Search,
   Settings,
+  Star,
   Sun,
   X,
 } from "lucide-react";
@@ -62,6 +63,8 @@ interface SidebarProps {
   onOpenFileDialog?: () => void;
   onCreatePage: (parentId: string | null) => void;
   onDeletePage?: (node: PageTreeNode) => void;
+  onToggleFavorite?: (node: PageTreeNode) => void;
+  onReorderFavorites?: (orderedIds: string[]) => void;
   onMovePage: (pageId: string, newParentId: string | null, newIndex: number) => void;
   onOpenSearch: () => void;
   onToggleCollapse: () => void;
@@ -78,6 +81,27 @@ interface SidebarProps {
 }
 
 const INBOX_PAGE_REL_PATH = "pages/Inbox.md";
+
+interface FavoriteEntry {
+  node: PageTreeNode;
+  parentTitle: string | null;
+}
+
+function collectFavorites(
+  nodes: PageTreeNode[],
+  parentTitle: string | null = null,
+  acc: FavoriteEntry[] = []
+): FavoriteEntry[] {
+  for (const node of nodes) {
+    if (node.is_favorite) {
+      acc.push({ node, parentTitle });
+    }
+    if (node.children.length > 0) {
+      collectFavorites(node.children, node.title || "Untitled", acc);
+    }
+  }
+  return acc;
+}
 
 export function Sidebar({
   width,
@@ -98,6 +122,8 @@ export function Sidebar({
   onOpenFileDialog,
   onCreatePage,
   onDeletePage,
+  onToggleFavorite,
+  onReorderFavorites,
   onMovePage,
   onOpenSearch,
   onToggleCollapse,
@@ -151,6 +177,8 @@ export function Sidebar({
   const [draggingId, setDraggingId] = useState<string | null>(null);
   const [dropHint, setDropHint] = useState<DropHint | null>(null);
   const [rootDropActive, setRootDropActive] = useState(false);
+  const [favDraggingId, setFavDraggingId] = useState<string | null>(null);
+  const [favDropTargetId, setFavDropTargetId] = useState<string | null>(null);
   const [pageMenu, setPageMenu] = useState<{
     x: number;
     y: number;
@@ -282,6 +310,27 @@ export function Sidebar({
     inboxChildren.length > 0 ||
     (inboxNode !== null && activeRoute.view === "page" && activeRoute.id === inboxNode.id);
 
+  const favorites = collectFavorites(pageTree).sort((a, b) => {
+    const ao = a.node.favorite_order ?? Number.MAX_SAFE_INTEGER;
+    const bo = b.node.favorite_order ?? Number.MAX_SAFE_INTEGER;
+    if (ao !== bo) return ao - bo;
+    return (a.node.title || "").localeCompare(b.node.title || "");
+  });
+
+  const handleDropFavorite = (targetId: string) => {
+    const sourceId = favDraggingId;
+    setFavDraggingId(null);
+    setFavDropTargetId(null);
+    if (!sourceId || sourceId === targetId || !onReorderFavorites) return;
+    const ids = favorites.map((f) => f.node.id);
+    const fromIdx = ids.indexOf(sourceId);
+    const toIdx = ids.indexOf(targetId);
+    if (fromIdx === -1 || toIdx === -1) return;
+    ids.splice(fromIdx, 1);
+    ids.splice(toIdx, 0, sourceId);
+    onReorderFavorites(ids);
+  };
+
   return (
     <aside
       className={className}
@@ -395,6 +444,113 @@ export function Sidebar({
                       }}
                       title="Unfollow from Inbox"
                       aria-label={`Unfollow ${file.title}`}
+                    >
+                      <X size={ICON_SM} strokeWidth={ICON_STROKE} />
+                    </button>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        </>
+      )}
+
+      {/* Favorites: pinned pages for one-click access */}
+      {favorites.length > 0 && (
+        <>
+          <div className="sidebar-section-header">
+            <span>Favorites</span>
+            <span className="sidebar-section-count tabular-nums">
+              {favorites.length}
+            </span>
+          </div>
+          <div className="sidebar-favorites" role="list" aria-label="Favorites">
+            {favorites.map(({ node, parentTitle }) => {
+              const isActive =
+                activeRoute.view === "page" && activeRoute.id === node.id;
+              const isPeek = peekDocId === node.id;
+              const isDeleting = deletingIds?.has(node.id) ?? false;
+              const isDropTarget =
+                favDropTargetId === node.id && favDraggingId !== node.id;
+              return (
+                <div
+                  key={node.id}
+                  role="listitem"
+                  draggable={!isDeleting && Boolean(onReorderFavorites)}
+                  onDragStart={(e) => {
+                    e.stopPropagation();
+                    e.dataTransfer.effectAllowed = "move";
+                    e.dataTransfer.setData("text/plain", node.id);
+                    setFavDraggingId(node.id);
+                  }}
+                  onDragOver={(e) => {
+                    if (!favDraggingId) return;
+                    e.preventDefault();
+                    e.dataTransfer.dropEffect = "move";
+                    if (favDropTargetId !== node.id) setFavDropTargetId(node.id);
+                  }}
+                  onDragLeave={() => {
+                    if (favDropTargetId === node.id) setFavDropTargetId(null);
+                  }}
+                  onDrop={(e) => {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    handleDropFavorite(node.id);
+                  }}
+                  onDragEnd={() => {
+                    setFavDraggingId(null);
+                    setFavDropTargetId(null);
+                  }}
+                  className={[
+                    "tree-row",
+                    "favorite-row",
+                    isActive ? "tree-row--active" : "",
+                    isPeek ? "tree-row--peek" : "",
+                    isDeleting ? "tree-row--deleting" : "",
+                    favDraggingId === node.id ? "tree-row--dragging" : "",
+                    isDropTarget ? "tree-row--drop-before" : "",
+                  ]
+                    .filter(Boolean)
+                    .join(" ")}
+                  style={{ paddingLeft: `${TREE_ROW_INSET}px` }}
+                  onClick={(e) => {
+                    if (isDeleting) return;
+                    onSelectPage(node.id, e.altKey);
+                  }}
+                  onContextMenu={(e) => {
+                    if (isDeleting) {
+                      e.preventDefault();
+                      return;
+                    }
+                    handleOpenPageContextMenu(node, e);
+                  }}
+                  title={
+                    parentTitle
+                      ? `${parentTitle} / ${node.title || "Untitled"} (⌥Click for Side Peek)`
+                      : `${node.title || "Untitled"} (⌥Click for Side Peek)`
+                  }
+                >
+                  <span className="tree-chevron-placeholder">
+                    <Star
+                      size={ICON_SM}
+                      strokeWidth={ICON_STROKE}
+                      className="favorite-row-icon"
+                    />
+                  </span>
+                  <span className="tree-row-title">{node.title || "Untitled"}</span>
+                  {parentTitle && (
+                    <span className="favorite-row-parent">{parentTitle}</span>
+                  )}
+                  {onToggleFavorite && (
+                    <button
+                      type="button"
+                      className="tree-row-add"
+                      onClick={(evt) => {
+                        evt.stopPropagation();
+                        onToggleFavorite(node);
+                      }}
+                      title="Remove from Favorites"
+                      aria-label={`Remove ${node.title || "Untitled"} from Favorites`}
                     >
                       <X size={ICON_SM} strokeWidth={ICON_STROKE} />
                     </button>
@@ -624,6 +780,22 @@ export function Sidebar({
             <span>Open in Side Peek</span>
             <kbd className="context-menu-shortcut">⌥Click</kbd>
           </button>
+          {onToggleFavorite && (
+            <button
+              type="button"
+              role="menuitem"
+              className="context-menu-item"
+              onClick={() => {
+                const target = pageMenu.node;
+                setPageMenu(null);
+                onToggleFavorite(target);
+              }}
+            >
+              <span>
+                {pageMenu.node.is_favorite ? "Remove from Favorites" : "Add to Favorites"}
+              </span>
+            </button>
+          )}
           <button
             type="button"
             role="menuitem"

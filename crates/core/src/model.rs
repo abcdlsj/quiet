@@ -114,6 +114,10 @@ pub struct PageTreeNode {
     pub total_char_count: usize,
     #[serde(default)]
     pub images: Vec<String>,
+    #[serde(default)]
+    pub is_favorite: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub favorite_order: Option<i64>,
     pub children: Vec<PageTreeNode>,
 }
 
