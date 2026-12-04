@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Editor } from "@tiptap/core";
 import { EditorCanvas } from "./EditorCanvas";
@@ -762,5 +762,85 @@ query:
     const toggleBtn = container.querySelector(".quiet-toggle-btn") as HTMLButtonElement;
     fireEvent.click(toggleBtn);
     expect(toggleEl?.getAttribute("data-open")).toBe("true");
+  });
+
+  it("renders inline date/reminder pills in user dateFormat and edits via plain text input", async () => {
+    const { container } = render(
+      <EditorCanvas
+        documentId="doc-date-fmt"
+        markdown={"Review @(2026-12-09 16:30 !) and @(2026-12-10).\n"}
+        dateFormat="YYMMDD HH:mm"
+      />
+    );
+
+    await waitFor(() => {
+      const pills = container.querySelectorAll(".quiet-mention-date");
+      expect(pills.length).toBe(2);
+    });
+
+    const pills = container.querySelectorAll(".quiet-mention-date");
+    expect(pills[0].textContent).toBe("@261209 16:30");
+    expect(pills[1].textContent).toBe("@261210");
+
+    // Open popover on the first pill and verify plain text input (no native date/time pickers).
+    fireEvent.click(pills[0]);
+
+    const dialog = await screen.findByRole("dialog", { name: "Edit date and reminder" });
+    expect(dialog.querySelector('input[type="date"]')).toBeNull();
+    expect(dialog.querySelector('input[type="time"]')).toBeNull();
+
+    const textInput = dialog.querySelector('input[type="text"]') as HTMLInputElement;
+    expect(textInput).not.toBeNull();
+    expect(textInput.value).toBe("261209 16:30");
+
+    // Invalid input sets aria-invalid and stays open on Enter.
+    fireEvent.change(textInput, { target: { value: "not-a-date" } });
+    fireEvent.keyDown(textInput, { key: "Enter" });
+    expect(textInput.getAttribute("aria-invalid")).toBe("true");
+
+    // Valid input in user's dateFormat commits and updates the pill label.
+    fireEvent.change(textInput, { target: { value: "261215 09:45" } });
+    fireEvent.keyDown(textInput, { key: "Enter" });
+
+    await waitFor(() => {
+      expect(pills[0].textContent).toBe("@261215 09:45");
+    });
+  });
+
+  it("keeps @ menu focused on in-page date & reminder items without listing Link to page", async () => {
+    const editorBox: { current: Editor | null } = { current: null };
+    render(
+      <EditorCanvas
+        documentId="doc-at-menu"
+        markdown=""
+        dateFormat="YYMMDD HH:mm"
+        mentionPages={[
+          { id: "p1", title: "Architecture Notes", relPath: "pages/Architecture.md" },
+        ]}
+        onEditorReady={(ed) => {
+          editorBox.current = ed;
+        }}
+      />
+    );
+
+    await waitFor(() => {
+      expect(editorBox.current).not.toBeNull();
+    });
+
+    const ed = editorBox.current!;
+    // Mock coordsAtPos in jsdom so the portal menu can position itself.
+    ed.view.coordsAtPos = () => ({ top: 100, bottom: 120, left: 40, right: 48 });
+
+    act(() => {
+      fireEvent.focus(ed.view.dom);
+      ed.commands.focus();
+      ed.commands.insertContent("@");
+    });
+
+    const listbox = await screen.findByRole("listbox", { name: "Date and reminder" });
+    expect(listbox.textContent).toContain("Today");
+    expect(listbox.textContent).toContain("Now");
+    expect(listbox.textContent).not.toContain("Link to page");
+    expect(listbox.textContent).not.toContain("Architecture Notes");
   });
 });

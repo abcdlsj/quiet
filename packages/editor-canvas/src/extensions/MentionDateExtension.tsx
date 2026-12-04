@@ -2,12 +2,14 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { mergeAttributes, Node } from "@tiptap/core";
 import { NodeViewWrapper, ReactNodeViewRenderer, type NodeViewProps } from "@tiptap/react";
-import { Bell, BellRing, Calendar, X } from "lucide-react";
+import { Calendar, Clock, X } from "lucide-react";
+import { useEditorDateFormat } from "../dateFormat";
 import {
   computeMentionDateFireMs,
   formatLocalYmd,
   formatMentionDateLabel,
   formatMentionDateToken,
+  parseMentionDateInput,
   reminderAfterMinutes,
   type MentionDateAttrs,
 } from "../reminders";
@@ -38,7 +40,7 @@ interface PopoverCoords {
 }
 
 const POPOVER_WIDTH = 256;
-const POPOVER_ESTIMATED_HEIGHT = 232;
+const POPOVER_ESTIMATED_HEIGHT = 196;
 
 function computePopoverCoords(el: HTMLElement): PopoverCoords {
   const rect = el.getBoundingClientRect();
@@ -53,6 +55,7 @@ function computePopoverCoords(el: HTMLElement): PopoverCoords {
 
 function MentionDateNodeView(props: NodeViewProps) {
   const { node, selected, editor, updateAttributes } = props;
+  const dateFormat = useEditorDateFormat();
   const attrs: MentionDateAttrs = {
     date: String(node.attrs.date || formatLocalYmd(new Date())),
     time: node.attrs.time ? String(node.attrs.time) : null,
@@ -62,6 +65,8 @@ function MentionDateNodeView(props: NodeViewProps) {
   const [nowMs, setNowMs] = useState(() => Date.now());
   const [popoverOpen, setPopoverOpen] = useState(false);
   const [coords, setCoords] = useState<PopoverCoords | null>(null);
+  const [draft, setDraft] = useState("");
+  const [invalid, setInvalid] = useState(false);
   const pillRef = useRef<HTMLButtonElement>(null);
   const popoverRef = useRef<HTMLDivElement>(null);
 
@@ -105,8 +110,8 @@ function MentionDateNodeView(props: NodeViewProps) {
   }, [popoverOpen]);
 
   const label = useMemo(
-    () => formatMentionDateLabel(attrs, new Date(nowMs)),
-    [attrs.date, attrs.time, nowMs]
+    () => formatMentionDateLabel(attrs, dateFormat),
+    [attrs.date, attrs.time, dateFormat]
   );
 
   const toneClass = isDone
@@ -126,8 +131,36 @@ function MentionDateNodeView(props: NodeViewProps) {
       return;
     }
     if (pillRef.current) {
+      setDraft(formatMentionDateLabel(attrs, dateFormat));
+      setInvalid(false);
       setCoords(computePopoverCoords(pillRef.current));
       setPopoverOpen(true);
+    }
+  };
+
+  const commitDraft = (closeOnSuccess: boolean, keepInvalidOnError: boolean) => {
+    const parsed = parseMentionDateInput(draft, dateFormat, new Date(nowMs));
+    if (!parsed) {
+      if (keepInvalidOnError) {
+        setInvalid(true);
+      } else {
+        setInvalid(false);
+        setDraft(formatMentionDateLabel(attrs, dateFormat));
+      }
+      return;
+    }
+    setInvalid(false);
+    updateAttributes({ date: parsed.date, time: parsed.time });
+    setNowMs(Date.now());
+    if (closeOnSuccess) {
+      setPopoverOpen(false);
+    } else {
+      setDraft(
+        formatMentionDateLabel(
+          { date: parsed.date, time: parsed.time, reminder: attrs.reminder },
+          dateFormat
+        )
+      );
     }
   };
 
@@ -160,15 +193,13 @@ function MentionDateNodeView(props: NodeViewProps) {
         onClick={handleTogglePopover}
       >
         <span className="quiet-mention-date-icon" aria-hidden="true">
-          {isOverdue ? (
-            <BellRing size={12} strokeWidth={1.9} />
-          ) : attrs.reminder ? (
-            <Bell size={12} strokeWidth={1.9} />
+          {attrs.reminder ? (
+            <Clock size={12} strokeWidth={1.9} />
           ) : (
             <Calendar size={12} strokeWidth={1.9} />
           )}
         </span>
-        <span className="quiet-mention-date-label">@{label}</span>
+        <span className="quiet-mention-date-label tabular-nums">@{label}</span>
       </button>
 
       {popoverOpen && coords &&
@@ -193,49 +224,38 @@ function MentionDateNodeView(props: NodeViewProps) {
             </div>
 
             <div className="quiet-date-popover-row">
-              <label className="quiet-date-popover-field">
-                <span>Date</span>
-                <input
-                  type="date"
-                  value={attrs.date}
-                  onChange={(e) => {
-                    if (e.target.value) {
-                      updateAttributes({ date: e.target.value });
-                    }
-                  }}
-                />
-              </label>
-            </div>
-
-            <div className="quiet-date-popover-row">
-              <label className="quiet-date-popover-field">
-                <span>Time</span>
-                <div className="quiet-date-popover-time-wrap">
-                  <input
-                    type="time"
-                    value={attrs.time ?? ""}
-                    onChange={(e) => {
-                      const val = e.target.value.trim();
-                      updateAttributes({ time: val || null });
-                    }}
-                  />
-                  {attrs.time && (
-                    <button
-                      type="button"
-                      className="quiet-date-popover-clear"
-                      title="Clear time"
-                      onClick={() => updateAttributes({ time: null })}
-                    >
-                      <X size={12} strokeWidth={1.8} />
-                    </button>
-                  )}
-                </div>
-              </label>
+              <input
+                type="text"
+                className="quiet-date-popover-input tabular-nums"
+                aria-label={`Date and time (${dateFormat})`}
+                aria-invalid={invalid || undefined}
+                placeholder={dateFormat}
+                title={`Format: ${dateFormat}`}
+                value={draft}
+                autoFocus
+                onFocus={(e) => e.currentTarget.select()}
+                onChange={(e) => {
+                  setDraft(e.target.value);
+                  if (invalid) setInvalid(false);
+                }}
+                onBlur={() => commitDraft(false, false)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") {
+                    e.preventDefault();
+                    commitDraft(true, true);
+                  } else if (e.key === "Escape") {
+                    e.preventDefault();
+                    setInvalid(false);
+                    setPopoverOpen(false);
+                  }
+                }}
+              />
+              <span className="quiet-date-popover-format-hint">{dateFormat}</span>
             </div>
 
             <label className="quiet-date-popover-toggle">
               <span className="quiet-date-popover-toggle-label">
-                <Bell size={13} strokeWidth={1.8} />
+                <Clock size={13} strokeWidth={1.8} />
                 <span>Remind me</span>
               </span>
               <input
@@ -243,10 +263,18 @@ function MentionDateNodeView(props: NodeViewProps) {
                 checked={attrs.reminder}
                 onChange={(e) => {
                   const nextRem = e.target.checked;
+                  const nextTime = nextRem && !attrs.time ? "09:00" : attrs.time;
                   updateAttributes({
                     reminder: nextRem,
-                    time: nextRem && !attrs.time ? "09:00" : attrs.time,
+                    time: nextTime,
                   });
+                  setDraft(
+                    formatMentionDateLabel(
+                      { date: attrs.date, time: nextTime, reminder: nextRem },
+                      dateFormat
+                    )
+                  );
+                  setInvalid(false);
                   setNowMs(Date.now());
                 }}
               />

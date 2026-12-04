@@ -262,6 +262,7 @@ export function VersionHistoryModal({
                       markdown={preview.bodyMarkdown}
                       readOnly
                       hideBubbleMenu
+                      dateFormat={dateFormat}
                       resolveAssetUrl={resolveDesktopAssetUrl}
                     />
                   ) : (

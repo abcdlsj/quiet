@@ -7,6 +7,7 @@ import {
 import type { FlushRegistry } from "../state/updateHandoff";
 import { MODAL_EXIT_MS } from "../state/motion";
 import { usePresence } from "../state/usePresence";
+import { useDateFormat } from "../settings/dateFormat";
 import { useFeedName } from "../settings/feedName";
 import {
   openWorkspaceAttachment,
@@ -51,6 +52,7 @@ export function QuickCaptureModal({
   const openRef = useRef(open);
   openRef.current = open;
   const editorHandleRef = useRef<EditorCanvasHandle | null>(null);
+  const dateFormat = useDateFormat();
   const [initialMarkdown, setInitialMarkdown] = useState("");
   const [saving, setSaving] = useState(false);
 
@@ -157,6 +159,7 @@ export function QuickCaptureModal({
             onOpenLink={openLink}
             mentionPages={mentionPages}
             availableTags={availableTags}
+            dateFormat={dateFormat}
             onSubmitShortcut={(latestMd) => {
               contentRef.current = latestMd;
               setContent(latestMd);

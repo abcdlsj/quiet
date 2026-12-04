@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import type { Editor } from "@tiptap/core";
-import { Bell, Calendar, FileText, Hash } from "lucide-react";
+import { Calendar, Clock, FileText, Hash, Search } from "lucide-react";
 import {
   detectInlineTrigger,
   filterMentionPages,
@@ -12,11 +12,8 @@ import {
   type SlashCommandItem,
   type TagSuggestionItem,
 } from "../commands/inlineCommands";
-import {
-  buildDateShortcuts,
-  isDateFocusedQuery,
-  type DateShortcutItem,
-} from "../reminders";
+import { useEditorDateFormat } from "../dateFormat";
+import { buildDateShortcuts, type DateShortcutItem } from "../reminders";
 import type { CreatedSubpageResult, MentionPageItem } from "../types";
 
 function formatParentHint(parentTitle?: string): string | null {
@@ -27,10 +24,6 @@ function formatParentHint(parentTitle?: string): string | null {
   if (chars.length <= 12) return trimmed;
   return `${chars.slice(0, 11).join("")}…`;
 }
-
-type AtMenuEntry =
-  | { kind: "date"; item: DateShortcutItem }
-  | { kind: "page"; item: MentionPageItem };
 
 export interface InlineCommandMenuProps {
   editor: Editor | null;
@@ -46,6 +39,11 @@ interface MenuPosition {
   top: number;
   left: number;
   placeAbove: boolean;
+}
+
+interface LinkPickerState {
+  insertPos: number;
+  position: MenuPosition;
 }
 
 const MENU_MAX_HEIGHT = 320;
@@ -75,12 +73,20 @@ export function InlineCommandMenu({
   onPickImage,
   onPickFile,
 }: InlineCommandMenuProps) {
+  const dateFormat = useEditorDateFormat();
   const [match, setMatch] = useState<InlineTriggerMatch | null>(null);
   const [position, setPosition] = useState<MenuPosition | null>(null);
   const [activeIndex, setActiveIndex] = useState(0);
   // Tracks a dismissed trigger start position so Escape stays dismissed until caret leaves.
   const dismissedFromRef = useRef<number | null>(null);
   const menuRef = useRef<HTMLDivElement>(null);
+
+  // Dedicated page-link picker opened via `/link` command.
+  const [linkPicker, setLinkPicker] = useState<LinkPickerState | null>(null);
+  const [linkQuery, setLinkQuery] = useState("");
+  const [linkActiveIndex, setLinkActiveIndex] = useState(0);
+  const linkPickerRef = useRef<HTMLDivElement>(null);
+  const linkInputRef = useRef<HTMLInputElement>(null);
 
   const slashAvailability = useMemo(
     () => ({
@@ -97,56 +103,45 @@ export function InlineCommandMenu({
     return filterSlashCommands(match.query, slashAvailability);
   }, [match, slashAvailability]);
 
-  const pageItems: MentionPageItem[] = useMemo(() => {
-    if (match?.trigger !== "@") return [];
-    return filterMentionPages(mentionPages, match.query);
-  }, [match, mentionPages]);
-
   const dateItems: DateShortcutItem[] = useMemo(() => {
     if (match?.trigger !== "@") return [];
-    return buildDateShortcuts(match.query);
-  }, [match]);
-
-  const dateSectionFirst = useMemo(() => {
-    if (match?.trigger !== "@") return false;
-    return isDateFocusedQuery(match.query) || pageItems.length === 0;
-  }, [match, pageItems.length]);
-
-  const atEntries: AtMenuEntry[] = useMemo(() => {
-    if (match?.trigger !== "@") return [];
-    const datePart: AtMenuEntry[] = dateItems.map((item) => ({ kind: "date", item }));
-    const pagePart: AtMenuEntry[] = pageItems.map((item) => ({ kind: "page", item }));
-    return dateSectionFirst ? [...datePart, ...pagePart] : [...pagePart, ...datePart];
-  }, [dateItems, dateSectionFirst, match?.trigger, pageItems]);
-
-  // Omit parent hint when every visible page shares the exact same immediate parent.
-  const hideRedundantParentHint = useMemo(() => {
-    if (pageItems.length <= 1) return false;
-    const first = pageItems[0]?.parentTitle?.trim();
-    if (!first) return false;
-    return pageItems.every((p) => p.parentTitle?.trim() === first);
-  }, [pageItems]);
+    return buildDateShortcuts(match.query, new Date(), dateFormat);
+  }, [dateFormat, match]);
 
   const tagItems: TagSuggestionItem[] = useMemo(() => {
     if (match?.trigger !== "#") return [];
     return filterTagSuggestions(availableTags, match.query);
   }, [availableTags, match]);
 
+  const linkPageItems: MentionPageItem[] = useMemo(() => {
+    if (!linkPicker) return [];
+    return filterMentionPages(mentionPages, linkQuery);
+  }, [linkPicker, linkQuery, mentionPages]);
+
+  // Omit parent hint when every visible page shares the exact same immediate parent.
+  const hideRedundantParentHint = useMemo(() => {
+    if (linkPageItems.length <= 1) return false;
+    const first = linkPageItems[0]?.parentTitle?.trim();
+    if (!first) return false;
+    return linkPageItems.every((p) => p.parentTitle?.trim() === first);
+  }, [linkPageItems]);
+
   const itemCount =
     match?.trigger === "/"
       ? slashItems.length
       : match?.trigger === "@"
-        ? atEntries.length
+        ? dateItems.length
         : match?.trigger === "#"
           ? tagItems.length
           : 0;
 
   const isVisible = Boolean(
     editor &&
+      !linkPicker &&
       match &&
       position &&
       (match.trigger !== "#" || tagItems.length > 0) &&
-      (match.trigger !== "@" || atEntries.length > 0)
+      (match.trigger !== "@" || dateItems.length > 0)
   );
 
   const closeMenu = useCallback((rememberDismissed = false) => {
@@ -160,6 +155,55 @@ export function InlineCommandMenu({
     setActiveIndex(0);
   }, []);
 
+  const closeLinkPicker = useCallback(
+    (refocusEditor = false) => {
+      setLinkPicker(null);
+      setLinkQuery("");
+      setLinkActiveIndex(0);
+      if (refocusEditor && editor && !editor.isDestroyed) {
+        editor.commands.focus();
+      }
+    },
+    [editor]
+  );
+
+  const openLinkPagePicker = useCallback(
+    (range: { from: number; to: number }) => {
+      if (!editor || editor.isDestroyed) return;
+      const pos = computeMenuPosition(editor, range.from);
+      editor.chain().focus().deleteRange(range).run();
+      if (!pos) return;
+      setLinkQuery("");
+      setLinkActiveIndex(0);
+      setLinkPicker({ insertPos: range.from, position: pos });
+    },
+    [editor]
+  );
+
+  const insertPageLink = useCallback(
+    (page: MentionPageItem) => {
+      if (!editor || editor.isDestroyed || !linkPicker) return;
+      const label = page.title || "Untitled";
+      const targetPos = Math.max(0, Math.min(linkPicker.insertPos, editor.state.doc.content.size));
+      setLinkPicker(null);
+      setLinkQuery("");
+      setLinkActiveIndex(0);
+      editor
+        .chain()
+        .focus()
+        .insertContentAt(targetPos, [
+          {
+            type: "text",
+            text: label,
+            marks: [{ type: "link", attrs: { href: page.relPath } }],
+          },
+          { type: "text", text: " " },
+        ])
+        .run();
+    },
+    [editor, linkPicker]
+  );
+
   const executeIndex = useCallback(
     (idx: number) => {
       if (!editor || !match) return;
@@ -172,7 +216,9 @@ export function InlineCommandMenu({
         void item.run({
           editor,
           range,
+          dateFormat,
           onCreateSubpage,
+          onOpenLinkPagePicker: openLinkPagePicker,
           onPickImage,
           onPickFile,
           hasMentionPages: mentionPages.length > 0,
@@ -181,35 +227,21 @@ export function InlineCommandMenu({
       }
 
       if (match.trigger === "@") {
-        const entry = atEntries[idx];
-        if (!entry) return;
+        const item = dateItems[idx];
+        if (!item) return;
         closeMenu(false);
-        if (entry.kind === "date") {
-          editor
-            .chain()
-            .focus()
-            .deleteRange(range)
-            .insertContent([
-              {
-                type: "mentionDate",
-                attrs: entry.item.attrs,
-              },
-              { type: "text", text: " " },
-            ])
-            .run();
+        if (item.kind === "timestamp") {
+          editor.chain().focus().deleteRange(range).insertContent(`${item.text} `).run();
           return;
         }
-        const page = entry.item;
-        const label = page.title || "Untitled";
         editor
           .chain()
           .focus()
           .deleteRange(range)
           .insertContent([
             {
-              type: "text",
-              text: label,
-              marks: [{ type: "link", attrs: { href: page.relPath } }],
+              type: "mentionDate",
+              attrs: item.attrs,
             },
             { type: "text", text: " " },
           ])
@@ -230,14 +262,16 @@ export function InlineCommandMenu({
       }
     },
     [
-      atEntries,
       closeMenu,
+      dateFormat,
+      dateItems,
       editor,
       match,
       mentionPages.length,
       onCreateSubpage,
       onPickFile,
       onPickImage,
+      openLinkPagePicker,
       slashItems,
       tagItems,
     ]
@@ -333,12 +367,37 @@ export function InlineCommandMenu({
     }
   }, [activeIndex, itemCount]);
 
+  useEffect(() => {
+    if (linkActiveIndex >= linkPageItems.length && linkPageItems.length > 0) {
+      setLinkActiveIndex(linkPageItems.length - 1);
+    }
+  }, [linkActiveIndex, linkPageItems.length]);
+
   // Keep the highlighted item scrolled into view.
   useEffect(() => {
     if (!isVisible || !menuRef.current) return;
     const activeEl = menuRef.current.querySelector<HTMLElement>('[data-active="true"]');
     activeEl?.scrollIntoView({ block: "nearest" });
   }, [activeIndex, isVisible]);
+
+  useEffect(() => {
+    if (!linkPicker || !linkPickerRef.current) return;
+    const activeEl = linkPickerRef.current.querySelector<HTMLElement>('[data-active="true"]');
+    activeEl?.scrollIntoView({ block: "nearest" });
+  }, [linkActiveIndex, linkPicker]);
+
+  // Auto-focus link picker search input & dismiss on outside click.
+  useEffect(() => {
+    if (!linkPicker) return;
+    requestAnimationFrame(() => linkInputRef.current?.focus());
+    const onPointerDown = (e: MouseEvent) => {
+      const target = e.target as globalThis.Node | null;
+      if (linkPickerRef.current?.contains(target)) return;
+      closeLinkPicker(false);
+    };
+    document.addEventListener("mousedown", onPointerDown);
+    return () => document.removeEventListener("mousedown", onPointerDown);
+  }, [closeLinkPicker, linkPicker]);
 
   // Capture-phase keyboard handler on the editor DOM while the menu is open.
   useEffect(() => {
@@ -382,6 +441,88 @@ export function InlineCommandMenu({
     return () => dom.removeEventListener("keydown", onKeyDown, true);
   }, [activeIndex, closeMenu, editor, executeIndex, isComposing, isVisible, itemCount]);
 
+  // Render `/link` Page Picker popover if active.
+  if (linkPicker) {
+    return createPortal(
+      <div
+        ref={linkPickerRef}
+        className={`quiet-command-menu quiet-link-picker ${
+          linkPicker.position.placeAbove ? "quiet-command-menu--above" : ""
+        }`}
+        style={{ top: `${linkPicker.position.top}px`, left: `${linkPicker.position.left}px` }}
+        role="dialog"
+        aria-label="Link to page"
+      >
+        <div className="quiet-link-picker-search">
+          <Search size={13} strokeWidth={1.8} aria-hidden="true" />
+          <input
+            ref={linkInputRef}
+            type="text"
+            className="quiet-link-picker-input"
+            placeholder="Link to page..."
+            aria-label="Search pages to link"
+            value={linkQuery}
+            onChange={(e) => {
+              setLinkQuery(e.target.value);
+              setLinkActiveIndex(0);
+            }}
+            onKeyDown={(e) => {
+              if (e.nativeEvent.isComposing) return;
+              if (e.key === "Escape") {
+                e.preventDefault();
+                closeLinkPicker(true);
+              } else if (e.key === "ArrowDown" && linkPageItems.length > 0) {
+                e.preventDefault();
+                setLinkActiveIndex((prev) => (prev + 1) % linkPageItems.length);
+              } else if (e.key === "ArrowUp" && linkPageItems.length > 0) {
+                e.preventDefault();
+                setLinkActiveIndex(
+                  (prev) => (prev - 1 + linkPageItems.length) % linkPageItems.length
+                );
+              } else if ((e.key === "Enter" || e.key === "Tab") && linkPageItems.length > 0) {
+                e.preventDefault();
+                const chosen = linkPageItems[linkActiveIndex];
+                if (chosen) insertPageLink(chosen);
+              }
+            }}
+          />
+        </div>
+        {linkPageItems.length === 0 ? (
+          <div className="quiet-command-empty">No matching pages</div>
+        ) : (
+          <div className="quiet-command-group" role="listbox" aria-label="Pages">
+            {linkPageItems.map((page, idx) => {
+              const active = idx === linkActiveIndex;
+              const parentHint = hideRedundantParentHint
+                ? null
+                : formatParentHint(page.parentTitle);
+              return (
+                <button
+                  key={page.id}
+                  type="button"
+                  role="option"
+                  aria-selected={active}
+                  data-active={active ? "true" : undefined}
+                  className={`quiet-command-item ${active ? "is-active" : ""}`}
+                  onMouseEnter={() => setLinkActiveIndex(idx)}
+                  onMouseDown={(e) => e.preventDefault()}
+                  onClick={() => insertPageLink(page)}
+                >
+                  <span className="quiet-command-icon">
+                    <FileText size={15} strokeWidth={1.75} />
+                  </span>
+                  <span className="quiet-command-label">{page.title || "Untitled"}</span>
+                  {parentHint && <span className="quiet-command-hint">{parentHint}</span>}
+                </button>
+              );
+            })}
+          </div>
+        )}
+      </div>,
+      document.body
+    );
+  }
+
   if (!isVisible || !match || !position) return null;
 
   const groupedSlash: { group: SlashCommandGroup; entries: { item: SlashCommandItem; flatIndex: number }[] }[] = [];
@@ -409,7 +550,7 @@ export function InlineCommandMenu({
         match.trigger === "/"
           ? "Slash commands"
           : match.trigger === "@"
-            ? "Link to page"
+            ? "Date and reminder"
             : "Insert tag"
       }
       onMouseDown={(e) => e.preventDefault()}
@@ -450,87 +591,37 @@ export function InlineCommandMenu({
         </>
       )}
 
-      {match.trigger === "@" && (() => {
-        const dateOffset = dateSectionFirst ? 0 : pageItems.length;
-        const pageOffset = dateSectionFirst ? dateItems.length : 0;
-
-        const dateSection =
-          dateItems.length > 0 ? (
-            <div key="dates" className="quiet-command-group">
-              <div className="quiet-command-group-label">Date & Reminder</div>
-              {dateItems.map((item, localIdx) => {
-                const flatIdx = dateOffset + localIdx;
-                const active = flatIdx === activeIndex;
-                return (
-                  <button
-                    key={item.id}
-                    type="button"
-                    role="option"
-                    aria-selected={active}
-                    data-active={active ? "true" : undefined}
-                    className={`quiet-command-item ${active ? "is-active" : ""}`}
-                    onMouseEnter={() => setActiveIndex(flatIdx)}
-                    onClick={() => executeIndex(flatIdx)}
-                  >
-                    <span className="quiet-command-icon">
-                      {item.attrs.reminder ? (
-                        <Bell size={15} strokeWidth={1.75} />
-                      ) : (
-                        <Calendar size={15} strokeWidth={1.75} />
-                      )}
-                    </span>
-                    <span className="quiet-command-label">{item.label}</span>
-                    {item.hint && <span className="quiet-command-hint">{item.hint}</span>}
-                  </button>
-                );
-              })}
-            </div>
-          ) : null;
-
-        const pageSection =
-          pageItems.length > 0 ? (
-            <div key="pages" className="quiet-command-group">
-              <div className="quiet-command-group-label">Link to page</div>
-              {pageItems.map((page, localIdx) => {
-                const flatIdx = pageOffset + localIdx;
-                const active = flatIdx === activeIndex;
-                const parentHint = hideRedundantParentHint
-                  ? null
-                  : formatParentHint(page.parentTitle);
-                return (
-                  <button
-                    key={page.id}
-                    type="button"
-                    role="option"
-                    aria-selected={active}
-                    data-active={active ? "true" : undefined}
-                    className={`quiet-command-item ${active ? "is-active" : ""}`}
-                    onMouseEnter={() => setActiveIndex(flatIdx)}
-                    onClick={() => executeIndex(flatIdx)}
-                  >
-                    <span className="quiet-command-icon">
-                      <FileText size={15} strokeWidth={1.75} />
-                    </span>
-                    <span className="quiet-command-label">{page.title || "Untitled"}</span>
-                    {parentHint && <span className="quiet-command-hint">{parentHint}</span>}
-                  </button>
-                );
-              })}
-            </div>
-          ) : null;
-
-        return dateSectionFirst ? (
-          <>
-            {dateSection}
-            {pageSection}
-          </>
-        ) : (
-          <>
-            {pageSection}
-            {dateSection}
-          </>
-        );
-      })()}
+      {match.trigger === "@" && (
+        <div className="quiet-command-group">
+          <div className="quiet-command-group-label">Date & Reminder</div>
+          {dateItems.map((item, idx) => {
+            const active = idx === activeIndex;
+            const useClock = item.kind === "timestamp" || item.attrs.reminder;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                role="option"
+                aria-selected={active}
+                data-active={active ? "true" : undefined}
+                className={`quiet-command-item ${active ? "is-active" : ""}`}
+                onMouseEnter={() => setActiveIndex(idx)}
+                onClick={() => executeIndex(idx)}
+              >
+                <span className="quiet-command-icon">
+                  {useClock ? (
+                    <Clock size={15} strokeWidth={1.75} />
+                  ) : (
+                    <Calendar size={15} strokeWidth={1.75} />
+                  )}
+                </span>
+                <span className="quiet-command-label">{item.label}</span>
+                {item.hint && <span className="quiet-command-hint tabular-nums">{item.hint}</span>}
+              </button>
+            );
+          })}
+        </div>
+      )}
 
       {match.trigger === "#" && (
         <div className="quiet-command-group">

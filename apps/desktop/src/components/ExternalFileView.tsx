@@ -13,6 +13,7 @@ import {
   type PageDisplay,
 } from "../settings/pageDisplay";
 import { PageOptionsMenu } from "./PageOptionsMenu";
+import { useDateFormat } from "../settings/dateFormat";
 import { useHideMarkdownTitle } from "../settings/markdownTitle";
 
 interface ExternalFileViewProps {
@@ -42,6 +43,7 @@ export function ExternalFileView({
   onChangeDisplay,
 }: ExternalFileViewProps) {
   const hideMarkdownTitle = useHideMarkdownTitle();
+  const dateFormat = useDateFormat();
   const [doc, setDoc] = useState<ExternalDocument | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   // App-local (never written into the user's file); see settings/pageDisplay.ts.
@@ -149,6 +151,7 @@ export function ExternalFileView({
               hideLeadingHeading={hideMarkdownTitle}
               readOnly
               placeholder=""
+              dateFormat={dateFormat}
               onOpenLink={openLink}
             />
           </>

@@ -9,6 +9,8 @@ import type {
   SyncReport,
   SyncStatus,
 } from "../types";
+import { useDateFormat } from "../settings/dateFormat";
+import { formatTimestamp } from "../utils/format";
 import { ICON_SM, ICON_STROKE } from "../ui/icons";
 
 const PROVIDERS = [
@@ -62,16 +64,13 @@ function emptyConfig(): S3SyncConfig {
   };
 }
 
-function formatSyncTime(ms: number | null): string {
+function formatSyncTime(ms: number | null, dateFormat: string): string {
   if (!ms) return "Never synced";
-  try {
-    return new Date(ms).toLocaleString();
-  } catch {
-    return "Recently";
-  }
+  return formatTimestamp(ms, dateFormat) || "Recently";
 }
 
 export function SyncSettingsSection({ open }: { open: boolean }) {
+  const dateFormat = useDateFormat();
   const [status, setStatus] = useState<SyncStatus | null>(null);
   const [loadFailed, setLoadFailed] = useState(false);
   const [form, setForm] = useState<S3SyncConfig>(emptyConfig);
@@ -329,7 +328,7 @@ export function SyncSettingsSection({ open }: { open: boolean }) {
               {loading
                 ? "Checking local sync configuration and status…"
                 : configured
-                  ? `${status?.syncing ? "Sync in progress · " : ""}Last synced: ${formatSyncTime(status?.last_sync_ms ?? null)} · ${
+                  ? `${status?.syncing ? "Sync in progress · " : ""}Last synced: ${formatSyncTime(status?.last_sync_ms ?? null, dateFormat)} · ${
                       status?.tracked_files ?? 0
                     } files · ${status?.pending_local_changes ?? 0} pending`
                   : "Serverless Log-Structured CAS sync over Cloudflare R2 ($0 egress) or any S3-compatible bucket. Local index lives outside your vault, so iCloud Drive / Syncthing / Git are also safe."}

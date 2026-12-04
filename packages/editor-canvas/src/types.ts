@@ -151,10 +151,12 @@ export interface EditorCanvasProps {
   hideBubbleMenu?: boolean;
   /** Opens links on plain click/tap without requiring Cmd/Ctrl (for touch devices). */
   openLinksOnTap?: boolean;
-  /** Workspace pages available for `@` page mention completion. */
+  /** Workspace pages available for `/link` page picker completion. */
   mentionPages?: MentionPageItem[];
   /** Workspace tags available for inline `#tag` autocomplete. */
   availableTags?: string[];
+  /** User-configured date & time display/input pattern (e.g. `YYYY-MM-DD HH:mm`, `YYMMDD HH:mm`). */
+  dateFormat?: string;
   /**
    * Creates a child page from the `/` slash command (`/page`) and returns its
    * metadata so the editor can insert an internal Markdown link in place.

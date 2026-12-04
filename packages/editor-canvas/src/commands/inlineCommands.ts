@@ -1,7 +1,6 @@
 import type { Editor } from "@tiptap/core";
 import { TextSelection } from "@tiptap/pm/state";
 import {
-  Bell,
   Calendar,
   ChevronRightSquare,
   Clock,
@@ -23,6 +22,7 @@ import {
   TextQuote,
   type LucideIcon,
 } from "lucide-react";
+import { DEFAULT_DATE_FORMAT, formatWithPattern } from "../dateFormat";
 import type { CreatedSubpageResult, MentionPageItem } from "../types";
 import { defaultReminderAttrs } from "../reminders";
 
@@ -123,7 +123,9 @@ export type SlashCommandGroup = "Actions" | "Blocks" | "Media & Views";
 export interface SlashCommandContext {
   editor: Editor;
   range: { from: number; to: number };
+  dateFormat: string;
   onCreateSubpage?: (title?: string) => Promise<CreatedSubpageResult | null> | CreatedSubpageResult | null;
+  onOpenLinkPagePicker?: (range: { from: number; to: number }) => void;
   onPickImage?: () => void;
   onPickFile?: () => void;
   hasMentionPages: boolean;
@@ -200,8 +202,8 @@ export const SLASH_COMMANDS: readonly SlashCommandItem[] = [
     keywords: ["link", "mention", "ref", "page", "链接", "引用页面", "yinyong", "lianjie"],
     Icon: Link2,
     isAvailable: (ctx) => ctx.hasMentionPages,
-    run: ({ editor, range }) => {
-      editor.chain().focus().deleteRange(range).insertContent("@").run();
+    run: ({ range, onOpenLinkPagePicker }) => {
+      onOpenLinkPagePicker?.(range);
     },
   },
   {
@@ -233,8 +235,9 @@ export const SLASH_COMMANDS: readonly SlashCommandItem[] = [
     hint: "/now",
     keywords: ["now", "time", "timestamp", "现在", "时间", "xianzai", "shijian"],
     Icon: Clock,
-    run: ({ editor, range }) => {
-      editor.chain().focus().deleteRange(range).insertContent(`${formatLocalDateTime()} `).run();
+    run: ({ editor, range, dateFormat }) => {
+      const formatted = formatWithPattern(Date.now(), dateFormat || DEFAULT_DATE_FORMAT);
+      editor.chain().focus().deleteRange(range).insertContent(`${formatted} `).run();
     },
   },
   {
@@ -243,7 +246,7 @@ export const SLASH_COMMANDS: readonly SlashCommandItem[] = [
     label: "Reminder",
     hint: "/remind",
     keywords: ["remind", "reminder", "alarm", "timer", "提醒", "闹钟", "tixing"],
-    Icon: Bell,
+    Icon: Clock,
     run: ({ editor, range }) => {
       editor
         .chain()

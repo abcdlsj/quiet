@@ -1504,21 +1504,12 @@
 .quiet-date-popover-row {
   display: flex;
   flex-direction: column;
+  gap: 4px;
 }
 
-.quiet-date-popover-field {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  font-size: 12px;
-  color: var(--ink-secondary);
-}
-
-.quiet-date-popover-field input[type="date"],
-.quiet-date-popover-field input[type="time"] {
-  flex: 1;
-  max-width: 158px;
+.quiet-date-popover-input {
+  width: 100%;
+  box-sizing: border-box;
   height: 28px;
   padding: 0 8px;
   border-radius: 6px;
@@ -1526,39 +1517,49 @@
   background: var(--bg-sidebar);
   color: var(--ink-primary);
   font-family: inherit;
-  font-size: 12px;
+  font-size: 12.5px;
+  outline: none;
+  transition: border-color 120ms ease;
 }
 
-.quiet-date-popover-time-wrap {
+.quiet-date-popover-input:focus {
+  border-color: var(--ink-muted);
+}
+
+.quiet-date-popover-input[aria-invalid="true"] {
+  border-color: var(--callout-caution-bar, #dc2626);
+}
+
+.quiet-date-popover-format-hint {
+  font-size: 10.5px;
+  color: var(--ink-muted);
+  padding-left: 2px;
+}
+
+/* `/link` Page Picker inside InlineCommandMenu */
+.quiet-link-picker-search {
   display: flex;
   align-items: center;
-  gap: 4px;
-  flex: 1;
-  max-width: 158px;
-}
-
-.quiet-date-popover-time-wrap input[type="time"] {
-  max-width: none;
-  min-width: 0;
-}
-
-.quiet-date-popover-clear {
-  width: 24px;
-  height: 24px;
-  flex-shrink: 0;
-  border: none;
-  border-radius: 5px;
-  background: transparent;
+  gap: 6px;
+  padding: 5px 8px;
+  margin-bottom: 4px;
+  border-bottom: 1px solid var(--hairline-subtle);
   color: var(--ink-muted);
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  cursor: pointer;
 }
 
-.quiet-date-popover-clear:hover {
-  background: var(--bg-active);
+.quiet-link-picker-input {
+  flex: 1;
+  min-width: 0;
+  border: none;
+  background: transparent;
   color: var(--ink-primary);
+  font-family: inherit;
+  font-size: 12.5px;
+  outline: none;
+}
+
+.quiet-link-picker-input::placeholder {
+  color: var(--ink-muted);
 }
 
 .quiet-date-popover-toggle {

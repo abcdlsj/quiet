@@ -1,3 +1,11 @@
+import {
+  DEFAULT_DATE_FORMAT,
+  dateOnlyPattern,
+  formatWithPattern,
+  parseWithPattern,
+  patternHasTimeTokens,
+} from "./dateFormat";
+
 export interface MentionDateAttrs {
   /** Local date in `YYYY-MM-DD` format. */
   date: string;
@@ -7,15 +15,23 @@ export interface MentionDateAttrs {
   reminder: boolean;
 }
 
-export interface DateShortcutItem {
-  id: string;
-  label: string;
-  hint: string;
-  attrs: MentionDateAttrs;
-}
+export type DateShortcutItem =
+  | {
+      id: string;
+      kind?: "mentionDate";
+      label: string;
+      hint: string;
+      attrs: MentionDateAttrs;
+    }
+  | {
+      id: string;
+      kind: "timestamp";
+      label: string;
+      hint: string;
+      text: string;
+    };
 
 const TOKEN_RE = /^@\((\d{4})-(\d{2})-(\d{2})(?: (\d{2}):(\d{2}))?( !)?\)$/;
-const MONTHS_SHORT = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
 function pad2(n: number): string {
   return String(n).padStart(2, "0");
@@ -89,28 +105,92 @@ export function computeMentionDateFireMs(attrs: MentionDateAttrs): number {
 }
 
 /**
- * Renders a compact, Notion-style human label for a `mentionDate` pill.
+ * Formats a `mentionDate` pill label using the user's configured `dateFormat`.
+ * Date-only values use `dateOnlyPattern(dateFormat)`; timed values use `dateFormat`.
  */
-export function formatMentionDateLabel(attrs: MentionDateAttrs, now = new Date()): string {
+export function formatMentionDateLabel(
+  attrs: MentionDateAttrs,
+  dateFormat: string = DEFAULT_DATE_FORMAT
+): string {
   const [y, m, d] = attrs.date.split("-").map(Number);
-  const todayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
-  const targetStart = new Date(y, (m || 1) - 1, d || 1).getTime();
-  const diffDays = Math.round((targetStart - todayStart) / 86_400_000);
+  if (!y || !m || !d) return attrs.time ? `${attrs.date} ${attrs.time}` : attrs.date;
 
-  let dateLabel: string;
-  if (diffDays === 0) {
-    dateLabel = "Today";
-  } else if (diffDays === 1) {
-    dateLabel = "Tomorrow";
-  } else if (diffDays === -1) {
-    dateLabel = "Yesterday";
-  } else if (y === now.getFullYear() && m >= 1 && m <= 12) {
-    dateLabel = `${MONTHS_SHORT[m - 1]} ${d}`;
-  } else {
-    dateLabel = attrs.date;
+  if (attrs.time) {
+    const [hh, mm] = attrs.time.split(":").map(Number);
+    const ms = new Date(y, m - 1, d, hh || 0, mm || 0, 0, 0).getTime();
+    if (patternHasTimeTokens(dateFormat)) {
+      return formatWithPattern(ms, dateFormat);
+    }
+    return `${formatWithPattern(ms, dateFormat)} ${attrs.time}`;
   }
 
-  return attrs.time ? `${dateLabel} ${attrs.time}` : dateLabel;
+  const ms = new Date(y, m - 1, d, 0, 0, 0, 0).getTime();
+  return formatWithPattern(ms, dateOnlyPattern(dateFormat));
+}
+
+const EXPLICIT_YMD_RE = /^(\d{4})-(\d{1,2})-(\d{1,2})(?:\s+(\d{1,2}):(\d{2}))?$/;
+const EXPLICIT_MD_RE = /^(\d{1,2})-(\d{1,2})(?:\s+(\d{1,2}):(\d{2}))?$/;
+
+/**
+ * Parses a plain-text date/time string typed by the user, accepting:
+ * 1. The user's active `dateFormat` (with time)
+ * 2. `dateOnlyPattern(dateFormat)` (date-only)
+ * 3. Canonical ISO `YYYY-MM-DD[ HH:mm]`
+ * 4. Short `MM-DD[ HH:mm]` (using `referenceDate`'s year)
+ */
+export function parseMentionDateInput(
+  input: string,
+  dateFormat: string = DEFAULT_DATE_FORMAT,
+  referenceDate: Date = new Date()
+): { date: string; time: string | null } | null {
+  const trimmed = input.trim();
+  if (!trimmed) return null;
+
+  const refMs = referenceDate.getTime();
+
+  // 1. User's full dateFormat (with time tokens)
+  if (patternHasTimeTokens(dateFormat)) {
+    const parsedFull = parseWithPattern(trimmed, dateFormat, refMs);
+    if (parsedFull !== null) {
+      const d = new Date(parsedFull);
+      return { date: formatLocalYmd(d), time: formatLocalHm(d) };
+    }
+  }
+
+  // 2. User's date-only pattern
+  const dateOnly = dateOnlyPattern(dateFormat);
+  const parsedDateOnly = parseWithPattern(trimmed, dateOnly, refMs);
+  if (parsedDateOnly !== null) {
+    const d = new Date(parsedDateOnly);
+    return { date: formatLocalYmd(d), time: null };
+  }
+
+  // 3. Canonical ISO `YYYY-MM-DD[ HH:mm]` or short `MM-DD[ HH:mm]`
+  const ymd = EXPLICIT_YMD_RE.exec(trimmed);
+  const md = !ymd ? EXPLICIT_MD_RE.exec(trimmed) : null;
+  if (ymd || md) {
+    const year = ymd ? Number(ymd[1]) : referenceDate.getFullYear();
+    const month = Number(ymd ? ymd[2] : md![1]);
+    const day = Number(ymd ? ymd[3] : md![2]);
+    if (!isValidYmd(year, month, day)) return null;
+
+    const hhRaw = ymd ? ymd[4] : md![3];
+    const mmRaw = ymd ? ymd[5] : md![4];
+    let timeStr: string | null = null;
+    if (hhRaw !== undefined && mmRaw !== undefined) {
+      const hh = Number(hhRaw);
+      const mm = Number(mmRaw);
+      if (hh < 0 || hh > 23 || mm < 0 || mm > 59) return null;
+      timeStr = `${pad2(hh)}:${mmRaw}`;
+    }
+
+    return {
+      date: `${year}-${pad2(month)}-${pad2(day)}`,
+      time: timeStr,
+    };
+  }
+
+  return null;
 }
 
 /**
@@ -143,45 +223,15 @@ export function reminderAfterMinutes(minutes: number, now = new Date()): Mention
 
 const COUNTDOWN_RE =
   /^(\d{1,3})\s*(m|min|mins|minute|minutes|h|hr|hrs|hour|hours|d|day|days|分钟|分|小时|时|天)$/i;
-const EXPLICIT_YMD_RE = /^(\d{4})-(\d{1,2})-(\d{1,2})(?:\s+(\d{1,2}):(\d{2}))?$/;
-const EXPLICIT_MD_RE = /^(\d{1,2})-(\d{1,2})(?:\s+(\d{1,2}):(\d{2}))?$/;
-
-const DATE_KEYWORDS = [
-  "today",
-  "tomorrow",
-  "yesterday",
-  "remind",
-  "reminder",
-  "timer",
-  "alarm",
-  "date",
-  "今天",
-  "明天",
-  "昨天",
-  "提醒",
-  "闹钟",
-  "日期",
-  "jintian",
-  "mingtian",
-  "tixing",
-];
 
 /**
- * Returns true when an `@` query is clearly targeting a date/reminder rather than a page title.
+ * Builds in-page date, time & reminder shortcut options for the `@` inline menu.
  */
-export function isDateFocusedQuery(query: string): boolean {
-  const q = query.trim().toLowerCase();
-  if (!q) return false;
-  if (COUNTDOWN_RE.test(q) || EXPLICIT_YMD_RE.test(q) || EXPLICIT_MD_RE.test(q)) {
-    return true;
-  }
-  return DATE_KEYWORDS.some((kw) => kw.startsWith(q) || q.startsWith(kw));
-}
-
-/**
- * Builds date & reminder shortcut options for the `@` inline menu.
- */
-export function buildDateShortcuts(query: string, now = new Date()): DateShortcutItem[] {
+export function buildDateShortcuts(
+  query: string,
+  now = new Date(),
+  dateFormat: string = DEFAULT_DATE_FORMAT
+): DateShortcutItem[] {
   const q = query.trim();
   const qLower = q.toLowerCase();
 
@@ -207,51 +257,42 @@ export function buildDateShortcuts(query: string, now = new Date()): DateShortcu
       return [
         {
           id: `countdown-${unitLabel}`,
+          kind: "mentionDate",
           label: `Remind in ${unitLabel}`,
-          hint: formatMentionDateLabel(attrs, now),
+          hint: formatMentionDateLabel(attrs, dateFormat),
           attrs,
         },
       ];
     }
   }
 
-  // 2. Explicit date/time expression: `@2026-12-05`, `@2026-12-05 16:30`, `@12-05`
-  const ymd = EXPLICIT_YMD_RE.exec(q);
-  const md = !ymd ? EXPLICIT_MD_RE.exec(q) : null;
-  if (ymd || md) {
-    const year = ymd ? Number(ymd[1]) : now.getFullYear();
-    const month = Number(ymd ? ymd[2] : md![1]);
-    const day = Number(ymd ? ymd[3] : md![2]);
-    const hhRaw = ymd ? ymd[4] : md![3];
-    const mmRaw = ymd ? ymd[5] : md![4];
-
-    if (isValidYmd(year, month, day)) {
-      const dateStr = `${year}-${pad2(month)}-${pad2(day)}`;
-      let timeStr: string | null = null;
-      if (hhRaw !== undefined && mmRaw !== undefined) {
-        const hh = Number(hhRaw);
-        const mm = Number(mmRaw);
-        if (hh >= 0 && hh <= 23 && mm >= 0 && mm <= 59) {
-          timeStr = `${pad2(hh)}:${mmRaw}`;
-        }
-      }
-      const dateAttrs: MentionDateAttrs = { date: dateStr, time: timeStr, reminder: false };
+  // 2. Explicit date/time expression (matches user's dateFormat or ISO `YYYY-MM-DD[ HH:mm]` / `MM-DD[ HH:mm]`)
+  if (q) {
+    const parsed = parseMentionDateInput(q, dateFormat, now);
+    if (parsed) {
+      const dateAttrs: MentionDateAttrs = {
+        date: parsed.date,
+        time: parsed.time,
+        reminder: false,
+      };
       const remAttrs: MentionDateAttrs = {
-        date: dateStr,
-        time: timeStr ?? "09:00",
+        date: parsed.date,
+        time: parsed.time ?? "09:00",
         reminder: true,
       };
       return [
         {
-          id: `explicit-remind-${dateStr}`,
-          label: `Remind ${formatMentionDateLabel(remAttrs, now)}`,
-          hint: remAttrs.time ?? "09:00",
+          id: `explicit-remind-${parsed.date}`,
+          kind: "mentionDate",
+          label: `Remind ${formatMentionDateLabel(remAttrs, dateFormat)}`,
+          hint: "Reminder",
           attrs: remAttrs,
         },
         {
-          id: `explicit-date-${dateStr}`,
-          label: `Date ${formatMentionDateLabel(dateAttrs, now)}`,
-          hint: dateStr,
+          id: `explicit-date-${parsed.date}`,
+          kind: "mentionDate",
+          label: `Date ${formatMentionDateLabel(dateAttrs, dateFormat)}`,
+          hint: "Date",
           attrs: dateAttrs,
         },
       ];
@@ -265,31 +306,48 @@ export function buildDateShortcuts(query: string, now = new Date()): DateShortcu
   const in30m = reminderAfterMinutes(30, now);
   const in1h = reminderAfterMinutes(60, now);
   const tomorrowMorning: MentionDateAttrs = { date: tomorrowStr, time: "09:00", reminder: true };
+  const nowFormatted = formatWithPattern(now.getTime(), dateFormat);
+
+  const todayAttrs: MentionDateAttrs = { date: todayStr, time: null, reminder: false };
+  const tomorrowAttrs: MentionDateAttrs = { date: tomorrowStr, time: null, reminder: false };
 
   const presets: { item: DateShortcutItem; keywords: string[] }[] = [
     {
       item: {
         id: "today",
+        kind: "mentionDate",
         label: "Today",
-        hint: todayStr,
-        attrs: { date: todayStr, time: null, reminder: false },
+        hint: formatMentionDateLabel(todayAttrs, dateFormat),
+        attrs: todayAttrs,
       },
       keywords: ["today", "date", "今天", "日期", "jintian"],
     },
     {
       item: {
+        id: "now",
+        kind: "timestamp",
+        label: "Now",
+        hint: nowFormatted,
+        text: nowFormatted,
+      },
+      keywords: ["now", "time", "timestamp", "现在", "时间", "xianzai", "shijian"],
+    },
+    {
+      item: {
         id: "tomorrow",
+        kind: "mentionDate",
         label: "Tomorrow",
-        hint: tomorrowStr,
-        attrs: { date: tomorrowStr, time: null, reminder: false },
+        hint: formatMentionDateLabel(tomorrowAttrs, dateFormat),
+        attrs: tomorrowAttrs,
       },
       keywords: ["tomorrow", "date", "明天", "mingtian"],
     },
     {
       item: {
         id: "remind-30m",
+        kind: "mentionDate",
         label: "Remind in 30m",
-        hint: in30m.time ?? "",
+        hint: formatMentionDateLabel(in30m, dateFormat),
         attrs: in30m,
       },
       keywords: ["remind", "reminder", "30m", "timer", "alarm", "提醒", "闹钟", "tixing"],
@@ -297,8 +355,9 @@ export function buildDateShortcuts(query: string, now = new Date()): DateShortcu
     {
       item: {
         id: "remind-1h",
+        kind: "mentionDate",
         label: "Remind in 1h",
-        hint: in1h.time ?? "",
+        hint: formatMentionDateLabel(in1h, dateFormat),
         attrs: in1h,
       },
       keywords: ["remind", "reminder", "1h", "timer", "alarm", "提醒", "闹钟", "tixing"],
@@ -306,8 +365,9 @@ export function buildDateShortcuts(query: string, now = new Date()): DateShortcu
     {
       item: {
         id: "remind-tomorrow",
+        kind: "mentionDate",
         label: "Tomorrow 09:00",
-        hint: "Reminder",
+        hint: formatMentionDateLabel(tomorrowMorning, dateFormat),
         attrs: tomorrowMorning,
       },
       keywords: ["tomorrow", "remind", "reminder", "明天", "提醒", "mingtian", "tixing"],
@@ -315,8 +375,7 @@ export function buildDateShortcuts(query: string, now = new Date()): DateShortcu
   ];
 
   if (!qLower) {
-    // Compact set when `@` has no query yet
-    return presets.slice(0, 4).map((p) => p.item);
+    return presets.map((p) => p.item);
   }
 
   return presets

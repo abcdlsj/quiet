@@ -524,6 +524,7 @@ export function StreamTimeline({
                       markdown={draft}
                       compact
                       autoFocus
+                      dateFormat={dateFormat}
                       placeholder="Write a thought..."
                       onChange={(nextMd) => {
                         draftRef.current = nextMd;
@@ -834,6 +835,7 @@ export function StreamTimeline({
                           }
                           mentionPages={mentionPages}
                           availableTags={availableTags}
+                          dateFormat={dateFormat}
                           onHandleReady={(h) => {
                             inlineEditHandleRef.current = h;
                           }}
@@ -864,6 +866,7 @@ export function StreamTimeline({
                           }
                           mentionPages={mentionPages}
                           availableTags={availableTags}
+                          dateFormat={dateFormat}
                           onHandleReady={(h) => {
                             inlineEditHandleRef.current = h;
                           }}

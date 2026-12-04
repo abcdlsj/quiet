@@ -14,6 +14,7 @@ import { common, createLowlight } from "lowlight";
 import { ImageLightbox } from "./components/ImageLightbox";
 import { InlineCommandMenu } from "./components/InlineCommandMenu";
 import { SelectionBubbleMenu } from "./components/SelectionBubbleMenu";
+import { DEFAULT_DATE_FORMAT, EditorDateFormatContext } from "./dateFormat";
 import {
   AttachmentExtension,
   formatByteSize,
@@ -175,10 +176,12 @@ export function EditorCanvas({
   openLinksOnTap = false,
   mentionPages = [],
   availableTags = [],
+  dateFormat = DEFAULT_DATE_FORMAT,
   onCreateSubpage,
   onEditorReady,
   onHandleReady,
 }: EditorCanvasProps) {
+  const resolvedDateFormat = dateFormat || DEFAULT_DATE_FORMAT;
   const [lightbox, setLightbox] = useState<{ src: string; alt: string } | null>(
     null
   );
@@ -910,12 +913,13 @@ export function EditorCanvas({
   }, [imeController]);
 
   return (
-    <div
-      ref={rootRef}
-      className={`quiet-editor-root ${readOnly ? "quiet-editor-root--readonly" : ""} ${
-        compact ? "quiet-editor-root--compact" : ""
-      } ${linkArmed ? "quiet-editor-root--link-armed" : ""}`}
-    >
+    <EditorDateFormatContext.Provider value={resolvedDateFormat}>
+      <div
+        ref={rootRef}
+        className={`quiet-editor-root ${readOnly ? "quiet-editor-root--readonly" : ""} ${
+          compact ? "quiet-editor-root--compact" : ""
+        } ${linkArmed ? "quiet-editor-root--link-armed" : ""}`}
+      >
       {uploadingCount > 0 && (
         <div className="quiet-upload-pill tabular-nums">
           Saving {uploadingCount} {uploadingCount === 1 ? "file" : "files"} to assets/…
@@ -993,6 +997,7 @@ export function EditorCanvas({
         alt={lightbox?.alt ?? ""}
         onClose={() => setLightbox(null)}
       />
-    </div>
+      </div>
+    </EditorDateFormatContext.Provider>
   );
 }

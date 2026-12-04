@@ -4,12 +4,10 @@ import {
   DEFAULT_DATE_FORMAT,
   dateOnlyPattern,
   formatWithPattern,
-  fromDatetimeLocalValue,
   isDateFormatPreset,
   loadDateFormat,
   parseWithPattern,
   saveDateFormat,
-  toDatetimeLocalValue,
 } from "./dateFormat";
 
 function memoryStorage(initial: Record<string, string> = {}) {
@@ -36,14 +34,6 @@ describe("date format setting", () => {
   it("derives date-only patterns cleanly", () => {
     expect(dateOnlyPattern("YYMMDD HH:mm")).toBe("YYMMDD");
     expect(dateOnlyPattern("YYYY-MM-DD HH:mm")).toBe("YYYY-MM-DD");
-  });
-
-  it("round-trips datetime-local values", () => {
-    const localVal = toDatetimeLocalValue(sample);
-    expect(localVal).toBe("2026-11-27T09:05");
-    const ms = fromDatetimeLocalValue(localVal);
-    expect(ms).toBe(new Date(2026, 10, 27, 9, 5, 0, 0).getTime());
-    expect(fromDatetimeLocalValue("not-a-date")).toBeNull();
   });
 
   it("parses user-typed dates matching their configured format", () => {

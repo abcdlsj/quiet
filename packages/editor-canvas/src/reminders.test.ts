@@ -4,7 +4,7 @@ import {
   computeMentionDateFireMs,
   formatMentionDateLabel,
   formatMentionDateToken,
-  isDateFocusedQuery,
+  parseMentionDateInput,
   parseMentionDateToken,
 } from "./reminders";
 
@@ -50,55 +50,100 @@ describe("reminders helpers", () => {
     );
   });
 
-  it("formats friendly labels relative to now", () => {
-    const now = new Date(2026, 11, 4, 10, 0, 0); // 2026-12-04 10:00
-    expect(formatMentionDateLabel({ date: "2026-12-04", time: null, reminder: false }, now)).toBe(
-      "Today"
-    );
-    expect(formatMentionDateLabel({ date: "2026-12-04", time: "16:30", reminder: true }, now)).toBe(
-      "Today 16:30"
-    );
-    expect(formatMentionDateLabel({ date: "2026-12-05", time: null, reminder: false }, now)).toBe(
-      "Tomorrow"
-    );
-    expect(formatMentionDateLabel({ date: "2026-12-03", time: null, reminder: false }, now)).toBe(
-      "Yesterday"
-    );
-    expect(formatMentionDateLabel({ date: "2026-12-20", time: null, reminder: false }, now)).toBe(
-      "Dec 20"
-    );
-    expect(formatMentionDateLabel({ date: "2027-01-10", time: "08:00", reminder: true }, now)).toBe(
-      "2027-01-10 08:00"
-    );
+  it("formats labels strictly using the user's configured dateFormat", () => {
+    expect(
+      formatMentionDateLabel({ date: "2026-12-04", time: null, reminder: false }, "YYYY-MM-DD HH:mm")
+    ).toBe("2026-12-04");
+    expect(
+      formatMentionDateLabel({ date: "2026-12-04", time: "16:30", reminder: true }, "YYYY-MM-DD HH:mm")
+    ).toBe("2026-12-04 16:30");
+    expect(
+      formatMentionDateLabel({ date: "2026-12-04", time: null, reminder: false }, "YYMMDD HH:mm")
+    ).toBe("261204");
+    expect(
+      formatMentionDateLabel({ date: "2026-12-04", time: "16:30", reminder: true }, "YYMMDD HH:mm")
+    ).toBe("261204 16:30");
+    expect(
+      formatMentionDateLabel(
+        { date: "2026-12-20", time: "08:00", reminder: true },
+        "MMM DD, YYYY, HH:mm"
+      )
+    ).toBe("Dec 20, 2026, 08:00");
+    expect(
+      formatMentionDateLabel({ date: "2027-01-10", time: "08:00", reminder: true }, "YYYY/MM/DD")
+    ).toBe("2027/01/10 08:00");
+  });
+
+  it("parses plain-text date inputs in user dateFormat as well as ISO fallback", () => {
+    const ref = new Date(2026, 11, 4, 14, 10, 0);
+    expect(parseMentionDateInput("261209 16:30", "YYMMDD HH:mm", ref)).toEqual({
+      date: "2026-12-09",
+      time: "16:30",
+    });
+    expect(parseMentionDateInput("261209", "YYMMDD HH:mm", ref)).toEqual({
+      date: "2026-12-09",
+      time: null,
+    });
+    expect(parseMentionDateInput("2026-12-09 16:30", "YYMMDD HH:mm", ref)).toEqual({
+      date: "2026-12-09",
+      time: "16:30",
+    });
+    expect(parseMentionDateInput("12-09", "YYYY-MM-DD HH:mm", ref)).toEqual({
+      date: "2026-12-09",
+      time: null,
+    });
+    expect(parseMentionDateInput("2026-02-30", "YYYY-MM-DD HH:mm", ref)).toBeNull();
+    expect(parseMentionDateInput("not-a-date", "YYMMDD HH:mm", ref)).toBeNull();
   });
 
   it("resolves countdowns like @30m, @2h, @15分钟 to absolute reminder timestamps", () => {
     const now = new Date(2026, 11, 4, 14, 10, 0); // 2026-12-04 14:10
-    expect(isDateFocusedQuery("30m")).toBe(true);
-    expect(isDateFocusedQuery("2h")).toBe(true);
-    expect(isDateFocusedQuery("Architecture")).toBe(false);
 
-    const m30 = buildDateShortcuts("30m", now);
+    const m30 = buildDateShortcuts("30m", now, "YYMMDD HH:mm");
     expect(m30).toHaveLength(1);
-    expect(m30[0].attrs).toEqual({ date: "2026-12-04", time: "14:40", reminder: true });
+    expect(m30[0].kind).toBe("mentionDate");
+    if (m30[0].kind === "mentionDate") {
+      expect(m30[0].attrs).toEqual({ date: "2026-12-04", time: "14:40", reminder: true });
+      expect(m30[0].hint).toBe("261204 14:40");
+    }
 
-    const h2 = buildDateShortcuts("2h", now);
+    const h2 = buildDateShortcuts("2h", now, "YYYY-MM-DD HH:mm");
     expect(h2).toHaveLength(1);
-    expect(h2[0].attrs).toEqual({ date: "2026-12-04", time: "16:10", reminder: true });
+    if (h2[0].kind === "mentionDate" && m30[0].kind === "mentionDate") {
+      expect(h2[0].attrs).toEqual({ date: "2026-12-04", time: "16:10", reminder: true });
+      expect(computeMentionDateFireMs(h2[0].attrs)).toBeGreaterThan(
+        computeMentionDateFireMs(m30[0].attrs)
+      );
+    }
 
     const zh = buildDateShortcuts("15分钟", now);
-    expect(zh[0].attrs).toEqual({ date: "2026-12-04", time: "14:25", reminder: true });
-
-    expect(computeMentionDateFireMs(h2[0].attrs)).toBeGreaterThan(
-      computeMentionDateFireMs(m30[0].attrs)
-    );
+    if (zh[0].kind === "mentionDate") {
+      expect(zh[0].attrs).toEqual({ date: "2026-12-04", time: "14:25", reminder: true });
+    }
   });
 
-  it("resolves explicit dates like @2026-12-09 16:30 into reminder & date items", () => {
+  it("resolves explicit dates in both ISO and user's configured dateFormat", () => {
     const now = new Date(2026, 11, 4, 14, 10, 0);
-    const items = buildDateShortcuts("2026-12-09 16:30", now);
-    expect(items).toHaveLength(2);
-    expect(items[0].attrs).toEqual({ date: "2026-12-09", time: "16:30", reminder: true });
-    expect(items[1].attrs).toEqual({ date: "2026-12-09", time: "16:30", reminder: false });
+    const isoItems = buildDateShortcuts("2026-12-09 16:30", now, "YYYY-MM-DD HH:mm");
+    expect(isoItems).toHaveLength(2);
+    if (isoItems[0].kind === "mentionDate" && isoItems[1].kind === "mentionDate") {
+      expect(isoItems[0].attrs).toEqual({ date: "2026-12-09", time: "16:30", reminder: true });
+      expect(isoItems[1].attrs).toEqual({ date: "2026-12-09", time: "16:30", reminder: false });
+    }
+
+    const compactItems = buildDateShortcuts("261209 16:30", now, "YYMMDD HH:mm");
+    expect(compactItems).toHaveLength(2);
+    expect(compactItems[0].label).toBe("Remind 261209 16:30");
+    expect(compactItems[1].label).toBe("Date 261209 16:30");
+  });
+
+  it("includes @now timestamp preset formatted with user's dateFormat", () => {
+    const now = new Date(2026, 11, 4, 14, 10, 0);
+    const items = buildDateShortcuts("now", now, "YYMMDD HH:mm");
+    expect(items).toHaveLength(1);
+    expect(items[0].kind).toBe("timestamp");
+    if (items[0].kind === "timestamp") {
+      expect(items[0].text).toBe("261204 14:10");
+    }
   });
 });
