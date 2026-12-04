@@ -51,6 +51,11 @@
   <img src="docs/screenshots/heatmap-light.jpg" width="840" alt="Quiet Thread timeline with the activity heatmap open">
 </p>
 
+<p align="center">
+  <img src="docs/screenshots/demo.gif" width="960" alt="Quiet demo: capture in Thread, link a page, plain-text reminder, search">
+</p>
+
+
 > Screenshots use a curated public-domain sample workspace — Lu Xun's 《呐喊》 (1923), Jane Austen's *Pride and Prejudice* (1813), and Natsume Sōseki's 《吾輩は猫である》 (1905) in the multilingual typography preview — captured via `apps/desktop/scripts/ui-harness` and the iOS Simulator (zero real user data). Fresh installs start cleanly with just two deletable guides (a Welcome note and a Markdown reference), which are automatically pruned if untouched when you pair with an existing desktop vault.
 
 ---

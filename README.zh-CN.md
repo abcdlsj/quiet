@@ -51,6 +51,11 @@
   <img src="docs/screenshots/heatmap-light.jpg" width="840" alt="Quiet Thread 随笔流与年度活跃度热力图">
 </p>
 
+<p align="center">
+  <img src="docs/screenshots/demo.gif" width="960" alt="Quiet demo: capture in Thread, link a page, plain-text reminder, search">
+</p>
+
+
 > 截图来自示例工作区：页面正文取自公有领域作品——鲁迅《呐喊》（1923）、简·奥斯汀《傲慢与偏见》（1813），排版预览同时展示中 / 英 / 日三语（含夏目漱石《吾輩は猫である》），不含任何真实数据。新用户首次安装仅自带两篇看完可删的引导文档（欢迎说明 + Markdown 格式参考），未修改时扫码配对桌面端也会自动清理，不会污染 Mac 笔记库。
 
 ---
