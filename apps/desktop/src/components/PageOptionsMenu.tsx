@@ -6,6 +6,7 @@ import { useFocusOnOpen } from "../state/useFocusOnOpen";
 import {
   PAGE_FONTS,
   PAGE_FONT_LABELS,
+  PAGE_FONT_SHORT_LABELS,
   PAGE_WIDTHS,
   PAGE_WIDTH_LABELS,
   pageFontStack,
@@ -121,6 +122,8 @@ export function PageOptionsMenu({
                   type="button"
                   role="radio"
                   aria-checked={selected}
+                  aria-label={PAGE_FONT_LABELS[font]}
+                  title={PAGE_FONT_LABELS[font]}
                   className={`page-font-tile ${selected ? "page-font-tile--active" : ""}`}
                   onClick={() => onChange({ ...display, font })}
                 >
@@ -131,7 +134,7 @@ export function PageOptionsMenu({
                   >
                     Ag
                   </span>
-                  <span className="page-font-name">{PAGE_FONT_LABELS[font]}</span>
+                  <span className="page-font-name">{PAGE_FONT_SHORT_LABELS[font]}</span>
                 </button>
               );
             })}

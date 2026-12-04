@@ -1391,14 +1391,20 @@ kbd {
 }
 
 .page-font-sample {
+  height: 26px;
+  display: flex;
+  align-items: center;
   font-size: 20px;
-  line-height: 26px;
+  font-size-adjust: 0.5;
+  line-height: 1;
   font-weight: 500;
 }
 
 .page-font-name {
   font-size: var(--text-micro);
   line-height: var(--leading-micro);
+  height: var(--leading-micro);
+  white-space: nowrap;
 }
 
 .page-width-segmented {

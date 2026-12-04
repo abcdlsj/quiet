@@ -52,6 +52,14 @@ export const PAGE_FONT_LABELS: Record<PageFont, string> = {
   serif: "Serif (Songti)",
 };
 
+/** Compact labels shown inside the 4-column font tile grid to prevent 2-line wrapping. */
+export const PAGE_FONT_SHORT_LABELS: Record<PageFont, string> = {
+  default: "Default",
+  system: "System",
+  space: "Grotesk",
+  serif: "Serif",
+};
+
 export const PAGE_WIDTH_LABELS: Record<PageWidth, string> = {
   default: "Default",
   wide: "Wide",
