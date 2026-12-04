@@ -11,16 +11,18 @@ describe("PageOptionsMenu", () => {
     font: "default" as const,
     width: "default" as const,
     showSubpages: "default" as const,
+    showLinkedReferences: "default" as const,
     showOutline: false,
   };
 
-  it("opens from the ⋯ button and reports font, width, subpages, and outline changes", () => {
+  it("opens from the ⋯ button and reports font, width, subpages, linked references, and outline changes", () => {
     const onChange = vi.fn();
     render(
       <PageOptionsMenu
         display={base}
         onChange={onChange}
         showSubpagesToggle
+        showLinkedReferencesToggle
         showOutlineToggle
       />
     );
@@ -45,6 +47,14 @@ describe("PageOptionsMenu", () => {
     expect(onChange).toHaveBeenLastCalledWith({ ...base, showSubpages: false });
     fireEvent.click(subpages.getByRole("radio", { name: "Show" }));
     expect(onChange).toHaveBeenLastCalledWith({ ...base, showSubpages: true });
+    const linkedRefs = within(screen.getByRole("radiogroup", { name: "Linked references" }));
+    expect(linkedRefs.getByRole("radio", { name: "Default" }).getAttribute("aria-checked")).toBe(
+      "true"
+    );
+    fireEvent.click(linkedRefs.getByRole("radio", { name: "Hide" }));
+    expect(onChange).toHaveBeenLastCalledWith({ ...base, showLinkedReferences: false });
+    fireEvent.click(linkedRefs.getByRole("radio", { name: "Show" }));
+    expect(onChange).toHaveBeenLastCalledWith({ ...base, showLinkedReferences: true });
     fireEvent.click(screen.getByRole("switch", { name: "Floating outline" }));
     expect(onChange).toHaveBeenLastCalledWith({ ...base, showOutline: true });
   });

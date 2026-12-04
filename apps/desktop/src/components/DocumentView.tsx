@@ -40,6 +40,7 @@ import { PageProperties } from "./PageProperties";
 import {
   pageDisplayFromMeta,
   pageFontStack,
+  resolveShowLinkedReferences,
   resolveShowSubpages,
   type PageDisplay,
 } from "../settings/pageDisplay";
@@ -50,6 +51,7 @@ import { useDateFormat } from "../settings/dateFormat";
 import { useMetadataVisibility } from "../settings/metadataVisibility";
 import { useHideMarkdownTitle } from "../settings/markdownTitle";
 import { useShowSubpages } from "../settings/showSubpages";
+import { useShowLinkedReferences } from "../settings/showLinkedReferences";
 
 interface DocumentViewProps {
   detail: DocumentDetail | null;
@@ -145,6 +147,7 @@ export function DocumentView({
   const metadataVisibility = useMetadataVisibility();
   const hideMarkdownTitle = useHideMarkdownTitle();
   const globalShowSubpages = useShowSubpages();
+  const globalShowLinkedReferences = useShowLinkedReferences();
   // Shown immediately while the frontmatter write is in flight.
   const [pendingDisplay, setPendingDisplay] = useState<{ id: string; display: PageDisplay } | null>(
     null
@@ -381,6 +384,7 @@ export function DocumentView({
                   onChange={changeDisplay}
                   showWidth={false}
                   showSubpagesToggle={record.kind === "page" && children.length > 0}
+                  showLinkedReferencesToggle={backlinks.length > 0}
                   showOutlineToggle={false}
                   onOpenVersionHistory={
                     onOpenVersionHistory
@@ -490,6 +494,7 @@ export function DocumentView({
           }
           mentionPages={mentionPages}
           availableTags={availableTags}
+          dateFormat={dateFormat}
           onCreateSubpage={
             !readOnly && record.kind === "page" && onCreateInlineSubpage
               ? (title) => onCreateInlineSubpage(record.id, title)
@@ -516,7 +521,8 @@ export function DocumentView({
           )}
 
         {/* Restrained collapsible backlinks footer (DESIGN.md §3.3) */}
-        {backlinks.length > 0 && (
+        {resolveShowLinkedReferences(display.showLinkedReferences, globalShowLinkedReferences) &&
+          backlinks.length > 0 && (
           <section className="doc-backlinks" aria-label="Linked references">
             <button
               type="button"

@@ -14,14 +14,17 @@ export const PAGE_FONTS = ["default", "system", "space", "serif"] as const;
 export const PAGE_WIDTHS = ["default", "wide", "full"] as const;
 export type PageFont = (typeof PAGE_FONTS)[number];
 export type PageWidth = (typeof PAGE_WIDTHS)[number];
-/** Tri-state per-page subpages override: `"default"` inherits global Settings. */
+/** Tri-state per-page section override: `"default"` inherits global Settings. */
 export type PageSubpagesSetting = "default" | boolean;
+export type PageLinkedReferencesSetting = "default" | boolean;
 
 export interface PageDisplay {
   font: PageFont;
   width: PageWidth;
   /** Whether the bottom Subpages section is shown (`"default"` follows global Settings). */
   showSubpages: PageSubpagesSetting;
+  /** Whether the bottom Linked References section is shown (`"default"` follows global Settings). */
+  showLinkedReferences: PageLinkedReferencesSetting;
   /** Whether the floating indented heading outline (TOC) is shown (defaults to `false`). */
   showOutline: boolean;
 }
@@ -30,6 +33,7 @@ export const DEFAULT_PAGE_DISPLAY: PageDisplay = {
   font: "default",
   width: "default",
   showSubpages: "default",
+  showLinkedReferences: "default",
   showOutline: false,
 };
 
@@ -37,11 +41,13 @@ export const DEFAULT_PAGE_DISPLAY: PageDisplay = {
 export const PAGE_FONT_KEY = "page_font";
 export const PAGE_WIDTH_KEY = "page_width";
 export const PAGE_SUBPAGES_KEY = "page_subpages";
+export const PAGE_LINKED_REFERENCES_KEY = "page_linked_references";
 export const PAGE_OUTLINE_KEY = "page_outline";
 export const PAGE_DISPLAY_KEYS: readonly string[] = [
   PAGE_FONT_KEY,
   PAGE_WIDTH_KEY,
   PAGE_SUBPAGES_KEY,
+  PAGE_LINKED_REFERENCES_KEY,
   PAGE_OUTLINE_KEY,
 ];
 
@@ -90,10 +96,17 @@ export function sanitizePageDisplay(input: unknown): PageDisplay {
       : raw.showSubpages === false
         ? false
         : "default";
+  const showLinkedReferences: PageLinkedReferencesSetting =
+    raw.showLinkedReferences === true
+      ? true
+      : raw.showLinkedReferences === false
+        ? false
+        : "default";
   return {
     font: oneOf(PAGE_FONTS, raw.font),
     width: oneOf(PAGE_WIDTHS, raw.width),
     showSubpages,
+    showLinkedReferences,
     showOutline: raw.showOutline === true,
   };
 }
@@ -101,6 +114,14 @@ export function sanitizePageDisplay(input: unknown): PageDisplay {
 /** Resolves effective subpages visibility: per-page explicit > global default. */
 export function resolveShowSubpages(
   pageSetting: PageSubpagesSetting,
+  globalDefault: boolean
+): boolean {
+  return pageSetting === "default" ? globalDefault : pageSetting;
+}
+
+/** Resolves effective linked references visibility: per-page explicit > global default. */
+export function resolveShowLinkedReferences(
+  pageSetting: PageLinkedReferencesSetting,
   globalDefault: boolean
 ): boolean {
   return pageSetting === "default" ? globalDefault : pageSetting;
@@ -119,6 +140,7 @@ export function pageDisplayFromMeta(metaJson: string | null | undefined): PageDi
     font: obj[PAGE_FONT_KEY],
     width: obj[PAGE_WIDTH_KEY],
     showSubpages: obj[PAGE_SUBPAGES_KEY],
+    showLinkedReferences: obj[PAGE_LINKED_REFERENCES_KEY],
     showOutline: obj[PAGE_OUTLINE_KEY],
   });
 }
@@ -132,6 +154,8 @@ export function pageDisplayToFields(
     [PAGE_FONT_KEY]: d.font === "default" ? null : d.font,
     [PAGE_WIDTH_KEY]: d.width === "default" ? null : d.width,
     [PAGE_SUBPAGES_KEY]: d.showSubpages === "default" ? null : d.showSubpages,
+    [PAGE_LINKED_REFERENCES_KEY]:
+      d.showLinkedReferences === "default" ? null : d.showLinkedReferences,
     [PAGE_OUTLINE_KEY]: d.showOutline ? true : null,
   };
 }
@@ -178,6 +202,7 @@ export function saveExternalPageDisplay(
     d.font !== "default" ||
     d.width !== "default" ||
     d.showSubpages !== "default" ||
+    d.showLinkedReferences !== "default" ||
     d.showOutline
   ) {
     map[path] = d;

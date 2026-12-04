@@ -115,6 +115,11 @@ import {
   loadShowSubpages,
   saveShowSubpages,
 } from "./settings/showSubpages";
+import {
+  ShowLinkedReferencesContext,
+  loadShowLinkedReferences,
+  saveShowLinkedReferences,
+} from "./settings/showLinkedReferences";
 import { loadViewMode, type ListViewMode } from "./utils/viewMode";
 
 const FIRST_PAINT_STREAM_LIMIT = 60;
@@ -204,6 +209,9 @@ export function App() {
   const [tabsEnabled, setTabsEnabled] = useState<boolean>(loadTabsEnabled);
   const [hideMarkdownTitle, setHideMarkdownTitle] = useState<boolean>(loadHideMarkdownTitle);
   const [showSubpages, setShowSubpages] = useState<boolean>(loadShowSubpages);
+  const [showLinkedReferences, setShowLinkedReferences] = useState<boolean>(
+    loadShowLinkedReferences
+  );
   const [startupPage, setStartupPage] = useState<StartupPageSetting>(loadLastStartupPage);
   const [streamViewMode, setStreamViewMode] = useState<ListViewMode>(() => loadViewMode("stream"));
   const [pendingDelete, setPendingDelete] = useState<{
@@ -395,6 +403,10 @@ export function App() {
   useEffect(() => {
     saveShowSubpages(showSubpages);
   }, [showSubpages]);
+
+  useEffect(() => {
+    saveShowLinkedReferences(showLinkedReferences);
+  }, [showLinkedReferences]);
 
   // Keep external file display options synced with the active external path.
   useEffect(() => {
@@ -1799,6 +1811,7 @@ export function App() {
       <MetadataVisibilityContext.Provider value={metadataVisibility}>
       <HideMarkdownTitleContext.Provider value={hideMarkdownTitle}>
       <ShowSubpagesContext.Provider value={showSubpages}>
+      <ShowLinkedReferencesContext.Provider value={showLinkedReferences}>
       <div className="app-shell">
         <div ref={themeFadeRef} className="theme-fade" aria-hidden="true" />
         {/* Left edge hover trigger for Notion Peek Sidebar when collapsed */}
@@ -1959,6 +1972,7 @@ export function App() {
                       showSubpagesToggle={
                         activeDoc.record.kind === "page" && activeDoc.children.length > 0
                       }
+                      showLinkedReferencesToggle={activeDoc.backlinks.length > 0}
                       showOutlineToggle
                       onOpenVersionHistory={() =>
                         setVersionHistoryTarget({
@@ -2168,6 +2182,7 @@ export function App() {
           tabsEnabled={tabsEnabled}
           hideMarkdownTitle={hideMarkdownTitle}
           showSubpages={showSubpages}
+          showLinkedReferences={showLinkedReferences}
           startupPage={startupPage}
           pageTree={pageTree}
           onChangeTheme={changeTheme}
@@ -2178,6 +2193,7 @@ export function App() {
           onChangeTabsEnabled={handleChangeTabsEnabled}
           onChangeHideMarkdownTitle={setHideMarkdownTitle}
           onChangeShowSubpages={setShowSubpages}
+          onChangeShowLinkedReferences={setShowLinkedReferences}
           onChangeStartupPage={handleChangeStartupPage}
           onClose={() => setSettingsOpen(false)}
           updateStatus={updateStatus}
@@ -2287,6 +2303,7 @@ export function App() {
           </div>
         )}
       </div>
+      </ShowLinkedReferencesContext.Provider>
       </ShowSubpagesContext.Provider>
       </HideMarkdownTitleContext.Provider>
       </MetadataVisibilityContext.Provider>

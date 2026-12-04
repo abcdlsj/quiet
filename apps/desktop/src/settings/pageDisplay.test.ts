@@ -6,6 +6,7 @@ import {
   pageDisplayFromMeta,
   pageDisplayToFields,
   pageFontStack,
+  resolveShowLinkedReferences,
   resolveShowSubpages,
   saveExternalPageDisplay,
   sanitizePageDisplay,
@@ -29,6 +30,7 @@ describe("page display options", () => {
           page_font: "space",
           page_width: "wide",
           page_subpages: false,
+          page_linked_references: false,
           page_outline: true,
         })
       )
@@ -36,30 +38,38 @@ describe("page display options", () => {
       font: "space",
       width: "wide",
       showSubpages: false,
+      showLinkedReferences: false,
       showOutline: true,
     });
     expect(pageDisplayFromMeta(JSON.stringify({ page_font: "Comic", page_width: 3 }))).toEqual({
       font: "default",
       width: "default",
       showSubpages: "default",
+      showLinkedReferences: "default",
       showOutline: false,
     });
     expect(pageDisplayFromMeta("not json")).toEqual({
       font: "default",
       width: "default",
       showSubpages: "default",
+      showLinkedReferences: "default",
       showOutline: false,
     });
     expect(sanitizePageDisplay({ font: " Space ", width: "Full" })).toEqual({
       font: "space",
       width: "full",
       showSubpages: "default",
+      showLinkedReferences: "default",
       showOutline: false,
     });
     expect(resolveShowSubpages("default", true)).toBe(true);
     expect(resolveShowSubpages("default", false)).toBe(false);
     expect(resolveShowSubpages(true, false)).toBe(true);
     expect(resolveShowSubpages(false, true)).toBe(false);
+    expect(resolveShowLinkedReferences("default", true)).toBe(true);
+    expect(resolveShowLinkedReferences("default", false)).toBe(false);
+    expect(resolveShowLinkedReferences(true, false)).toBe(true);
+    expect(resolveShowLinkedReferences(false, true)).toBe(false);
   });
 
   it("writes defaults as key removals so untouched pages keep clean frontmatter", () => {
@@ -68,12 +78,14 @@ describe("page display options", () => {
         font: "default",
         width: "default",
         showSubpages: "default",
+        showLinkedReferences: "default",
         showOutline: false,
       })
     ).toEqual({
       page_font: null,
       page_width: null,
       page_subpages: null,
+      page_linked_references: null,
       page_outline: null,
     });
     expect(
@@ -81,12 +93,14 @@ describe("page display options", () => {
         font: "space",
         width: "full",
         showSubpages: false,
+        showLinkedReferences: false,
         showOutline: true,
       })
     ).toEqual({
       page_font: "space",
       page_width: "full",
       page_subpages: false,
+      page_linked_references: false,
       page_outline: true,
     });
     expect(
@@ -94,12 +108,14 @@ describe("page display options", () => {
         font: "default",
         width: "default",
         showSubpages: true,
+        showLinkedReferences: true,
         showOutline: false,
       })
     ).toEqual({
       page_font: null,
       page_width: null,
       page_subpages: true,
+      page_linked_references: true,
       page_outline: null,
     });
   });
@@ -119,25 +135,39 @@ describe("page display options", () => {
     const storage = memoryStorage();
     saveExternalPageDisplay(
       "/a.md",
-      { font: "space", width: "wide", showSubpages: "default", showOutline: false },
+      {
+        font: "space",
+        width: "wide",
+        showSubpages: "default",
+        showLinkedReferences: "default",
+        showOutline: false,
+      },
       storage
     );
     expect(loadExternalPageDisplay("/a.md", storage)).toEqual({
       font: "space",
       width: "wide",
       showSubpages: "default",
+      showLinkedReferences: "default",
       showOutline: false,
     });
     expect(loadExternalPageDisplay("/b.md", storage)).toEqual({
       font: "default",
       width: "default",
       showSubpages: "default",
+      showLinkedReferences: "default",
       showOutline: false,
     });
 
     saveExternalPageDisplay(
       "/a.md",
-      { font: "default", width: "default", showSubpages: "default", showOutline: false },
+      {
+        font: "default",
+        width: "default",
+        showSubpages: "default",
+        showLinkedReferences: "default",
+        showOutline: false,
+      },
       storage
     );
     expect(JSON.parse(storage.getItem(EXTERNAL_DISPLAY_STORAGE_KEY)!)).toEqual({});
@@ -145,7 +175,13 @@ describe("page display options", () => {
     for (let i = 0; i <= EXTERNAL_DISPLAY_MAX_ENTRIES; i += 1) {
       saveExternalPageDisplay(
         `/f${i}.md`,
-        { font: "space", width: "default", showSubpages: "default", showOutline: false },
+        {
+          font: "space",
+          width: "default",
+          showSubpages: "default",
+          showLinkedReferences: "default",
+          showOutline: false,
+        },
         storage
       );
     }
@@ -156,6 +192,7 @@ describe("page display options", () => {
       font: "space",
       width: "default",
       showSubpages: "default",
+      showLinkedReferences: "default",
       showOutline: false,
     });
   });

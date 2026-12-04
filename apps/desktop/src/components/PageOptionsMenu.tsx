@@ -23,6 +23,8 @@ interface PageOptionsMenuProps {
   showWidth?: boolean;
   /** Show the Subpages visibility toggle (for container pages with child pages). */
   showSubpagesToggle?: boolean;
+  /** Show the Linked References visibility toggle (for pages with backlinks). */
+  showLinkedReferencesToggle?: boolean;
   /** Show the floating Outline (TOC) toggle (hidden in side peek). */
   showOutlineToggle?: boolean;
   /** Optional version history action for this page/thread. */
@@ -44,6 +46,7 @@ export function PageOptionsMenu({
   onChange,
   showWidth = true,
   showSubpagesToggle = false,
+  showLinkedReferencesToggle = false,
   showOutlineToggle = false,
   onOpenVersionHistory,
   onDelete,
@@ -193,6 +196,39 @@ export function PageOptionsMenu({
                       display.showSubpages === opt.value ? "segmented-btn--active" : ""
                     }`}
                     onClick={() => onChange({ ...display, showSubpages: opt.value })}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
+            </>
+          )}
+          {showLinkedReferencesToggle && (
+            <>
+              <div className="page-options-label" id="page-options-linked-refs">
+                Linked references
+              </div>
+              <div
+                className="segmented page-width-segmented"
+                role="radiogroup"
+                aria-labelledby="page-options-linked-refs"
+              >
+                {(
+                  [
+                    { value: "default" as const, label: "Default" },
+                    { value: true as const, label: "Show" },
+                    { value: false as const, label: "Hide" },
+                  ] as const
+                ).map((opt) => (
+                  <button
+                    key={String(opt.value)}
+                    type="button"
+                    role="radio"
+                    aria-checked={display.showLinkedReferences === opt.value}
+                    className={`segmented-btn ${
+                      display.showLinkedReferences === opt.value ? "segmented-btn--active" : ""
+                    }`}
+                    onClick={() => onChange({ ...display, showLinkedReferences: opt.value })}
                   >
                     {opt.label}
                   </button>

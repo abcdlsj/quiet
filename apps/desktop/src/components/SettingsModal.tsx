@@ -48,6 +48,7 @@ import {
 import { DEFAULT_TABS_ENABLED } from "../settings/tabs";
 import { DEFAULT_HIDE_MARKDOWN_TITLE } from "../settings/markdownTitle";
 import { DEFAULT_SHOW_SUBPAGES } from "../settings/showSubpages";
+import { DEFAULT_SHOW_LINKED_REFERENCES } from "../settings/showLinkedReferences";
 import { CustomSelect } from "./CustomSelect";
 import { PageTreePicker } from "./PageTreePicker";
 import { SyncSettingsSection } from "./SyncSettingsSection";
@@ -72,6 +73,8 @@ interface SettingsModalProps {
   hideMarkdownTitle?: boolean;
   /** Whether pages show the bottom Subpages section by default (per-page overrides win). */
   showSubpages?: boolean;
+  /** Whether pages show the bottom Linked References section by default (per-page overrides win). */
+  showLinkedReferences?: boolean;
   /** Default home view opened on app launch (feed or any workspace page). */
   startupPage?: StartupPageSetting;
   /** Workspace page tree used to populate the Startup page selector. */
@@ -83,6 +86,7 @@ interface SettingsModalProps {
   onChangeTabsEnabled?: (enabled: boolean) => void;
   onChangeHideMarkdownTitle?: (hide: boolean) => void;
   onChangeShowSubpages?: (show: boolean) => void;
+  onChangeShowLinkedReferences?: (show: boolean) => void;
   onChangeStartupPage?: (next: StartupPageSetting) => void;
   onChangeTypography: (next: TypographySettings) => void;
   onClose: () => void;
@@ -108,6 +112,7 @@ export function SettingsModal({
   tabsEnabled = DEFAULT_TABS_ENABLED,
   hideMarkdownTitle = DEFAULT_HIDE_MARKDOWN_TITLE,
   showSubpages = DEFAULT_SHOW_SUBPAGES,
+  showLinkedReferences = DEFAULT_SHOW_LINKED_REFERENCES,
   startupPage = DEFAULT_STARTUP_PAGE,
   pageTree = [],
   onChangeTheme,
@@ -118,6 +123,7 @@ export function SettingsModal({
   onChangeTabsEnabled,
   onChangeHideMarkdownTitle,
   onChangeShowSubpages,
+  onChangeShowLinkedReferences,
   onChangeStartupPage,
   onClose,
   updateStatus,
@@ -148,6 +154,7 @@ export function SettingsModal({
     tabsEnabled === DEFAULT_TABS_ENABLED &&
     hideMarkdownTitle === DEFAULT_HIDE_MARKDOWN_TITLE &&
     showSubpages === DEFAULT_SHOW_SUBPAGES &&
+    showLinkedReferences === DEFAULT_SHOW_LINKED_REFERENCES &&
     isDefaultStartupPage(startupPage);
 
   return (
@@ -255,6 +262,28 @@ export function SettingsModal({
                   aria-checked={showSubpages}
                   className={`quiet-switch ${showSubpages ? "quiet-switch--on" : ""}`}
                   onClick={() => onChangeShowSubpages(!showSubpages)}
+                >
+                  <span className="quiet-switch-thumb" />
+                </button>
+              </div>
+            )}
+            {onChangeShowLinkedReferences && (
+              <div className="settings-row">
+                <div className="settings-row-text">
+                  <span className="settings-row-label" id="settings-show-linked-refs-label">
+                    Show linked references by default
+                  </span>
+                  <span className="settings-row-hint">
+                    Display Linked References at the bottom of pages. Per-page options override this setting.
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-labelledby="settings-show-linked-refs-label"
+                  aria-checked={showLinkedReferences}
+                  className={`quiet-switch ${showLinkedReferences ? "quiet-switch--on" : ""}`}
+                  onClick={() => onChangeShowLinkedReferences(!showLinkedReferences)}
                 >
                   <span className="quiet-switch-thumb" />
                 </button>
@@ -500,6 +529,7 @@ export function SettingsModal({
               onChangeTabsEnabled?.(DEFAULT_TABS_ENABLED);
               onChangeHideMarkdownTitle?.(DEFAULT_HIDE_MARKDOWN_TITLE);
               onChangeShowSubpages?.(DEFAULT_SHOW_SUBPAGES);
+              onChangeShowLinkedReferences?.(DEFAULT_SHOW_LINKED_REFERENCES);
               onChangeStartupPage?.({ ...DEFAULT_STARTUP_PAGE });
             }}
           >
