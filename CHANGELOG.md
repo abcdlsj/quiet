@@ -7,6 +7,18 @@ matching the tag and uses it both as the GitHub Release body and as the in-app u
 (`latest.json` → `notes`). Keep the first ~500 characters user-facing and self-contained — that is
 what the update prompt shows.
 
+## [0.7.0] - 2026-12-05
+
+Quiet 0.7 speaks your language: Settings → Appearance now has an interface language switch with three choices — System (follows macOS), English, and 中文. Sidebar, timeline, dialogs, toasts and the editor's slash/formatting menus all follow instantly, and the choice survives restarts. It defaults to System, so nothing changes until you switch. Your Markdown files and existing settings are untouched.
+
+### Added
+- Interface language switch (`Settings → Appearance → Language / 界面语言`) with `System` (default, follows the macOS locale), `English`, and `中文`; the preference persists in `localStorage["quiet.language"]`, syncs `<html lang>`, and is cleared by `Reset to defaults`.
+- English and Simplified Chinese message catalogues for the desktop app (`apps/desktop/src/i18n/`) and for `@quiet/editor-canvas` (slash command menu, formatting bubble menu, image lightbox).
+
+### Changed
+- Every desktop view and dialog now reads its strings from the shared catalogue: sidebar, timeline, document view, page options, properties panel, activity heatmap, search, quick capture, version history, sync settings, context menus, and toasts.
+- English is now the fallback locale for non-Chinese systems (previously the interface was Chinese-only).
+
 ## [0.6.1] - 2026-12-04
 
 Quiet 0.6.1 adds global and per-page Linked References visibility toggles, replaces native date/time pickers with a plain-text input matching your global date format (default `YYYY/MM/DD HH:mm`), restores a bolder Bell reminder icon, and separates `@` (inline mentions) from `/link` (page links). Note: upgrading from 0.5.x rebuilds the local search index once on first launch (schema v2 → v3); your Markdown files are untouched.
