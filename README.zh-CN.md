@@ -48,11 +48,11 @@
 </p>
 
 <p align="center">
-  <img src="docs/screenshots/heatmap-light.jpg" width="840" alt="Quiet Thread 随笔流与年度活跃度热力图">
+  <img src="assets/social/social-preview-2400x1260.png" width="840" alt="Quiet — 面向 macOS 与 iOS 的本地优先 Markdown 笔记系统">
 </p>
 
 <p align="center">
-  <img src="docs/screenshots/demo.gif" width="960" alt="Quiet demo: capture in Thread, link a page, plain-text reminder, search">
+  <img src="assets/social/demo.webp" width="840" alt="Quiet 15 秒功能演示：Thread 随笔流、正文与侧边速览、Cmd+K 检索、年度活跃度热力图">
 </p>
 
 

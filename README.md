@@ -48,11 +48,11 @@
 </p>
 
 <p align="center">
-  <img src="docs/screenshots/heatmap-light.jpg" width="840" alt="Quiet Thread timeline with the activity heatmap open">
+  <img src="assets/social/social-preview-2400x1260.png" width="840" alt="Quiet — Local-first Markdown notes for macOS and iOS">
 </p>
 
 <p align="center">
-  <img src="docs/screenshots/demo.gif" width="960" alt="Quiet demo: capture in Thread, link a page, plain-text reminder, search">
+  <img src="assets/social/demo.webp" width="840" alt="Quiet 15-second demo: Thread stream, full page with side peek, Cmd+K search, activity heatmap">
 </p>
 
 
