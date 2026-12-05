@@ -52,6 +52,7 @@ import { useMetadataVisibility } from "../settings/metadataVisibility";
 import { useHideMarkdownTitle } from "../settings/markdownTitle";
 import { useShowSubpages } from "../settings/showSubpages";
 import { useShowLinkedReferences } from "../settings/showLinkedReferences";
+import { useI18n } from "../i18n";
 
 interface DocumentViewProps {
   detail: DocumentDetail | null;
@@ -143,6 +144,7 @@ export function DocumentView({
   onRestoredViewState,
 }: DocumentViewProps) {
   const feedName = useFeedName();
+  const { t, locale } = useI18n();
   const dateFormat = useDateFormat();
   const metadataVisibility = useMetadataVisibility();
   const hideMarkdownTitle = useHideMarkdownTitle();
@@ -296,7 +298,7 @@ export function DocumentView({
     return (
       <div className="canvas-scroll">
         <div className="doc-measure">
-          <div className="doc-loading">Select a page from the sidebar.</div>
+          <div className="doc-loading">{t.document.selectFromSidebar}</div>
         </div>
       </div>
     );
@@ -352,7 +354,7 @@ export function DocumentView({
       >
         {isPeek && (
           <div className="doc-topbar doc-topbar--peek">
-            <nav className="doc-breadcrumb" aria-label="Breadcrumb">
+            <nav className="doc-breadcrumb" aria-label={t.document.breadcrumbAria}>
               {record.kind === "stream" ? (
                 <button
                   type="button"
@@ -405,7 +407,7 @@ export function DocumentView({
                           )
                       : undefined
                   }
-                  deleteLabel={record.kind === "stream" ? "Delete" : "Delete page"}
+                  deleteLabel={record.kind === "stream" ? t.common.delete : t.document.deletePage}
                   childCount={children.length}
                 />
               )}
@@ -414,8 +416,8 @@ export function DocumentView({
                   type="button"
                   className="icon-btn"
                   onClick={onExpandPeek}
-                  title="Open as full page"
-                  aria-label="Open as full page"
+                  title={t.document.openAsFullPage}
+                  aria-label={t.document.openAsFullPage}
                 >
                   <Maximize2 size={ICON_SM} strokeWidth={ICON_STROKE} />
                 </button>
@@ -425,8 +427,8 @@ export function DocumentView({
                   type="button"
                   className="icon-btn"
                   onClick={onClosePeek}
-                  title="Close side peek (Esc)"
-                  aria-label="Close side peek"
+                  title={t.document.closeSidePeekTitle}
+                  aria-label={t.document.closeSidePeek}
                 >
                   <X size={ICON} strokeWidth={ICON_STROKE} />
                 </button>
@@ -437,7 +439,7 @@ export function DocumentView({
 
         <header className="doc-header">
           {readOnly ? (
-            <h1 className="doc-title">{record.title || "Untitled"}</h1>
+            <h1 className="doc-title">{record.title || t.common.untitled}</h1>
           ) : (
             <input
               key={record.id}
@@ -445,7 +447,9 @@ export function DocumentView({
               className="doc-title-input"
               value={displayedTitle}
               placeholder={
-                record.kind === "stream" ? formatTimestamp(record.created_ms, dateFormat) : "Untitled"
+                record.kind === "stream"
+                  ? formatTimestamp(record.created_ms, dateFormat)
+                  : t.common.untitled
               }
               onChange={(e) => setTitleDraft({ docId: record.id, value: e.target.value })}
               onBlur={commitTitleIfChanged}
@@ -454,7 +458,7 @@ export function DocumentView({
                   e.currentTarget.blur();
                 }
               }}
-              aria-label="Page title"
+              aria-label={t.document.pageTitleAria}
             />
           )}
 
@@ -473,7 +477,8 @@ export function DocumentView({
           markdown={detail.body_markdown}
           hideLeadingHeading={hideMarkdownTitle}
           readOnly={readOnly}
-          placeholder="Write here..."
+          placeholder={t.document.writeHere}
+          locale={locale}
           onSave={
             readOnly || !onSaveDocument
               ? undefined
@@ -523,7 +528,7 @@ export function DocumentView({
         {/* Restrained collapsible backlinks footer (DESIGN.md §3.3) */}
         {resolveShowLinkedReferences(display.showLinkedReferences, globalShowLinkedReferences) &&
           backlinks.length > 0 && (
-          <section className="doc-backlinks" aria-label="Linked references">
+          <section className="doc-backlinks" aria-label={t.document.linkedReferencesAria}>
             <button
               type="button"
               className="doc-backlinks-toggle"
@@ -535,7 +540,7 @@ export function DocumentView({
                 <ChevronRight size={ICON_SM} strokeWidth={ICON_STROKE} />
               )}
               <Link2 size={ICON_SM} strokeWidth={ICON_STROKE} />
-              <span>Linked References</span>
+              <span>{t.document.linkedReferences}</span>
               <span className="tabular-nums">({backlinks.length})</span>
             </button>
             {backlinksOpen && (
@@ -568,7 +573,7 @@ export function DocumentView({
             calmTyping ? "doc-floating-count--faded" : ""
           }`}
         >
-          {formatCount(record.char_count)} chars
+          {t.common.chars(formatCount(record.char_count))}
         </div>
       )}
       </div>

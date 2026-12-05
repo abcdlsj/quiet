@@ -24,15 +24,21 @@ export function formatDate(ms: number, pattern: string = activeDateFormat): stri
   return formatWithPattern(ms, dateOnlyPattern(pattern));
 }
 
-export function formatRelativeTime(ms: number, nowMs: number = Date.now()): string {
+import type { Locale } from "../settings/language";
+
+export function formatRelativeTime(
+  ms: number,
+  nowMs: number = Date.now(),
+  locale: Locale = "en"
+): string {
   const diffSec = Math.max(0, Math.floor((nowMs - ms) / 1000));
-  if (diffSec < 45) return "Just now";
+  if (diffSec < 45) return locale === "zh" ? "刚刚" : "Just now";
   const diffMin = Math.floor(diffSec / 60);
-  if (diffMin < 60) return `${diffMin}m ago`;
+  if (diffMin < 60) return locale === "zh" ? `${diffMin} 分钟前` : `${diffMin}m ago`;
   const diffHr = Math.floor(diffMin / 60);
-  if (diffHr < 24) return `${diffHr}h ago`;
+  if (diffHr < 24) return locale === "zh" ? `${diffHr} 小时前` : `${diffHr}h ago`;
   const diffDays = Math.floor(diffHr / 24);
-  if (diffDays < 7) return `${diffDays}d ago`;
+  if (diffDays < 7) return locale === "zh" ? `${diffDays} 天前` : `${diffDays}d ago`;
   return formatDate(ms);
 }
 

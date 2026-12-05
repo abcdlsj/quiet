@@ -4,6 +4,7 @@ import type { ActiveRoute, RecentViewEntry } from "../types";
 import { ICON_SM, ICON_STROKE } from "../ui/icons";
 import { formatRelativeTime } from "../utils/format";
 import { usePresence } from "../state/usePresence";
+import { useI18n, type Messages } from "../i18n";
 
 /** Must match the popover exit duration in app.css. */
 const POPOVER_EXIT_MS = 110;
@@ -20,11 +21,11 @@ function shortWorkspaceName(path: string): string {
   return path.split("/").filter(Boolean).pop() ?? path;
 }
 
-function formatEntryPath(entry: RecentViewEntry): string {
+function formatEntryPath(entry: RecentViewEntry, t: Messages): string {
   if (entry.kind === "external") {
     const parts = entry.path.split("/").filter(Boolean);
     const parent = parts.length >= 2 ? parts[parts.length - 2] : "";
-    return parent ? `Temporary · ${parent}` : "Temporary";
+    return parent ? t.recent.temporaryWithParent(parent) : t.recent.temporary;
   }
   return entry.path.replace(/^pages\//, "").replace(/\.md$/, "");
 }
@@ -50,6 +51,7 @@ export function RecentHistoryMenu({
   onSelectEntry,
   onClear,
 }: RecentHistoryMenuProps) {
+  const { t, locale } = useI18n();
   const [open, setOpen] = useState(false);
   const presence = usePresence(open, POPOVER_EXIT_MS);
   const rootRef = useRef<HTMLDivElement>(null);
@@ -84,8 +86,8 @@ export function RecentHistoryMenu({
         onClick={() => setOpen((prev) => !prev)}
         aria-haspopup="dialog"
         aria-expanded={open}
-        aria-label="Recently viewed"
-        title="Recently viewed"
+        aria-label={t.recent.ariaLabel}
+        title={t.recent.ariaLabel}
       >
         <History size={ICON_SM} strokeWidth={ICON_STROKE} />
       </button>
@@ -94,12 +96,12 @@ export function RecentHistoryMenu({
         <div
           className="recent-popover"
           role="dialog"
-          aria-label="Recently viewed"
+          aria-label={t.recent.ariaLabel}
           data-state={presence === "exiting" ? "closing" : "open"}
         >
           <div className="recent-popover-header">
             <div className="recent-popover-title-group">
-              <span className="recent-popover-title">Recent</span>
+              <span className="recent-popover-title">{t.recent.title}</span>
               {workspaceLabel && (
                 <span className="recent-popover-workspace" title={workspacePath}>
                   {workspaceLabel}
@@ -114,13 +116,13 @@ export function RecentHistoryMenu({
                   onClear();
                 }}
               >
-                Clear
+                {t.common.clear}
               </button>
             )}
           </div>
 
           {entries.length === 0 ? (
-            <div className="recent-popover-empty">No recently viewed files yet.</div>
+            <div className="recent-popover-empty">{t.recent.empty}</div>
           ) : (
             <div className="recent-popover-list" role="list">
               {entries.map((entry) => {
@@ -145,11 +147,11 @@ export function RecentHistoryMenu({
                   >
                     <Icon size={ICON_SM} strokeWidth={ICON_STROKE} className="recent-row-icon" />
                     <div className="recent-row-body">
-                      <span className="recent-row-title">{entry.title || "Untitled"}</span>
-                      <span className="recent-row-meta">{formatEntryPath(entry)}</span>
+                      <span className="recent-row-title">{entry.title || t.common.untitled}</span>
+                      <span className="recent-row-meta">{formatEntryPath(entry, t)}</span>
                     </div>
                     <span className="recent-row-time tabular-nums">
-                      {formatRelativeTime(entry.viewed_ms)}
+                      {formatRelativeTime(entry.viewed_ms, Date.now(), locale)}
                     </span>
                   </button>
                 );

@@ -4,6 +4,7 @@ import { api } from "../api";
 import type { ActivityHeatmap as HeatmapData, ActivityScope } from "../types";
 import { ICON_SM, ICON_STROKE } from "../ui/icons";
 import { formatCount } from "../utils/format";
+import { useI18n, useT } from "../i18n";
 import {
   HEATMAP_DAYS,
   buildHeatmapGrid,
@@ -33,6 +34,7 @@ export function HeatmapToggle({
   onToggle: () => void;
   size?: "sm" | "md";
 }) {
+  const t = useT();
   return (
     <button
       type="button"
@@ -40,8 +42,8 @@ export function HeatmapToggle({
         open ? "heatmap-toggle--on" : ""
       }`}
       aria-pressed={open}
-      aria-label={open ? "Hide activity heatmap" : "Show activity heatmap"}
-      title={open ? "Hide activity heatmap" : "Activity heatmap"}
+      aria-label={open ? t.heatmap.hideTitle : t.heatmap.showAria}
+      title={open ? t.heatmap.hideTitle : t.heatmap.showTitle}
       onClick={onToggle}
     >
       <Activity size={ICON_SM} strokeWidth={ICON_STROKE} />
@@ -49,7 +51,8 @@ export function HeatmapToggle({
   );
 }
 
-const WEEKDAY_LABELS = ["", "Mon", "", "Wed", "", "Fri", ""];
+const WEEKDAY_LABELS_EN = ["", "Mon", "", "Wed", "", "Fri", ""];
+const WEEKDAY_LABELS_ZH = ["", "一", "", "三", "", "五", ""];
 
 interface Hover {
   index: number;
@@ -74,6 +77,7 @@ export function ActivityHeatmap({
   /** Plural noun for the summary line ("notes", "pages"). */
   noun?: string;
 }) {
+  const { t, locale } = useI18n();
   const scopeId = scope.kind === "stream" ? "stream" : scope.root_id;
   const [data, setData] = useState<{ scopeId: string; heatmap: HeatmapData } | null>(null);
   const [error, setError] = useState(false);
@@ -100,7 +104,7 @@ export function ActivityHeatmap({
   }, [scopeId, refreshKey]);
 
   const heatmap = data?.scopeId === scopeId ? data.heatmap : null;
-  const grid = useMemo(() => (heatmap ? buildHeatmapGrid(heatmap) : null), [heatmap]);
+  const grid = useMemo(() => (heatmap ? buildHeatmapGrid(heatmap, locale) : null), [heatmap, locale]);
 
   // One delegated handler for all cells; geometry comes from the hovered cell
   // only, so nothing is measured while idle or scrolling.
@@ -121,23 +125,31 @@ export function ActivityHeatmap({
   };
 
   if (error) {
-    return <div className="heatmap heatmap--empty">Activity is unavailable right now.</div>;
+    return <div className="heatmap heatmap--empty">{t.heatmap.unavailable}</div>;
   }
   if (!heatmap || !grid) {
     return <div className="heatmap heatmap--loading" aria-busy="true" />;
   }
 
   const hovered = hover ? grid.cells[hover.index] : null;
-  const tip = hovered ? describeCell(hovered) : null;
-  const summary =
-    `${formatCount(heatmap.total_created)} created · ${formatCount(heatmap.total_edited)} edited ` +
-    `in the last year`;
+  const tip = hovered ? describeCell(hovered, locale) : null;
+  const localizedNoun =
+    noun === "notes"
+      ? t.heatmap.nounNotes
+      : noun === "pages"
+        ? t.heatmap.nounPages
+        : noun;
+  const weekdayLabels = locale === "zh" ? WEEKDAY_LABELS_ZH : WEEKDAY_LABELS_EN;
+  const summary = t.heatmap.summary(
+    formatCount(heatmap.total_created),
+    formatCount(heatmap.total_edited)
+  );
 
   return (
-    <section className="heatmap" aria-label="Activity">
+    <section className="heatmap" aria-label={t.heatmap.ariaLabel}>
       <div className="heatmap-body">
         <div className="heatmap-weekdays" aria-hidden="true">
-          {WEEKDAY_LABELS.map((label, i) => (
+          {weekdayLabels.map((label, i) => (
             <span key={i}>{label}</span>
           ))}
         </div>
@@ -153,7 +165,11 @@ export function ActivityHeatmap({
             ref={gridRef}
             className="heatmap-grid"
             role="img"
-            aria-label={`${summary} across ${formatCount(heatmap.document_count)} ${noun}`}
+            aria-label={t.heatmap.gridAria(
+              summary,
+              formatCount(heatmap.document_count),
+              localizedNoun
+            )}
             onMouseMove={onMove}
             onMouseLeave={() => setHover(null)}
           >
@@ -186,14 +202,14 @@ export function ActivityHeatmap({
       </div>
       <div className="heatmap-footer">
         <span className="tabular-nums">
-          {heatmap.document_count === 0 ? `No ${noun} yet` : summary}
+          {heatmap.document_count === 0 ? t.heatmap.noItemsYet(localizedNoun) : summary}
         </span>
         <span className="heatmap-legend" aria-hidden="true">
-          <span>Less</span>
+          <span>{t.heatmap.less}</span>
           {[0, 1, 2, 3, 4].map((level) => (
             <span key={level} className="heatmap-cell" data-level={level} />
           ))}
-          <span>More</span>
+          <span>{t.heatmap.more}</span>
         </span>
       </div>
     </section>

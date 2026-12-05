@@ -1,4 +1,5 @@
 import { isInternalMarkdownHref, isMacPlatform, toOpenableUrl } from "@quiet/editor-canvas";
+import type { Locale } from "../settings/language";
 
 /**
  * What a right-click landed on, and the menu Quiet shows for it. The webview's
@@ -86,22 +87,25 @@ function shortcut(key: string, mac: boolean): string {
 /** Menu for a right-click target; empty means "show nothing". */
 export function buildContextMenuItems(
   ctx: ContextTarget,
-  mac: boolean = isMacPlatform()
+  mac: boolean = isMacPlatform(),
+  locale: Locale = "en"
 ): ContextMenuItem[] {
+  const zh = locale === "zh";
   const items: ContextMenuItem[] = [];
   if (ctx.link) {
-    if (ctx.link.url) items.push({ action: "openLink", label: "Open Link" });
-    else if (ctx.link.internal) items.push({ action: "openInternalLink", label: "Open Page" });
-    items.push({ action: "copyLink", label: "Copy Link" });
+    if (ctx.link.url) items.push({ action: "openLink", label: zh ? "打开链接" : "Open Link" });
+    else if (ctx.link.internal)
+      items.push({ action: "openInternalLink", label: zh ? "打开页面" : "Open Page" });
+    items.push({ action: "copyLink", label: zh ? "复制链接" : "Copy Link" });
   }
   if (ctx.editable) {
     if (items.length > 0) items.push("separator");
     items.push(
-      { action: "cut", label: "Cut", shortcut: shortcut("X", mac), disabled: !ctx.hasSelection },
-      { action: "copy", label: "Copy", shortcut: shortcut("C", mac), disabled: !ctx.hasSelection },
-      { action: "paste", label: "Paste", shortcut: shortcut("V", mac) },
+      { action: "cut", label: zh ? "剪切" : "Cut", shortcut: shortcut("X", mac), disabled: !ctx.hasSelection },
+      { action: "copy", label: zh ? "复制" : "Copy", shortcut: shortcut("C", mac), disabled: !ctx.hasSelection },
+      { action: "paste", label: zh ? "粘贴" : "Paste", shortcut: shortcut("V", mac) },
       "separator",
-      { action: "selectAll", label: "Select All", shortcut: shortcut("A", mac) }
+      { action: "selectAll", label: zh ? "全选" : "Select All", shortcut: shortcut("A", mac) }
     );
   }
   return items;

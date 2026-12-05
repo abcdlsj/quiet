@@ -98,6 +98,8 @@ export interface EditorCanvasProps {
   compact?: boolean;
   /** Optional placeholder shown when the document is empty. */
   placeholder?: string;
+  /** Interface language for editor menus and tooltips (`"en"` | `"zh"`). Defaults to `"en"`. */
+  locale?: "en" | "zh";
   /** Debounce interval in ms before calling `onSave`. Defaults to 450ms. */
   saveDebounceMs?: number;
   /** Called immediately on every local edit with the latest serialized Markdown. */

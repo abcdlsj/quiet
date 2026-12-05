@@ -2,9 +2,11 @@ import { useEffect, useState } from "react";
 import type { Editor } from "@tiptap/core";
 import { Bold, Code, Highlighter, Italic, Link2, Strikethrough, X } from "lucide-react";
 import { normalizeHighlightColor, type HighlightColor } from "../markdown";
+import { getEditorMessages, type EditorLocale } from "../i18n";
 
 interface SelectionBubbleMenuProps {
   editor: Editor | null;
+  locale?: EditorLocale;
 }
 
 interface MenuCoords {
@@ -14,24 +16,25 @@ interface MenuCoords {
 
 interface HighlightSwatch {
   id: HighlightColor | null;
-  label: string;
+  key: "default" | "amber" | "green" | "blue" | "purple" | "rose";
   tokenVar: string;
 }
 
 const HIGHLIGHT_SWATCHES: readonly HighlightSwatch[] = [
-  { id: null, label: "Yellow highlight", tokenVar: "var(--highlight-bg)" },
-  { id: "amber", label: "Amber highlight", tokenVar: "var(--highlight-amber-bg)" },
-  { id: "green", label: "Green highlight", tokenVar: "var(--highlight-green-bg)" },
-  { id: "blue", label: "Blue highlight", tokenVar: "var(--highlight-blue-bg)" },
-  { id: "purple", label: "Purple highlight", tokenVar: "var(--highlight-purple-bg)" },
-  { id: "rose", label: "Rose highlight", tokenVar: "var(--highlight-rose-bg)" },
+  { id: null, key: "default", tokenVar: "var(--highlight-bg)" },
+  { id: "amber", key: "amber", tokenVar: "var(--highlight-amber-bg)" },
+  { id: "green", key: "green", tokenVar: "var(--highlight-green-bg)" },
+  { id: "blue", key: "blue", tokenVar: "var(--highlight-blue-bg)" },
+  { id: "purple", key: "purple", tokenVar: "var(--highlight-purple-bg)" },
+  { id: "rose", key: "rose", tokenVar: "var(--highlight-rose-bg)" },
 ];
 
 /**
  * Minimal selection-only floating format menu (`DESIGN.md` §6.4):
  * Invisible at rest; appears centered above non-empty text selections.
  */
-export function SelectionBubbleMenu({ editor }: SelectionBubbleMenuProps) {
+export function SelectionBubbleMenu({ editor, locale = "en" }: SelectionBubbleMenuProps) {
+  const m = getEditorMessages(locale).bubble;
   const [coords, setCoords] = useState<MenuCoords | null>(null);
   const [paletteOpen, setPaletteOpen] = useState(false);
 
@@ -97,7 +100,7 @@ export function SelectionBubbleMenu({ editor }: SelectionBubbleMenuProps) {
       editor.chain().focus().unsetLink().run();
       return;
     }
-    const url = window.prompt("Enter link URL:");
+    const url = window.prompt(m.linkPrompt);
     if (url && url.trim()) {
       editor.chain().focus().setLink({ href: url.trim() }).run();
     }
@@ -120,13 +123,13 @@ export function SelectionBubbleMenu({ editor }: SelectionBubbleMenuProps) {
       style={{ top: `${coords.top}px`, left: `${coords.left}px` }}
       onMouseDown={(e) => e.preventDefault()}
       role="toolbar"
-      aria-label="Text formatting"
+      aria-label={m.toolbarAria}
     >
       <button
         type="button"
         className={`quiet-bubble-btn ${editor.isActive("bold") ? "is-active" : ""}`}
         onClick={() => editor.chain().focus().toggleBold().run()}
-        title="Bold (⌘B)"
+        title={m.bold}
       >
         <Bold size={16} strokeWidth={1.75} />
       </button>
@@ -134,7 +137,7 @@ export function SelectionBubbleMenu({ editor }: SelectionBubbleMenuProps) {
         type="button"
         className={`quiet-bubble-btn ${editor.isActive("italic") ? "is-active" : ""}`}
         onClick={() => editor.chain().focus().toggleItalic().run()}
-        title="Italic (⌘I)"
+        title={m.italic}
       >
         <Italic size={16} strokeWidth={1.75} />
       </button>
@@ -142,7 +145,7 @@ export function SelectionBubbleMenu({ editor }: SelectionBubbleMenuProps) {
         type="button"
         className={`quiet-bubble-btn ${editor.isActive("strike") ? "is-active" : ""}`}
         onClick={() => editor.chain().focus().toggleStrike().run()}
-        title="Strikethrough"
+        title={m.strike}
       >
         <Strikethrough size={16} strokeWidth={1.75} />
       </button>
@@ -150,7 +153,7 @@ export function SelectionBubbleMenu({ editor }: SelectionBubbleMenuProps) {
         type="button"
         className={`quiet-bubble-btn ${editor.isActive("code") ? "is-active" : ""}`}
         onClick={() => editor.chain().focus().toggleCode().run()}
-        title="Inline code"
+        title={m.code}
       >
         <Code size={16} strokeWidth={1.75} />
       </button>
@@ -158,7 +161,7 @@ export function SelectionBubbleMenu({ editor }: SelectionBubbleMenuProps) {
         type="button"
         className={`quiet-bubble-btn ${editor.isActive("link") ? "is-active" : ""}`}
         onClick={toggleLink}
-        title="Link"
+        title={m.link}
       >
         <Link2 size={16} strokeWidth={1.75} />
       </button>
@@ -167,9 +170,9 @@ export function SelectionBubbleMenu({ editor }: SelectionBubbleMenuProps) {
           type="button"
           className={`quiet-bubble-btn ${isHighlighted || paletteOpen ? "is-active" : ""}`}
           onClick={() => setPaletteOpen((o) => !o)}
-          title="Highlight color"
+          title={m.highlightColor}
           aria-expanded={paletteOpen}
-          aria-label="Highlight color"
+          aria-label={m.highlightColor}
         >
           <Highlighter size={16} strokeWidth={1.75} />
         </button>
@@ -178,18 +181,19 @@ export function SelectionBubbleMenu({ editor }: SelectionBubbleMenuProps) {
           <div
             className="quiet-bubble-palette"
             role="menu"
-            aria-label="Highlight colors"
+            aria-label={m.highlightColorsAria}
           >
             {HIGHLIGHT_SWATCHES.map((swatch) => {
               const selected = isHighlighted && activeColor === swatch.id;
+              const swatchLabel = m.swatches[swatch.key];
               return (
                 <button
                   key={swatch.id ?? "default"}
                   type="button"
                   role="menuitemradio"
                   aria-checked={selected}
-                  aria-label={swatch.label}
-                  title={swatch.label}
+                  aria-label={swatchLabel}
+                  title={swatchLabel}
                   className={`quiet-bubble-swatch ${selected ? "is-selected" : ""}`}
                   style={{ background: swatch.tokenVar }}
                   onClick={() => applyHighlightColor(swatch.id)}
@@ -200,8 +204,8 @@ export function SelectionBubbleMenu({ editor }: SelectionBubbleMenuProps) {
               <button
                 type="button"
                 role="menuitem"
-                aria-label="Remove highlight"
-                title="Remove highlight"
+                aria-label={m.removeHighlight}
+                title={m.removeHighlight}
                 className="quiet-bubble-swatch quiet-bubble-swatch--clear"
                 onClick={() => {
                   editor.chain().focus().unsetHighlight().run();

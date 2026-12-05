@@ -12,6 +12,7 @@ import type {
 import { useDateFormat } from "../settings/dateFormat";
 import { formatTimestamp } from "../utils/format";
 import { ICON_SM, ICON_STROKE } from "../ui/icons";
+import { useT } from "../i18n";
 
 const PROVIDERS = [
   {
@@ -64,13 +65,13 @@ function emptyConfig(): S3SyncConfig {
   };
 }
 
-function formatSyncTime(ms: number | null, dateFormat: string): string {
-  if (!ms) return "Never synced";
-  return formatTimestamp(ms, dateFormat) || "Recently";
-}
-
 export function SyncSettingsSection({ open }: { open: boolean }) {
+  const t = useT();
   const dateFormat = useDateFormat();
+  const formatSyncTime = (ms: number | null) => {
+    if (!ms) return t.sync.neverSynced;
+    return formatTimestamp(ms, dateFormat) || t.sync.recently;
+  };
   const [status, setStatus] = useState<SyncStatus | null>(null);
   const [loadFailed, setLoadFailed] = useState(false);
   const [form, setForm] = useState<S3SyncConfig>(emptyConfig);
@@ -159,7 +160,7 @@ export function SyncSettingsSection({ open }: { open: boolean }) {
     try {
       const key = await api.generateSyncEncryptionKey();
       setForm((prev) => ({ ...prev, encryption_key: key }));
-      setNotice("Generated a new 256-bit XChaCha20-Poly1305 encryption key.");
+      setNotice(t.sync.noticeGeneratedKey);
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
     }
@@ -171,7 +172,7 @@ export function SyncSettingsSection({ open }: { open: boolean }) {
     setNotice(null);
     try {
       await api.testSyncConnection(form);
-      setNotice("Connection verified — bucket is reachable.");
+      setNotice(t.sync.noticeConnectionVerified);
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
     } finally {
@@ -188,7 +189,7 @@ export function SyncSettingsSection({ open }: { open: boolean }) {
       setForm(saved);
       setShowForm(false);
       setPairing(null);
-      setNotice("Saved sync configuration.");
+      setNotice(t.sync.noticeSaved);
       await loadState();
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
@@ -205,17 +206,17 @@ export function SyncSettingsSection({ open }: { open: boolean }) {
     try {
       const report: SyncReport = await api.runSyncNow();
       const parts = [
-        `pulled ${report.pulled_files}`,
-        `pushed ${report.pushed_files}`,
+        t.sync.partPulled(report.pulled_files),
+        t.sync.partPushed(report.pushed_files),
       ];
-      if (report.auto_merged > 0) parts.push(`merged ${report.auto_merged}`);
+      if (report.auto_merged > 0) parts.push(t.sync.partMerged(report.auto_merged));
       if (report.pulled_assets + report.pushed_assets > 0) {
-        parts.push(`assets ${report.pulled_assets}↓/${report.pushed_assets}↑`);
+        parts.push(t.sync.partAssets(report.pulled_assets, report.pushed_assets));
       }
       if (report.conflicts.length > 0) {
-        parts.push(`${report.conflicts.length} conflict copy preserved`);
+        parts.push(t.sync.partConflicts(report.conflicts.length));
       }
-      setNotice(`Synced in ${report.elapsed_ms} ms (${parts.join(" · ")})`);
+      setNotice(t.sync.noticeSynced(report.elapsed_ms, parts));
       await loadState();
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
@@ -269,7 +270,7 @@ export function SyncSettingsSection({ open }: { open: boolean }) {
       setImportUri("");
       setShowImport(false);
       setShowForm(false);
-      setNotice(`Paired with ${saved.bucket} (${saved.provider.toUpperCase()}).`);
+      setNotice(t.sync.noticePaired(saved.bucket, saved.provider.toUpperCase()));
       await loadState();
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
@@ -287,7 +288,7 @@ export function SyncSettingsSection({ open }: { open: boolean }) {
       setForm(emptyConfig());
       setPairing(null);
       setShowForm(false);
-      setNotice("Disconnected sync. Local notes and remote bucket remain untouched.");
+      setNotice(t.sync.noticeDisconnected);
       await loadState();
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
@@ -303,7 +304,7 @@ export function SyncSettingsSection({ open }: { open: boolean }) {
   return (
     <section className="settings-section" aria-labelledby="settings-sync">
       <h3 id="settings-sync" className="settings-section-title">
-        Sync · Cloudflare R2 / S3
+        {t.sync.sectionTitle}
       </h3>
 
       <div className="settings-row settings-row--stacked">
@@ -312,10 +313,10 @@ export function SyncSettingsSection({ open }: { open: boolean }) {
             <div className="settings-about-title">
               <span className="settings-row-label">
                 {loading
-                  ? "Reading sync state…"
+                  ? t.sync.readingState
                   : configured
                     ? `${(status?.provider ?? "r2").toUpperCase()} · ${status?.bucket ?? ""}`
-                    : "Cross-device sync"}
+                    : t.sync.crossDeviceSync}
               </span>
               {configured && status?.encrypted && (
                 <span className="quiet-badge" data-color="green">
@@ -326,12 +327,15 @@ export function SyncSettingsSection({ open }: { open: boolean }) {
             </div>
             <span className="settings-row-hint">
               {loading
-                ? "Checking local sync configuration and status…"
+                ? t.sync.checkingConfig
                 : configured
-                  ? `${status?.syncing ? "Sync in progress · " : ""}Last synced: ${formatSyncTime(status?.last_sync_ms ?? null, dateFormat)} · ${
-                      status?.tracked_files ?? 0
-                    } files · ${status?.pending_local_changes ?? 0} pending`
-                  : "Serverless Log-Structured CAS sync over Cloudflare R2 ($0 egress) or any S3-compatible bucket. Local index lives outside your vault, so iCloud Drive / Syncthing / Git are also safe."}
+                  ? t.sync.statusSummary(
+                      Boolean(status?.syncing),
+                      formatSyncTime(status?.last_sync_ms ?? null),
+                      status?.tracked_files ?? 0,
+                      status?.pending_local_changes ?? 0
+                    )
+                  : t.sync.unconfiguredHint}
             </span>
           </div>
 
@@ -348,9 +352,9 @@ export function SyncSettingsSection({ open }: { open: boolean }) {
                   <span>
                     {isSyncing
                       ? progress && progress.total > 0
-                        ? `Syncing ${progress.done}/${progress.total}…`
-                        : "Syncing…"
-                      : "Sync now"}
+                        ? t.sync.syncingProgress(progress.done, progress.total)
+                        : t.sync.syncing
+                      : t.sync.syncNow}
                   </span>
                 </button>
                 <button
@@ -360,14 +364,14 @@ export function SyncSettingsSection({ open }: { open: boolean }) {
                   onClick={() => void handleShowPairing()}
                 >
                   <QrCode size={ICON_SM} strokeWidth={ICON_STROKE} />
-                  <span>{pairing ? "Hide QR" : "Pair iPhone"}</span>
+                  <span>{pairing ? t.sync.hideQr : t.sync.pairIphone}</span>
                 </button>
                 <button
                   type="button"
                   className="pill-btn"
                   onClick={() => setShowForm((v) => !v)}
                 >
-                  {showForm ? "Close" : "Configure"}
+                  {showForm ? t.common.close : t.sync.configure}
                 </button>
               </>
             ) : (
@@ -380,7 +384,7 @@ export function SyncSettingsSection({ open }: { open: boolean }) {
                     setShowImport(false);
                   }}
                 >
-                  {showForm ? "Cancel" : "Set up R2 / S3"}
+                  {showForm ? t.common.cancel : t.sync.setupR2S3}
                 </button>
                 <button
                   type="button"
@@ -390,7 +394,7 @@ export function SyncSettingsSection({ open }: { open: boolean }) {
                     setShowForm(false);
                   }}
                 >
-                  Import URI
+                  {t.sync.importUri}
                 </button>
               </>
             )}
@@ -399,7 +403,7 @@ export function SyncSettingsSection({ open }: { open: boolean }) {
 
         {status?.last_error && !error && (
           <div className="settings-default-error" role="alert">
-            <p className="settings-default-error-text">Last sync error: {status.last_error}</p>
+            <p className="settings-default-error-text">{t.sync.lastSyncError(status.last_error)}</p>
           </div>
         )}
 
@@ -420,15 +424,13 @@ export function SyncSettingsSection({ open }: { open: boolean }) {
           <div className="settings-sync-pairing">
             <div
               className="settings-sync-qr"
-              aria-label="Sync pairing QR code"
+              aria-label={t.sync.qrAria}
               dangerouslySetInnerHTML={{ __html: pairing.qr_svg }}
             />
             <div className="settings-sync-pairing-meta">
-              <span className="settings-row-label">Scan on Quiet iOS</span>
+              <span className="settings-row-label">{t.sync.scanOnIos}</span>
               <span className="settings-row-hint">
-                Open Settings → Sync → Scan QR on iPhone to import bucket credentials
-                {pairing.encrypted ? " and your E2EE key" : ""} automatically with on-demand
-                media caching.
+                {t.sync.scanOnIosHint(pairing.encrypted)}
               </span>
               <button
                 type="button"
@@ -440,7 +442,7 @@ export function SyncSettingsSection({ open }: { open: boolean }) {
                 ) : (
                   <Copy size={ICON_SM} strokeWidth={ICON_STROKE} />
                 )}
-                <span>{copiedUri ? "Copied URI" : "Copy pairing URI"}</span>
+                <span>{copiedUri ? t.sync.copiedUri : t.sync.copyPairingUri}</span>
               </button>
             </div>
           </div>
@@ -449,7 +451,7 @@ export function SyncSettingsSection({ open }: { open: boolean }) {
         {showImport && (
           <div className="settings-sync-form">
             <label className="settings-sync-field">
-              <span className="settings-row-hint">Pairing URI (`quiet-sync://v1/...`)</span>
+              <span className="settings-row-hint">{t.sync.pairingUriLabel}</span>
               <input
                 type="password"
                 className="settings-text-input"
@@ -465,7 +467,7 @@ export function SyncSettingsSection({ open }: { open: boolean }) {
                 disabled={busy !== null || !importUri.trim()}
                 onClick={() => void handleImportPairing()}
               >
-                {busy === "import" ? "Importing…" : "Import & Enable"}
+                {busy === "import" ? t.sync.importing : t.sync.importAndEnable}
               </button>
             </div>
           </div>
@@ -473,7 +475,7 @@ export function SyncSettingsSection({ open }: { open: boolean }) {
 
         {showForm && (
           <div className="settings-sync-form">
-            <div className="segmented" role="radiogroup" aria-label="Sync provider">
+            <div className="segmented" role="radiogroup" aria-label={t.sync.providerAria}>
               {PROVIDERS.map((p) => (
                 <button
                   key={p.id}
@@ -485,14 +487,14 @@ export function SyncSettingsSection({ open }: { open: boolean }) {
                   }`}
                   onClick={() => handleSelectProvider(p.id)}
                 >
-                  {p.label}
+                  {p.id === "custom" ? t.sync.providerCustom : p.label}
                 </button>
               ))}
             </div>
 
             <div className="settings-sync-grid">
               <label className="settings-sync-field settings-sync-field--wide">
-                <span className="settings-row-hint">Endpoint URL</span>
+                <span className="settings-row-hint">{t.sync.endpointUrl}</span>
                 <input
                   type="text"
                   className="settings-text-input"
@@ -503,7 +505,7 @@ export function SyncSettingsSection({ open }: { open: boolean }) {
               </label>
 
               <label className="settings-sync-field">
-                <span className="settings-row-hint">Bucket</span>
+                <span className="settings-row-hint">{t.sync.bucket}</span>
                 <input
                   type="text"
                   className="settings-text-input"
@@ -514,7 +516,7 @@ export function SyncSettingsSection({ open }: { open: boolean }) {
               </label>
 
               <label className="settings-sync-field">
-                <span className="settings-row-hint">Region</span>
+                <span className="settings-row-hint">{t.sync.region}</span>
                 <input
                   type="text"
                   className="settings-text-input"
@@ -525,7 +527,7 @@ export function SyncSettingsSection({ open }: { open: boolean }) {
               </label>
 
               <label className="settings-sync-field">
-                <span className="settings-row-hint">Access Key ID</span>
+                <span className="settings-row-hint">{t.sync.accessKeyId}</span>
                 <input
                   type="text"
                   className="settings-text-input"
@@ -535,7 +537,7 @@ export function SyncSettingsSection({ open }: { open: boolean }) {
               </label>
 
               <label className="settings-sync-field">
-                <span className="settings-row-hint">Secret Access Key</span>
+                <span className="settings-row-hint">{t.sync.secretAccessKey}</span>
                 <input
                   type="password"
                   className="settings-text-input"
@@ -545,7 +547,7 @@ export function SyncSettingsSection({ open }: { open: boolean }) {
               </label>
 
               <label className="settings-sync-field">
-                <span className="settings-row-hint">Prefix (optional)</span>
+                <span className="settings-row-hint">{t.sync.prefixOptional}</span>
                 <input
                   type="text"
                   className="settings-text-input"
@@ -556,7 +558,7 @@ export function SyncSettingsSection({ open }: { open: boolean }) {
               </label>
 
               <label className="settings-sync-field">
-                <span className="settings-row-hint">Device name</span>
+                <span className="settings-row-hint">{t.sync.deviceName}</span>
                 <input
                   type="text"
                   className="settings-text-input"
@@ -568,13 +570,13 @@ export function SyncSettingsSection({ open }: { open: boolean }) {
 
               <div className="settings-sync-field settings-sync-field--wide">
                 <span className="settings-row-hint">
-                  End-to-End Encryption Key (optional · XChaCha20-Poly1305)
+                  {t.sync.e2eeKeyLabel}
                 </span>
                 <div className="settings-sync-key-row">
                   <input
                     type="password"
                     className="settings-text-input"
-                    placeholder="Leave empty for plaintext or generate a 256-bit key"
+                    placeholder={t.sync.e2eeKeyPlaceholder}
                     value={form.encryption_key ?? ""}
                     onChange={(e) =>
                       setForm((p) => ({
@@ -589,13 +591,13 @@ export function SyncSettingsSection({ open }: { open: boolean }) {
                     onClick={() => void handleGenerateKey()}
                   >
                     <KeyRound size={ICON_SM} strokeWidth={ICON_STROKE} />
-                    <span>Generate</span>
+                    <span>{t.sync.generate}</span>
                   </button>
                 </div>
               </div>
 
               <label className="settings-sync-field">
-                <span className="settings-row-hint">Media sync policy</span>
+                <span className="settings-row-hint">{t.sync.mediaPolicyLabel}</span>
                 <select
                   className="settings-text-input"
                   value={form.media_policy}
@@ -606,8 +608,8 @@ export function SyncSettingsSection({ open }: { open: boolean }) {
                     }))
                   }
                 >
-                  <option value="eager">Eager (full offline backup)</option>
-                  <option value="on_demand">On-demand (lazy LRU cache)</option>
+                  <option value="eager">{t.sync.mediaPolicyEager}</option>
+                  <option value="on_demand">{t.sync.mediaPolicyOnDemand}</option>
                 </select>
               </label>
 
@@ -619,7 +621,7 @@ export function SyncSettingsSection({ open }: { open: boolean }) {
                     setForm((p) => ({ ...p, force_path_style: e.target.checked }))
                   }
                 />
-                <span className="settings-row-hint">Force path-style URLs (recommended for R2)</span>
+                <span className="settings-row-hint">{t.sync.forcePathStyle}</span>
               </label>
             </div>
 
@@ -630,7 +632,7 @@ export function SyncSettingsSection({ open }: { open: boolean }) {
                 disabled={busy !== null}
                 onClick={() => void handleTestConnection()}
               >
-                {busy === "test" ? "Testing…" : "Test connection"}
+                {busy === "test" ? t.sync.testing : t.sync.testConnection}
               </button>
               <button
                 type="button"
@@ -638,7 +640,7 @@ export function SyncSettingsSection({ open }: { open: boolean }) {
                 disabled={busy !== null}
                 onClick={() => void handleSave()}
               >
-                {busy === "save" ? "Saving…" : "Save"}
+                {busy === "save" ? t.sync.saving : t.common.save}
               </button>
               {configured && (
                 <button
@@ -648,7 +650,7 @@ export function SyncSettingsSection({ open }: { open: boolean }) {
                   onClick={() => void handleReset()}
                 >
                   <Trash2 size={ICON_SM} strokeWidth={ICON_STROKE} />
-                  <span>Disconnect</span>
+                  <span>{t.sync.disconnect}</span>
                 </button>
               )}
             </div>

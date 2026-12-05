@@ -155,6 +155,7 @@ export function EditorCanvas({
   readOnly = false,
   compact = false,
   placeholder = "Start writing...",
+  locale = "en",
   saveDebounceMs = 450,
   onChange,
   onSave,
@@ -926,7 +927,7 @@ export function EditorCanvas({
         </div>
       )}
 
-      {!readOnly && !hideBubbleMenu && <SelectionBubbleMenu editor={editor} />}
+      {!readOnly && !hideBubbleMenu && <SelectionBubbleMenu editor={editor} locale={locale} />}
 
       {!readOnly && (
         <InlineCommandMenu
@@ -939,6 +940,7 @@ export function EditorCanvas({
           onPickFile={
             onUploadAsset || onUploadImage ? () => fileInputRef.current?.click() : undefined
           }
+          locale={locale}
         />
       )}
 
@@ -996,6 +998,7 @@ export function EditorCanvas({
         src={lightbox?.src ?? null}
         alt={lightbox?.alt ?? ""}
         onClose={() => setLightbox(null)}
+        locale={locale}
       />
       </div>
     </EditorDateFormatContext.Provider>

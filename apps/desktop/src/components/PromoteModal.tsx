@@ -4,6 +4,7 @@ import { MODAL_EXIT_MS } from "../state/motion";
 import { usePresence } from "../state/usePresence";
 import { useFocusOnOpen } from "../state/useFocusOnOpen";
 import { useFeedName } from "../settings/feedName";
+import { useT } from "../i18n";
 import { PageTreePicker } from "./PageTreePicker";
 
 interface PromoteModalProps {
@@ -25,6 +26,7 @@ export function PromoteModal({
   onPromote,
 }: PromoteModalProps) {
   const feedName = useFeedName();
+  const t = useT();
   const presence = usePresence(open, MODAL_EXIT_MS);
   const [title, setTitle] = useState("");
   const [parentId, setParentId] = useState<string>("");
@@ -36,7 +38,7 @@ export function PromoteModal({
     const defaultTitle =
       entry.title ||
       entry.excerpt.split("\n")[0]?.trim().slice(0, 40) ||
-      "Untitled Page";
+      t.common.untitledPage;
     setTitle(defaultTitle);
     setParentId("");
   }, [entry, open]);
@@ -65,16 +67,18 @@ export function PromoteModal({
       }}
       role="dialog"
       aria-modal="true"
-      aria-label={`Promote entry from ${feedName} to page`}
+      aria-label={t.promote.dialogAria(feedName)}
     >
       <form className="promote-modal" onSubmit={(e) => void handleSubmit(e)}>
-        <h2 className="promote-modal-title">Promote to Page Tree</h2>
+        <h2 className="promote-modal-title">{t.promote.title}</h2>
         <p className="promote-modal-desc">
-          Moves this entry from {feedName} physically into <code>pages/</code> while preserving its immutable ID.
+          {t.promote.descPrefix(feedName)}
+          <code>pages/</code>
+          {t.promote.descSuffix}
         </p>
 
         <label className="promote-field">
-          <span className="promote-label">Page title</span>
+          <span className="promote-label">{t.promote.pageTitle}</span>
           <input
             ref={inputRef}
             type="text"
@@ -89,14 +93,14 @@ export function PromoteModal({
 
         <div className="promote-field">
           <span className="promote-label" id="promote-parent-label">
-            Destination parent
+            {t.promote.destinationParent}
           </span>
           <PageTreePicker
             id="promote-parent-picker"
             ariaLabelledBy="promote-parent-label"
             rootOption={{
               value: "",
-              label: "Root",
+              label: t.promote.root,
               hint: "pages/",
               icon: "root",
             }}
@@ -109,14 +113,14 @@ export function PromoteModal({
 
         <div className="capture-actions promote-actions">
           <button type="button" className="btn-ghost" onClick={onClose}>
-            Cancel
+            {t.common.cancel}
           </button>
           <button
             type="submit"
             className="btn-primary"
             disabled={!title.trim() || submitting}
           >
-            {submitting ? "Promoting..." : "Promote"}
+            {submitting ? t.promote.promoting : t.promote.promote}
           </button>
         </div>
       </form>

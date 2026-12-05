@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState, type RefObject } from "react";
+import { useT } from "../i18n";
 
 export interface OutlineHeading {
   /** Zero-based index among all headings in the rendered editor document. */
@@ -66,6 +67,7 @@ interface FloatingOutlineProps {
  * side of the document pane. Enabled per page from the page `⋯` menu.
  */
 export function FloatingOutline({ markdown, scrollRef }: FloatingOutlineProps) {
+  const t = useT();
   const headings = useMemo(() => extractOutlineHeadings(markdown), [markdown]);
   const [activeIndex, setActiveIndex] = useState(0);
 
@@ -125,8 +127,8 @@ export function FloatingOutline({ markdown, scrollRef }: FloatingOutlineProps) {
   };
 
   return (
-    <aside className="floating-outline" aria-label="Table of contents">
-      <div className="floating-outline-header">Outline</div>
+    <aside className="floating-outline" aria-label={t.document.tableOfContentsAria}>
+      <div className="floating-outline-header">{t.document.outline}</div>
       <nav className="floating-outline-list">
         {headings.map((h) => {
           const depth = Math.min(3, Math.max(0, h.level - minLevel));

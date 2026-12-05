@@ -3,6 +3,7 @@ import { createPortal } from "react-dom";
 import { Check, ChevronDown, ChevronRight, Clock, FileText, Folder, Search } from "lucide-react";
 import type { PageTreeNode } from "../types";
 import { ICON_SM, ICON_STROKE } from "../ui/icons";
+import { useT } from "../i18n";
 
 export interface PageTreeRootOption {
   value: string;
@@ -109,6 +110,7 @@ export function PageTreePicker({
   onChange,
   fullWidth = false,
 }: PageTreePickerProps) {
+  const t = useT();
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
   const [expanded, setExpanded] = useState<Set<string>>(() => new Set());
@@ -259,7 +261,7 @@ export function PageTreePicker({
               <button
                 type="button"
                 className="quiet-tree-picker-chevron"
-                aria-label={isExpanded ? `Collapse ${label}` : `Expand ${label}`}
+                aria-label={isExpanded ? t.picker.collapseAria(label) : t.picker.expandAria(label)}
                 aria-expanded={isExpanded}
                 onClick={(e) => {
                   e.stopPropagation();
@@ -358,8 +360,8 @@ export function PageTreePicker({
                   className="quiet-tree-picker-search-input"
                   value={query}
                   onChange={(e) => setQuery(e.target.value)}
-                  placeholder="Filter pages..."
-                  aria-label="Filter pages"
+                  placeholder={t.picker.filterPlaceholder}
+                  aria-label={t.picker.filterAria}
                 />
               </div>
             )}
@@ -403,13 +405,13 @@ export function PageTreePicker({
               {visibleTree.length > 0 && (
                 <>
                   {showRootOption && <div className="quiet-tree-picker-divider" />}
-                  <div className="quiet-tree-picker-section-label">Pages</div>
+                  <div className="quiet-tree-picker-section-label">{t.picker.pagesSection}</div>
                   {renderNodes(visibleTree, 0)}
                 </>
               )}
 
               {!showRootOption && visibleTree.length === 0 && (
-                <div className="quiet-tree-picker-empty">No matching pages</div>
+                <div className="quiet-tree-picker-empty">{t.picker.noMatchingPages}</div>
               )}
             </div>
           </div>,

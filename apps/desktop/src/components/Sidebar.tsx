@@ -29,6 +29,7 @@ import type { ActiveRoute, FollowedExternalFile, PageTreeNode, ThemeMode } from 
 import { formatCount } from "../utils/format";
 import { ICON, ICON_SM, ICON_STROKE } from "../ui/icons";
 import { useFeedName } from "../settings/feedName";
+import { useT } from "../i18n";
 
 type DropPosition = "before" | "inside" | "after";
 
@@ -138,6 +139,7 @@ export function Sidebar({
   onExpandedIdsChange,
 }: SidebarProps) {
   const feedName = useFeedName();
+  const t = useT();
   const [expandedIds, setExpandedIds] = useState<Record<string, boolean>>(
     () => initialExpandedIds ?? {}
   );
@@ -296,8 +298,7 @@ export function Sidebar({
     .join(" ");
 
   const ThemeIcon = theme === "dark" ? Moon : theme === "light" ? Sun : Monitor;
-  const themeLabel =
-    theme === "dark" ? "Dark" : theme === "light" ? "Light" : "System";
+  const themeLabel = t.theme[theme];
 
   const workspaceName = workspacePath.split("/").filter(Boolean).pop() ?? "";
   const inboxNode = pageTree.find((node) => node.rel_path === INBOX_PAGE_REL_PATH) ?? null;
@@ -336,7 +337,7 @@ export function Sidebar({
       className={className}
       style={{ width: `${width}px` }}
       onMouseLeave={collapsed && peeking ? onPeekLeave : undefined}
-      aria-label="Workspace navigation"
+      aria-label={t.sidebar.ariaNav}
     >
       {/* Top 40px safe area for macOS overlay traffic lights + drag region */}
       <div className="sidebar-titlebar" data-tauri-drag-region>
@@ -346,8 +347,8 @@ export function Sidebar({
             type="button"
             className="icon-btn"
             onClick={onToggleCollapse}
-            title="Hide sidebar (⌘\)"
-            aria-label="Hide sidebar"
+            title={t.sidebar.hideSidebarTitle}
+            aria-label={t.sidebar.hideSidebar}
           >
             <PanelLeftClose size={ICON} strokeWidth={ICON_STROKE} />
           </button>
@@ -360,10 +361,10 @@ export function Sidebar({
           type="button"
           className="nav-item"
           onClick={onOpenSearch}
-          title="Quick Search (⌘K)"
+          title={t.sidebar.quickSearchTitle}
         >
           <Search size={ICON} strokeWidth={ICON_STROKE} className="nav-item-icon" />
-          <span className="nav-item-label">Quick Search</span>
+          <span className="nav-item-label">{t.sidebar.quickSearch}</span>
           <span className="nav-item-hint tabular-nums">⌘K</span>
         </button>
 
@@ -384,12 +385,12 @@ export function Sidebar({
       {showInbox && (
         <>
           <div className="sidebar-section-header">
-            <span>Inbox</span>
+            <span>{t.sidebar.inbox}</span>
             <span className="sidebar-section-count tabular-nums">
               {inboxChildren.length + followedFiles.length}
             </span>
           </div>
-          <div className="sidebar-inbox" role="list" aria-label="Inbox">
+          <div className="sidebar-inbox" role="list" aria-label={t.sidebar.inbox}>
             {inboxChildren.map((node, index) => (
               <TreeItem
                 key={node.id}
@@ -428,7 +429,7 @@ export function Sidebar({
                   }`}
                   style={{ paddingLeft: `${TREE_ROW_INSET}px` }}
                   onClick={() => onOpenExternalPath?.(file.path)}
-                  title={`${file.path} (Temporary · Read-only)`}
+                  title={t.sidebar.tempReadOnlyTitle(file.path)}
                 >
                   <span className="tree-chevron-placeholder">
                     <FileSymlink size={ICON_SM} strokeWidth={ICON_STROKE} />
@@ -442,8 +443,8 @@ export function Sidebar({
                         evt.stopPropagation();
                         onUnfollowExternal(file.path);
                       }}
-                      title="Unfollow from Inbox"
-                      aria-label={`Unfollow ${file.title}`}
+                      title={t.sidebar.unfollowFromInbox}
+                      aria-label={t.sidebar.unfollowAria(file.title)}
                     >
                       <X size={ICON_SM} strokeWidth={ICON_STROKE} />
                     </button>
@@ -459,12 +460,12 @@ export function Sidebar({
       {favorites.length > 0 && (
         <>
           <div className="sidebar-section-header">
-            <span>Favorites</span>
+            <span>{t.sidebar.favorites}</span>
             <span className="sidebar-section-count tabular-nums">
               {favorites.length}
             </span>
           </div>
-          <div className="sidebar-favorites" role="list" aria-label="Favorites">
+          <div className="sidebar-favorites" role="list" aria-label={t.sidebar.favorites}>
             {favorites.map(({ node, parentTitle }) => {
               const isActive =
                 activeRoute.view === "page" && activeRoute.id === node.id;
@@ -524,11 +525,7 @@ export function Sidebar({
                     }
                     handleOpenPageContextMenu(node, e);
                   }}
-                  title={
-                    parentTitle
-                      ? `${parentTitle} / ${node.title || "Untitled"} (⌥Click for Side Peek)`
-                      : `${node.title || "Untitled"} (⌥Click for Side Peek)`
-                  }
+                  title={t.sidebar.favoriteTitle(node.title || t.common.untitled, parentTitle)}
                 >
                   <span className="tree-chevron-placeholder">
                     <Star
@@ -537,7 +534,7 @@ export function Sidebar({
                       className="favorite-row-icon"
                     />
                   </span>
-                  <span className="tree-row-title">{node.title || "Untitled"}</span>
+                  <span className="tree-row-title">{node.title || t.common.untitled}</span>
                   {parentTitle && (
                     <span className="favorite-row-parent">{parentTitle}</span>
                   )}
@@ -549,8 +546,8 @@ export function Sidebar({
                         evt.stopPropagation();
                         onToggleFavorite(node);
                       }}
-                      title="Remove from Favorites"
-                      aria-label={`Remove ${node.title || "Untitled"} from Favorites`}
+                      title={t.sidebar.removeFromFavorites}
+                      aria-label={t.sidebar.removeFromFavoritesAria(node.title || t.common.untitled)}
                     >
                       <X size={ICON_SM} strokeWidth={ICON_STROKE} />
                     </button>
@@ -564,23 +561,26 @@ export function Sidebar({
 
       {/* Unified Pages Tree with unlimited nesting & drag-and-drop */}
       <div className="sidebar-section-header">
-        <span>Pages</span>
+        <span>{t.sidebar.pages}</span>
         <button
           type="button"
           className="icon-btn icon-btn--sm sidebar-add-page-btn"
           onClick={() => onCreatePage(null)}
-          title="New page"
-          aria-label="New page"
+          title={t.sidebar.newPage}
+          aria-label={t.sidebar.newPage}
         >
           <Plus size={ICON_SM} strokeWidth={ICON_STROKE} />
         </button>
       </div>
 
-      <div className="sidebar-tree" role="tree" aria-label="Pages">
+      <div className="sidebar-tree" role="tree" aria-label={t.sidebar.pages}>
         {regularPages.length === 0 ? (
           <div className="sidebar-empty">
-            No pages yet. Click <strong>+</strong> or add Markdown under{" "}
-            <code>pages/</code>.
+            {t.sidebar.noPagesPrefix}
+            <strong>+</strong>
+            {t.sidebar.noPagesMiddle}
+            <code>pages/</code>
+            {t.sidebar.noPagesSuffix}
           </div>
         ) : (
           regularPages.map((node, index) => (
@@ -632,7 +632,7 @@ export function Sidebar({
               }
             }}
           >
-            Drop here to move to root
+            {t.sidebar.dropToRoot}
           </div>
         )}
       </div>
@@ -655,7 +655,7 @@ export function Sidebar({
             }}
             aria-haspopup="dialog"
             aria-expanded={workspaceMenuOpen}
-            aria-label={`Workspace: ${workspacePath}`}
+            aria-label={t.sidebar.workspaceAria(workspacePath)}
           >
             <FolderOpen size={ICON_SM} strokeWidth={ICON_STROKE} />
             <span className="sidebar-workspace-name">
@@ -668,8 +668,8 @@ export function Sidebar({
             </div>
           )}
           {workspaceMenuOpen && (
-            <div className="workspace-popover" role="dialog" aria-label="Workspace">
-              <div className="workspace-popover-label">Current workspace</div>
+            <div className="workspace-popover" role="dialog" aria-label={t.sidebar.workspaceDialog}>
+              <div className="workspace-popover-label">{t.sidebar.currentWorkspace}</div>
               <div className="workspace-popover-path">{workspacePath}</div>
               {switching ? (
                 <form className="workspace-form" onSubmit={handleWorkspaceSubmit}>
@@ -679,7 +679,7 @@ export function Sidebar({
                     value={pathDraft}
                     onChange={(e) => setPathDraft(e.target.value)}
                     placeholder="~/Documents/Quiet"
-                    aria-label="New workspace path"
+                    aria-label={t.sidebar.newWorkspacePath}
                     autoFocus
                   />
                 </form>
@@ -690,7 +690,7 @@ export function Sidebar({
                     className="workspace-popover-action"
                     onClick={() => setSwitching(true)}
                   >
-                    Switch workspace…
+                    {t.sidebar.switchWorkspace}
                   </button>
                   {onOpenFileDialog && (
                     <button
@@ -701,7 +701,7 @@ export function Sidebar({
                         onOpenFileDialog();
                       }}
                     >
-                      Open Markdown file… (⌘O)
+                      {t.sidebar.openMarkdownFile}
                     </button>
                   )}
                 </div>
@@ -718,8 +718,8 @@ export function Sidebar({
             onClick={() => void handleReindexClick()}
             disabled={reindexing}
             aria-busy={reindexing || undefined}
-            title="Rebuild local index"
-            aria-label="Rebuild local index"
+            title={t.sidebar.rebuildIndex}
+            aria-label={t.sidebar.rebuildIndex}
           >
             <RefreshCw
               size={ICON_SM}
@@ -731,8 +731,8 @@ export function Sidebar({
             type="button"
             className="icon-btn"
             onClick={onCycleTheme}
-            title={`Theme: ${themeLabel} (click to cycle)`}
-            aria-label={`Switch theme (current: ${themeLabel})`}
+            title={t.sidebar.themeTitle(themeLabel)}
+            aria-label={t.sidebar.themeAria(themeLabel)}
           >
             <ThemeIcon size={ICON_SM} strokeWidth={ICON_STROKE} />
           </button>
@@ -740,8 +740,8 @@ export function Sidebar({
             type="button"
             className="icon-btn"
             onClick={onOpenSettings}
-            title="Settings (⌘,)"
-            aria-label="Open settings"
+            title={t.sidebar.settingsTitle}
+            aria-label={t.sidebar.openSettings}
           >
             <Settings size={ICON_SM} strokeWidth={ICON_STROKE} />
           </button>
@@ -754,7 +754,7 @@ export function Sidebar({
           onMouseDown={onStartResize}
           role="separator"
           aria-orientation="vertical"
-          aria-label="Resize sidebar"
+          aria-label={t.sidebar.resizeSidebar}
         />
       )}
 
@@ -777,8 +777,8 @@ export function Sidebar({
               onSelectPage(target.id, true);
             }}
           >
-            <span>Open in Side Peek</span>
-            <kbd className="context-menu-shortcut">⌥Click</kbd>
+            <span>{t.sidebar.openInSidePeek}</span>
+            <kbd className="context-menu-shortcut">{t.sidebar.altClick}</kbd>
           </button>
           {onToggleFavorite && (
             <button
@@ -792,7 +792,9 @@ export function Sidebar({
               }}
             >
               <span>
-                {pageMenu.node.is_favorite ? "Remove from Favorites" : "Add to Favorites"}
+                {pageMenu.node.is_favorite
+                  ? t.sidebar.removeFromFavorites
+                  : t.sidebar.addToFavorites}
               </span>
             </button>
           )}
@@ -807,7 +809,7 @@ export function Sidebar({
               onCreatePage(target.id);
             }}
           >
-            <span>Add Subpage</span>
+            <span>{t.sidebar.addSubpage}</span>
           </button>
           {onDeletePage && (
             <>
@@ -822,7 +824,7 @@ export function Sidebar({
                   onDeletePage(target);
                 }}
               >
-                <span>Delete Page</span>
+                <span>{t.sidebar.deletePage}</span>
               </button>
             </>
           )}
@@ -878,6 +880,7 @@ function TreeItem({
   onDropOnNode,
   onDragEndNode,
 }: TreeItemProps) {
+  const t = useT();
   const hasChildren = node.children.length > 0;
   const isExpanded = Boolean(expandedIds[node.id]);
   const isActive = activePageId === node.id;
@@ -943,7 +946,7 @@ function TreeItem({
             type="button"
             className={`tree-chevron ${isExpanded ? "tree-chevron--open" : ""}`}
             onClick={(evt) => onToggleExpand(node.id, evt)}
-            aria-label={isExpanded ? "Collapse section" : "Expand section"}
+            aria-label={isExpanded ? t.sidebar.collapseSection : t.sidebar.expandSection}
           >
             <ChevronRight size={ICON_SM} strokeWidth={ICON_STROKE} />
           </button>
@@ -960,8 +963,8 @@ function TreeItem({
             evt.stopPropagation();
             onCreateSubpage(node.id);
           }}
-          title="Add subpage"
-          aria-label={`Add subpage under ${node.title}`}
+          title={t.sidebar.addSubpageLower}
+          aria-label={t.sidebar.addSubpageUnder(node.title)}
         >
           <Plus size={ICON_SM} strokeWidth={ICON_STROKE} />
         </button>

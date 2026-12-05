@@ -9,6 +9,7 @@ import { MODAL_EXIT_MS } from "../state/motion";
 import { usePresence } from "../state/usePresence";
 import { useDateFormat } from "../settings/dateFormat";
 import { useFeedName } from "../settings/feedName";
+import { useI18n } from "../i18n";
 import {
   openWorkspaceAttachment,
   readNativeClipboardFiles,
@@ -40,6 +41,7 @@ export function QuickCaptureModal({
   availableTags,
 }: QuickCaptureModalProps) {
   const feedName = useFeedName();
+  const { t, locale } = useI18n();
   const presence = usePresence(open, MODAL_EXIT_MS);
   const [sessionId, setSessionId] = useState(0);
   const [content, setContent] = useState("");
@@ -134,7 +136,7 @@ export function QuickCaptureModal({
       }}
       role="dialog"
       aria-modal="true"
-      aria-label="Quick Capture"
+      aria-label={t.quickCapture.dialogAria}
     >
       <div className="capture-modal">
         <div className="capture-modal-editor">
@@ -143,7 +145,8 @@ export function QuickCaptureModal({
             markdown={initialMarkdown}
             compact
             autoFocus
-            placeholder={`Write a note to ${feedName}...`}
+            locale={locale}
+            placeholder={t.quickCapture.placeholder(feedName)}
             onChange={(nextMd) => {
               contentRef.current = nextMd;
               setContent(nextMd);
@@ -188,8 +191,8 @@ export function QuickCaptureModal({
                   void submit();
                 }
               }}
-              placeholder="Title (optional)"
-              aria-label="Title (optional)"
+              placeholder={t.stream.titleOptional}
+              aria-label={t.stream.titleOptional}
             />
             <span className="capture-meta-sep" aria-hidden="true" />
             <input
@@ -207,13 +210,13 @@ export function QuickCaptureModal({
                   void submit();
                 }
               }}
-              placeholder="Tags (optional)"
-              aria-label="Tags (optional)"
+              placeholder={t.stream.tagsOptional}
+              aria-label={t.stream.tagsOptional}
             />
           </div>
           <div className="capture-actions">
             <button type="button" className="btn-ghost" onClick={onClose}>
-              Cancel
+              {t.common.cancel}
             </button>
             <button
               type="button"
@@ -221,7 +224,7 @@ export function QuickCaptureModal({
               disabled={!content.trim() || saving}
               onClick={() => void submit()}
             >
-              {saving ? "Saving..." : "Capture ⌘↵"}
+              {saving ? t.common.saving : t.stream.captureShortcut}
             </button>
           </div>
         </div>

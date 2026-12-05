@@ -7,6 +7,7 @@ import { loadViewMode, saveViewMode, type ListViewMode } from "../utils/viewMode
 import { CardGrid, type CardItem } from "./CardGrid";
 import { ViewModeToggle } from "./ViewModeToggle";
 import { ActivityHeatmap, HeatmapToggle, useHeatmapOpen } from "./ActivityHeatmap";
+import { useT } from "../i18n";
 
 interface SubpagesSectionProps {
   pageId: string;
@@ -28,6 +29,7 @@ export function SubpagesSection({
   onSelectPage,
   onCreateSubpage,
 }: SubpagesSectionProps) {
+  const t = useT();
   const scope = `subpages:${pageId}`;
   const [modeState, setModeState] = useState<{ scope: string; mode: ListViewMode }>(() => ({
     scope,
@@ -54,22 +56,25 @@ export function SubpagesSection({
         images: c.images,
         metaLeft:
           c.children.length > 0
-            ? `${c.children.length} ${c.children.length === 1 ? "subpage" : "subpages"}`
+            ? t.common.subpagesCount(c.children.length)
             : "",
-        metaRight: `${formatCount(c.total_char_count)} chars`,
+        metaRight: t.common.chars(formatCount(c.total_char_count)),
       })),
-    [children]
+    [children, t]
   );
 
   return (
-    <section className={`doc-children ${mode === "grid" ? "doc-children--grid" : ""}`} aria-label="Subpages">
+    <section
+      className={`doc-children ${mode === "grid" ? "doc-children--grid" : ""}`}
+      aria-label={t.document.subpages}
+    >
       <div className="doc-section-header">
-        <span>Subpages</span>
+        <span>{t.document.subpages}</span>
         <div className="doc-section-right">
           {children.length > 0 && (
             <span className="tabular-nums">
-              {children.length} {children.length === 1 ? "page" : "pages"} ·{" "}
-              {formatCount(totalSubChars)} chars
+              {t.common.pagesCount(children.length)} ·{" "}
+              {t.common.chars(formatCount(totalSubChars))}
             </span>
           )}
           {children.length > 0 && (
@@ -81,8 +86,8 @@ export function SubpagesSection({
               type="button"
               className="icon-btn icon-btn--sm"
               onClick={() => onCreateSubpage(pageId)}
-              title="Add subpage"
-              aria-label="Add subpage"
+              title={t.document.addSubpage}
+              aria-label={t.document.addSubpage}
             >
               <Plus size={ICON_SM} strokeWidth={ICON_STROKE} />
             </button>
@@ -97,7 +102,7 @@ export function SubpagesSection({
           <CardGrid
             items={cards}
             scrollRef={scrollRef}
-            ariaLabel="Subpages"
+            ariaLabel={t.document.subpages}
             onOpen={(id, fullPage) => onSelectPage(id, !fullPage)}
           />
         ) : (

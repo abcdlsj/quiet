@@ -1,4 +1,5 @@
 import type { ActivityHeatmap } from "../types";
+import type { Locale } from "../settings/language";
 
 /** Columns in the GitHub-style grid (one per week, Sunday-first). */
 export const HEATMAP_WEEKS = 53;
@@ -30,7 +31,9 @@ export interface HeatmapGrid {
 }
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+const MONTHS_ZH = ["1月", "2月", "3月", "4月", "5月", "6月", "7月", "8月", "9月", "10月", "11月", "12月"];
 const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+const WEEKDAYS_ZH = ["周日", "周一", "周二", "周三", "周四", "周五", "周六"];
 
 // Dates are calendar days, so do all arithmetic in UTC to avoid DST drift.
 function parseDate(date: string): number {
@@ -61,7 +64,11 @@ export function levelScale(totals: number[]): number {
 }
 
 /** Lays the sparse core response out as `HEATMAP_WEEKS` Sunday-first columns ending at `end_date`. */
-export function buildHeatmapGrid(heatmap: ActivityHeatmap): HeatmapGrid {
+export function buildHeatmapGrid(
+  heatmap: ActivityHeatmap,
+  locale: Locale = "en"
+): HeatmapGrid {
+  const monthNames = locale === "zh" ? MONTHS_ZH : MONTHS;
   const byDate = new Map(heatmap.days.map((d) => [d.date, d]));
   const scale = levelScale(heatmap.days.map((d) => d.created + d.edited));
   const end = parseDate(heatmap.end_date);
@@ -93,10 +100,10 @@ export function buildHeatmapGrid(heatmap: ActivityHeatmap): HeatmapGrid {
       if (month !== prevMonth) {
         const last = months[months.length - 1];
         if (!last || column - last.column >= 3) {
-          months.push({ column, label: MONTHS[month] });
+          months.push({ column, label: monthNames[month] });
         } else if (last.column === 0) {
           // The first column is usually a partial month; prefer the full one.
-          months[months.length - 1] = { column, label: MONTHS[month] };
+          months[months.length - 1] = { column, label: monthNames[month] };
         }
       }
     }
@@ -105,12 +112,22 @@ export function buildHeatmapGrid(heatmap: ActivityHeatmap): HeatmapGrid {
 }
 
 /** Tooltip text, e.g. `3 created · 1 edited` + `Thu, Nov 26, 2026`. */
-export function describeCell(cell: Pick<HeatCell, "date" | "created" | "edited">): {
+export function describeCell(
+  cell: Pick<HeatCell, "date" | "created" | "edited">,
+  locale: Locale = "en"
+): {
   counts: string;
   date: string;
 } {
   const ms = parseDate(cell.date);
   const d = new Date(ms);
+  if (locale === "zh") {
+    const date = `${d.getUTCFullYear()}年${d.getUTCMonth() + 1}月${d.getUTCDate()}日 ${WEEKDAYS_ZH[d.getUTCDay()]}`;
+    const parts: string[] = [];
+    if (cell.created > 0) parts.push(`新建 ${cell.created}`);
+    if (cell.edited > 0) parts.push(`编辑 ${cell.edited}`);
+    return { counts: parts.length > 0 ? parts.join(" · ") : "无活动", date };
+  }
   const date = `${WEEKDAYS[d.getUTCDay()]}, ${MONTHS[d.getUTCMonth()]} ${d.getUTCDate()}, ${d.getUTCFullYear()}`;
   const parts: string[] = [];
   if (cell.created > 0) parts.push(`${cell.created} created`);

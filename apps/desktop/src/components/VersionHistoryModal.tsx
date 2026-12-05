@@ -9,6 +9,7 @@ import type { DocumentDetail, DocumentVersion, DocumentVersionDetail } from "../
 import { ICON, ICON_SM, ICON_STROKE } from "../ui/icons";
 import { formatCount, formatTimestamp } from "../utils/format";
 import { resolveDesktopAssetUrl } from "./DocumentView";
+import { useI18n } from "../i18n";
 
 export interface VersionHistoryTarget {
   id: string;
@@ -36,6 +37,7 @@ export function VersionHistoryModal({
   const open = target !== null;
   const presence = usePresence(open, MODAL_EXIT_MS);
   const dateFormat = useDateFormat();
+  const { t, locale } = useI18n();
 
   const [versions, setVersions] = useState<DocumentVersion[]>([]);
   const [listLoading, setListLoading] = useState(false);
@@ -69,7 +71,7 @@ export function VersionHistoryModal({
       })
       .catch((err) => {
         if (!cancelled) {
-          onError?.(`Couldn't load version history: ${String(err)}`);
+          onError?.(t.versionHistory.errLoad(String(err)));
         }
       })
       .finally(() => {
@@ -98,7 +100,7 @@ export function VersionHistoryModal({
       .catch((err) => {
         if (!cancelled) {
           setPreview(null);
-          onError?.(`Couldn't read version: ${String(err)}`);
+          onError?.(t.versionHistory.errRead(String(err)));
         }
       })
       .finally(() => {
@@ -142,7 +144,7 @@ export function VersionHistoryModal({
       onRestored(fresh);
       onClose();
     } catch (err) {
-      onError?.(`Couldn't restore version: ${String(err)}`);
+      onError?.(t.versionHistory.errRestore(String(err)));
     } finally {
       setRestoring(false);
     }
@@ -161,17 +163,17 @@ export function VersionHistoryModal({
       }}
       role="dialog"
       aria-modal="true"
-      aria-label={`Version history for ${target.title || "Untitled"}`}
+      aria-label={t.versionHistory.dialogAria(target.title || t.common.untitled)}
     >
       <div className="version-modal">
         <header className="version-modal-header">
           <div className="version-modal-title-group">
             <History size={ICON} strokeWidth={ICON_STROKE} />
-            <h2 className="version-modal-title">Version History</h2>
-            <span className="version-modal-doc-name">{target.title || "Untitled"}</span>
+            <h2 className="version-modal-title">{t.versionHistory.title}</h2>
+            <span className="version-modal-doc-name">{target.title || t.common.untitled}</span>
             {!listLoading && versions.length > 0 && (
               <span className="version-modal-count tabular-nums">
-                {versions.length} {versions.length === 1 ? "snapshot" : "snapshots"}
+                {t.versionHistory.snapshotsCount(versions.length)}
               </span>
             )}
           </div>
@@ -179,8 +181,8 @@ export function VersionHistoryModal({
             type="button"
             className="icon-btn"
             onClick={onClose}
-            aria-label="Close version history"
-            title="Close (Esc)"
+            aria-label={t.versionHistory.closeAria}
+            title={t.common.closeEsc}
           >
             <X size={ICON} strokeWidth={ICON_STROKE} />
           </button>
@@ -188,18 +190,21 @@ export function VersionHistoryModal({
 
         <div className="version-modal-body">
           {listLoading ? (
-            <div className="version-modal-empty">Loading snapshots…</div>
+            <div className="version-modal-empty">{t.versionHistory.loadingSnapshots}</div>
           ) : versions.length === 0 ? (
             <div className="version-modal-empty">
-              <p className="version-modal-empty-title">No previous versions yet</p>
+              <p className="version-modal-empty-title">{t.versionHistory.emptyTitle}</p>
               <p className="version-modal-empty-desc">
-                Quiet automatically saves low-frequency local snapshots as you edit, and always
-                captures a safety copy before large changes.
+                {t.versionHistory.emptyDesc}
               </p>
             </div>
           ) : (
             <>
-              <aside className="version-list" role="listbox" aria-label="Saved versions">
+              <aside
+                className="version-list"
+                role="listbox"
+                aria-label={t.versionHistory.savedVersionsAria}
+              >
                 {versions.map((v) => {
                   const active = v.id === selectedId;
                   return (
@@ -216,18 +221,18 @@ export function VersionHistoryModal({
                           {formatTimestamp(v.savedMs, dateFormat)}
                         </span>
                         <span className="version-list-chars tabular-nums">
-                          {formatCount(v.bodyChars)} chars
+                          {t.common.chars(formatCount(v.bodyChars))}
                         </span>
                       </div>
                       <div className="version-list-preview">
-                        {v.preview || "Empty body"}
+                        {v.preview || t.versionHistory.emptyBody}
                       </div>
                     </button>
                   );
                 })}
               </aside>
 
-              <section className="version-preview-pane" aria-label="Version preview">
+              <section className="version-preview-pane" aria-label={t.versionHistory.previewAria}>
                 <div className="version-preview-bar">
                   <div className="version-preview-meta">
                     {selectedMeta && (
@@ -237,7 +242,7 @@ export function VersionHistoryModal({
                         </span>
                         <span className="version-preview-sep">·</span>
                         <span className="tabular-nums">
-                          {formatCount(selectedMeta.bodyChars)} chars
+                          {t.common.chars(formatCount(selectedMeta.bodyChars))}
                         </span>
                       </>
                     )}
@@ -249,13 +254,15 @@ export function VersionHistoryModal({
                     onClick={() => void handleRestore()}
                   >
                     <RotateCcw size={ICON_SM} strokeWidth={ICON_STROKE} />
-                    <span>{restoring ? "Restoring…" : "Restore this version"}</span>
+                    <span>
+                      {restoring ? t.versionHistory.restoring : t.versionHistory.restoreThisVersion}
+                    </span>
                   </button>
                 </div>
 
                 <div className="version-preview-scroll">
                   {previewLoading && !preview ? (
-                    <div className="version-modal-empty">Loading preview…</div>
+                    <div className="version-modal-empty">{t.versionHistory.loadingPreview}</div>
                   ) : preview ? (
                     <EditorCanvas
                       documentId={`version:${preview.docId}:${preview.id}`}
@@ -263,10 +270,11 @@ export function VersionHistoryModal({
                       readOnly
                       hideBubbleMenu
                       dateFormat={dateFormat}
+                      locale={locale}
                       resolveAssetUrl={resolveDesktopAssetUrl}
                     />
                   ) : (
-                    <div className="version-modal-empty">Select a version to preview.</div>
+                    <div className="version-modal-empty">{t.versionHistory.selectToPreview}</div>
                   )}
                 </div>
               </section>
@@ -275,8 +283,7 @@ export function VersionHistoryModal({
         </div>
 
         <footer className="version-modal-footer">
-          Restoring saves the current version first so you can always undo. Snapshots stay local on
-          this device.
+          {t.versionHistory.footer}
         </footer>
       </div>
     </div>

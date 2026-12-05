@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode, type MouseEvent as ReactMouseEvent } from "react";
 import type { PeekPhase } from "../state/peek";
 import { exitDuration } from "../state/motion";
+import { useT } from "../i18n";
 
 /** Must match the `quiet-peek-out` animation duration in app.css. */
 export const PEEK_EXIT_MS = 200;
@@ -42,6 +43,7 @@ export function SidePeek({
   onResetWidth,
   children,
 }: SidePeekProps) {
+  const t = useT();
   const asideRef = useRef<HTMLElement>(null);
   const [resizing, setResizing] = useState(false);
 
@@ -95,7 +97,7 @@ export function SidePeek({
         resizing ? "side-peek--resizing" : ""
       }`}
       style={{ width: `${width}px` }}
-      aria-label="Side peek"
+      aria-label={t.document.sidePeekAria}
     >
       {onResizeWidth && (
         <div
@@ -104,7 +106,7 @@ export function SidePeek({
           onDoubleClick={onResetWidth}
           role="separator"
           aria-orientation="vertical"
-          aria-label="Resize side peek"
+          aria-label={t.document.resizeSidePeekAria}
         />
       )}
       {children}

@@ -1,6 +1,7 @@
 import { Clock, FileSymlink, FileText, X } from "lucide-react";
 import type { WorkspaceTab } from "../state/tabs";
 import { ICON_STROKE } from "../ui/icons";
+import { useT } from "../i18n";
 
 interface TabBarProps {
   tabs: WorkspaceTab[];
@@ -14,8 +15,9 @@ interface TabBarProps {
  * multi-tab mode (`Settings → Workspace → Open files in tabs`) is enabled.
  */
 export function TabBar({ tabs, activeKey, onSelect, onClose }: TabBarProps) {
+  const t = useT();
   return (
-    <div className="canvas-tabs" role="tablist" aria-label="Open files">
+    <div className="canvas-tabs" role="tablist" aria-label={t.tabs.openFilesAria}>
       {tabs.map((tab) => {
         const active = tab.key === activeKey;
         const Icon =
@@ -51,8 +53,8 @@ export function TabBar({ tabs, activeKey, onSelect, onClose }: TabBarProps) {
             <button
               type="button"
               className="canvas-tab-close"
-              aria-label={`Close ${tab.title}`}
-              title="Close tab (Ctrl+W / ⌘W)"
+              aria-label={t.tabs.closeTabAria(tab.title)}
+              title={t.tabs.closeTabTitle}
               onClick={(e) => {
                 e.stopPropagation();
                 onClose(tab.key);

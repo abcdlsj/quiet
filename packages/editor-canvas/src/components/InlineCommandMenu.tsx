@@ -14,6 +14,7 @@ import {
 } from "../commands/inlineCommands";
 import { useEditorDateFormat } from "../dateFormat";
 import { buildDateShortcuts, type DateShortcutItem } from "../reminders";
+import { getEditorMessages, type EditorLocale } from "../i18n";
 import type { CreatedSubpageResult, MentionPageItem } from "../types";
 
 function formatParentHint(parentTitle?: string): string | null {
@@ -33,6 +34,7 @@ export interface InlineCommandMenuProps {
   onCreateSubpage?: (title?: string) => Promise<CreatedSubpageResult | null> | CreatedSubpageResult | null;
   onPickImage?: () => void;
   onPickFile?: () => void;
+  locale?: EditorLocale;
 }
 
 interface MenuPosition {
@@ -72,7 +74,9 @@ export function InlineCommandMenu({
   onCreateSubpage,
   onPickImage,
   onPickFile,
+  locale = "en",
 }: InlineCommandMenuProps) {
+  const m = getEditorMessages(locale).commands;
   const dateFormat = useEditorDateFormat();
   const [match, setMatch] = useState<InlineTriggerMatch | null>(null);
   const [position, setPosition] = useState<MenuPosition | null>(null);
@@ -451,7 +455,7 @@ export function InlineCommandMenu({
         }`}
         style={{ top: `${linkPicker.position.top}px`, left: `${linkPicker.position.left}px` }}
         role="dialog"
-        aria-label="Link to page"
+        aria-label={m.slashLabels.link}
       >
         <div className="quiet-link-picker-search">
           <Search size={13} strokeWidth={1.8} aria-hidden="true" />
@@ -459,8 +463,8 @@ export function InlineCommandMenu({
             ref={linkInputRef}
             type="text"
             className="quiet-link-picker-input"
-            placeholder="Link to page..."
-            aria-label="Search pages to link"
+            placeholder={m.linkPagePlaceholder}
+            aria-label={m.linkPagePlaceholder}
             value={linkQuery}
             onChange={(e) => {
               setLinkQuery(e.target.value);
@@ -488,9 +492,9 @@ export function InlineCommandMenu({
           />
         </div>
         {linkPageItems.length === 0 ? (
-          <div className="quiet-command-empty">No matching pages</div>
+          <div className="quiet-command-empty">{m.noMatchingPages}</div>
         ) : (
-          <div className="quiet-command-group" role="listbox" aria-label="Pages">
+          <div className="quiet-command-group" role="listbox" aria-label={m.pagesAria}>
             {linkPageItems.map((page, idx) => {
               const active = idx === linkActiveIndex;
               const parentHint = hideRedundantParentHint
@@ -511,7 +515,7 @@ export function InlineCommandMenu({
                   <span className="quiet-command-icon">
                     <FileText size={15} strokeWidth={1.75} />
                   </span>
-                  <span className="quiet-command-label">{page.title || "Untitled"}</span>
+                  <span className="quiet-command-label">{page.title || m.untitled}</span>
                   {parentHint && <span className="quiet-command-hint">{parentHint}</span>}
                 </button>
               );
@@ -548,21 +552,21 @@ export function InlineCommandMenu({
       role="listbox"
       aria-label={
         match.trigger === "/"
-          ? "Slash commands"
+          ? m.slashAria
           : match.trigger === "@"
-            ? "Date and reminder"
-            : "Insert tag"
+            ? m.dateAria
+            : m.tagAria
       }
       onMouseDown={(e) => e.preventDefault()}
     >
       {match.trigger === "/" && (
         <>
           {groupedSlash.length === 0 ? (
-            <div className="quiet-command-empty">No matching commands</div>
+            <div className="quiet-command-empty">{m.noMatchingCommands}</div>
           ) : (
             groupedSlash.map(({ group, entries }) => (
               <div key={group} className="quiet-command-group">
-                <div className="quiet-command-group-label">{group}</div>
+                <div className="quiet-command-group-label">{m.groups[group] ?? group}</div>
                 {entries.map(({ item, flatIndex }) => {
                   const Icon = item.Icon;
                   const active = flatIndex === activeIndex;
@@ -580,7 +584,9 @@ export function InlineCommandMenu({
                       <span className="quiet-command-icon">
                         <Icon size={15} strokeWidth={item.id === "remind" ? 2.1 : 1.75} />
                       </span>
-                      <span className="quiet-command-label">{item.label}</span>
+                      <span className="quiet-command-label">
+                        {m.slashLabels[item.id] ?? item.label}
+                      </span>
                       <span className="quiet-command-hint">{item.hint}</span>
                     </button>
                   );
@@ -593,7 +599,7 @@ export function InlineCommandMenu({
 
       {match.trigger === "@" && (
         <div className="quiet-command-group">
-          <div className="quiet-command-group-label">Date & Reminder</div>
+          <div className="quiet-command-group-label">{m.dateAndReminder}</div>
           {dateItems.map((item, idx) => {
             const active = idx === activeIndex;
             const isTimestamp = item.kind === "timestamp";
@@ -628,7 +634,7 @@ export function InlineCommandMenu({
 
       {match.trigger === "#" && (
         <div className="quiet-command-group">
-          <div className="quiet-command-group-label">Tags</div>
+          <div className="quiet-command-group-label">{m.tags}</div>
           {tagItems.map((item, idx) => {
             const active = idx === activeIndex;
             return (
@@ -646,7 +652,7 @@ export function InlineCommandMenu({
                   <Hash size={14} strokeWidth={1.75} />
                 </span>
                 <span className="quiet-command-label">{item.tag}</span>
-                {item.isNew && <span className="quiet-command-hint">Create</span>}
+                {item.isNew && <span className="quiet-command-hint">{m.createTag}</span>}
               </button>
             );
           })}

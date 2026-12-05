@@ -5,13 +5,11 @@ import { usePresence } from "../state/usePresence";
 import { useFocusOnOpen } from "../state/useFocusOnOpen";
 import {
   PAGE_FONTS,
-  PAGE_FONT_LABELS,
-  PAGE_FONT_SHORT_LABELS,
   PAGE_WIDTHS,
-  PAGE_WIDTH_LABELS,
   pageFontStack,
   type PageDisplay,
 } from "../settings/pageDisplay";
+import { useT } from "../i18n";
 
 /** Must match the `quiet-page-options-out` animation duration in app.css. */
 const PAGE_OPTIONS_EXIT_MS = 110;
@@ -50,10 +48,12 @@ export function PageOptionsMenu({
   showOutlineToggle = false,
   onOpenVersionHistory,
   onDelete,
-  deleteLabel = "Delete page",
+  deleteLabel,
   childCount = 0,
   buttonClassName = "",
 }: PageOptionsMenuProps) {
+  const t = useT();
+  const resolvedDeleteLabel = deleteLabel ?? t.document.deletePage;
   const [open, setOpen] = useState(false);
   const [confirmingDelete, setConfirmingDelete] = useState(false);
   const presence = usePresence(open, PAGE_OPTIONS_EXIT_MS);
@@ -99,8 +99,8 @@ export function PageOptionsMenu({
         onClick={() => setOpen((o) => !o)}
         aria-haspopup="dialog"
         aria-expanded={open}
-        aria-label="Page options"
-        title="Page options"
+        aria-label={t.pageOptions.label}
+        title={t.pageOptions.label}
       >
         <Ellipsis size={ICON} strokeWidth={ICON_STROKE} />
       </button>
@@ -109,11 +109,11 @@ export function PageOptionsMenu({
         <div
           className="page-options-popover"
           role="dialog"
-          aria-label="Page options"
+          aria-label={t.pageOptions.label}
           data-state={presence === "exiting" ? "closing" : "open"}
         >
           <div className="page-options-label" id="page-options-font">
-            Font
+            {t.pageOptions.font}
           </div>
           <div className="page-font-tiles" role="radiogroup" aria-labelledby="page-options-font">
             {PAGE_FONTS.map((font) => {
@@ -125,8 +125,8 @@ export function PageOptionsMenu({
                   type="button"
                   role="radio"
                   aria-checked={selected}
-                  aria-label={PAGE_FONT_LABELS[font]}
-                  title={PAGE_FONT_LABELS[font]}
+                  aria-label={t.fonts.pageLabel[font]}
+                  title={t.fonts.pageLabel[font]}
                   className={`page-font-tile ${selected ? "page-font-tile--active" : ""}`}
                   onClick={() => onChange({ ...display, font })}
                 >
@@ -137,7 +137,7 @@ export function PageOptionsMenu({
                   >
                     Ag
                   </span>
-                  <span className="page-font-name">{PAGE_FONT_SHORT_LABELS[font]}</span>
+                  <span className="page-font-name">{t.fonts.pageShort[font]}</span>
                 </button>
               );
             })}
@@ -146,7 +146,7 @@ export function PageOptionsMenu({
           {showWidth && (
             <>
               <div className="page-options-label" id="page-options-width">
-                Page width
+                {t.pageOptions.pageWidth}
               </div>
               <div
                 className="segmented page-width-segmented"
@@ -164,7 +164,7 @@ export function PageOptionsMenu({
                     }`}
                     onClick={() => onChange({ ...display, width })}
                   >
-                    {PAGE_WIDTH_LABELS[width]}
+                    {t.fonts.pageWidth[width]}
                   </button>
                 ))}
               </div>
@@ -173,7 +173,7 @@ export function PageOptionsMenu({
           {showSubpagesToggle && (
             <>
               <div className="page-options-label" id="page-options-subpages">
-                Subpages
+                {t.pageOptions.subpages}
               </div>
               <div
                 className="segmented page-width-segmented"
@@ -182,9 +182,9 @@ export function PageOptionsMenu({
               >
                 {(
                   [
-                    { value: "default" as const, label: "Default" },
-                    { value: true as const, label: "Show" },
-                    { value: false as const, label: "Hide" },
+                    { value: "default" as const, label: t.common.default },
+                    { value: true as const, label: t.common.show },
+                    { value: false as const, label: t.common.hide },
                   ] as const
                 ).map((opt) => (
                   <button
@@ -206,7 +206,7 @@ export function PageOptionsMenu({
           {showLinkedReferencesToggle && (
             <>
               <div className="page-options-label" id="page-options-linked-refs">
-                Linked references
+                {t.pageOptions.linkedReferences}
               </div>
               <div
                 className="segmented page-width-segmented"
@@ -215,9 +215,9 @@ export function PageOptionsMenu({
               >
                 {(
                   [
-                    { value: "default" as const, label: "Default" },
-                    { value: true as const, label: "Show" },
-                    { value: false as const, label: "Hide" },
+                    { value: "default" as const, label: t.common.default },
+                    { value: true as const, label: t.common.show },
+                    { value: false as const, label: t.common.hide },
                   ] as const
                 ).map((opt) => (
                   <button
@@ -239,12 +239,12 @@ export function PageOptionsMenu({
           {showOutlineToggle && (
             <div className="page-options-toggles">
               <div className="page-options-toggle-row">
-                <span className="page-options-toggle-label">Floating outline</span>
+                <span className="page-options-toggle-label">{t.pageOptions.floatingOutline}</span>
                 <button
                   type="button"
                   role="switch"
                   aria-checked={display.showOutline}
-                  aria-label="Floating outline"
+                  aria-label={t.pageOptions.floatingOutline}
                   className={`quiet-switch ${display.showOutline ? "quiet-switch--on" : ""}`}
                   onClick={() => onChange({ ...display, showOutline: !display.showOutline })}
                 >
@@ -255,7 +255,7 @@ export function PageOptionsMenu({
           )}
 
           <div className="page-options-hint">
-            Applies to this page only. Defaults follow Settings.
+            {t.pageOptions.hint}
           </div>
           {onOpenVersionHistory && (
             <div className="page-options-actions">
@@ -268,7 +268,7 @@ export function PageOptionsMenu({
                 }}
               >
                 <History size={ICON_SM} strokeWidth={ICON_STROKE} />
-                <span>Version history</span>
+                <span>{t.pageOptions.versionHistory}</span>
               </button>
             </div>
           )}
@@ -278,10 +278,8 @@ export function PageOptionsMenu({
                 <div className="page-options-confirm">
                   <span className="page-options-confirm-text">
                     {childCount > 0
-                      ? `Delete this page and ${childCount} ${
-                          childCount === 1 ? "subpage" : "subpages"
-                        }?`
-                      : "Permanently delete this file?"}
+                      ? t.pageOptions.deleteWithChildren(childCount)
+                      : t.pageOptions.deleteFileConfirm}
                   </span>
                   <div className="page-options-confirm-actions">
                     <button
@@ -289,7 +287,7 @@ export function PageOptionsMenu({
                       className="btn-ghost"
                       onClick={() => setConfirmingDelete(false)}
                     >
-                      Cancel
+                      {t.common.cancel}
                     </button>
                     <button
                       type="button"
@@ -300,7 +298,7 @@ export function PageOptionsMenu({
                         onDelete();
                       }}
                     >
-                      Delete
+                      {t.common.delete}
                     </button>
                   </div>
                 </div>
@@ -311,7 +309,7 @@ export function PageOptionsMenu({
                   onClick={() => setConfirmingDelete(true)}
                 >
                   <Trash2 size={ICON_SM} strokeWidth={ICON_STROKE} />
-                  <span>{deleteLabel}</span>
+                  <span>{resolvedDeleteLabel}</span>
                 </button>
               )}
             </div>

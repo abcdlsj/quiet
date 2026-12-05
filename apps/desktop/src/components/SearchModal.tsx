@@ -10,6 +10,7 @@ import {
   matchPagePaths,
 } from "../utils/pathQuery";
 import { ICON, ICON_STROKE } from "../ui/icons";
+import { useT } from "../i18n";
 import { MODAL_EXIT_MS } from "../state/motion";
 import { usePresence } from "../state/usePresence";
 import { useFocusOnOpen } from "../state/useFocusOnOpen";
@@ -46,6 +47,7 @@ export function SearchModal({
   onSelectPage,
   onOpenPath,
 }: SearchModalProps) {
+  const t = useT();
   const presence = usePresence(open, MODAL_EXIT_MS);
   const [query, setQuery] = useState("");
   const [debouncedQuery, setDebouncedQuery] = useState("");
@@ -315,7 +317,7 @@ export function SearchModal({
       }}
       role="dialog"
       aria-modal="true"
-      aria-label="Quick Search"
+      aria-label={t.search.dialogAria}
     >
       <div className="search-modal">
         <div className="search-input-row">
@@ -335,14 +337,14 @@ export function SearchModal({
               setQuery(nextVal);
               setDebouncedQuery(nextVal);
             }}
-            placeholder="Search notes, pages, Chinese, or Pinyin..."
+            placeholder={t.search.placeholder}
             spellCheck={false}
             autoCapitalize="off"
             autoCorrect="off"
           />
           {elapsedMs !== null && (
             <span className="search-timing tabular-nums">
-              {hitCount} {hitCount === 1 ? "hit" : "hits"} · {elapsedMs.toFixed(2)} ms
+              {t.search.hitsTiming(hitCount, elapsedMs.toFixed(2))}
             </span>
           )}
         </div>
@@ -354,13 +356,15 @@ export function SearchModal({
         >
           {trimmed.length === 0 ? (
             <div className="search-empty">
-              Type keywords, Chinese characters, or Pinyin initials (e.g.{" "}
-              <code>rszy</code>) to search instantly. Type a path like{" "}
-              <code>~/notes/</code> to open a Markdown file.
+              {t.search.emptyPrefix}
+              <code>rszy</code>
+              {t.search.emptyMiddle}
+              <code>~/notes/</code>
+              {t.search.emptySuffix}
             </div>
           ) : items.length === 0 ? (
             <div className="search-empty">
-              {pathMode ? "No matching folders or Markdown files." : "No matching documents found."}
+              {pathMode ? t.search.noMatchingPaths : t.search.noMatchingDocs}
             </div>
           ) : (
             items.map((item, index) => (
@@ -377,22 +381,22 @@ export function SearchModal({
 
         <div className="search-footer">
           <span>
-            <kbd>↑</kbd> <kbd>↓</kbd> Navigate
+            <kbd>↑</kbd> <kbd>↓</kbd> {t.search.footerNavigate}
           </span>
           <span>
-            <kbd>↵</kbd> Open
+            <kbd>↵</kbd> {t.search.footerOpen}
           </span>
           {pathMode ? (
             <span>
-              <kbd>Tab</kbd> Complete
+              <kbd>Tab</kbd> {t.search.footerComplete}
             </span>
           ) : (
             <span>
-              <kbd>⌥↵</kbd> Side Peek
+              <kbd>⌥↵</kbd> {t.search.footerSidePeek}
             </span>
           )}
           <span>
-            <kbd>Esc</kbd> Close
+            <kbd>Esc</kbd> {t.search.footerClose}
           </span>
         </div>
       </div>
@@ -408,6 +412,7 @@ interface PaletteRowProps {
 }
 
 function PaletteRow({ item, index, selected, onActivate }: PaletteRowProps) {
+  const t = useT();
   let icon: React.ReactNode;
   let title: React.ReactNode;
   let meta: React.ReactNode = null;
@@ -417,8 +422,8 @@ function PaletteRow({ item, index, selected, onActivate }: PaletteRowProps) {
   switch (item.type) {
     case "open-file":
       icon = <FileInput size={ICON} strokeWidth={ICON_STROKE} />;
-      title = <>Open {baseName(item.resolved)}</>;
-      meta = item.exists ? "Open file" : "Not found";
+      title = <>{t.search.openPrefix(baseName(item.resolved))}</>;
+      meta = item.exists ? t.search.openFile : t.search.notFound;
       snippet = <span className="search-result-path">{item.resolved}</span>;
       extraClass = item.exists ? "" : "search-result-row--muted";
       break;
@@ -429,11 +434,11 @@ function PaletteRow({ item, index, selected, onActivate }: PaletteRowProps) {
         <FileText size={ICON} strokeWidth={ICON_STROKE} />
       );
       title = <span className="search-result-path">{item.display}</span>;
-      meta = item.isDir ? "Folder" : "Markdown file";
+      meta = item.isDir ? t.search.folder : t.search.markdownFile;
       break;
     case "page-path":
       icon = <FileText size={ICON} strokeWidth={ICON_STROKE} />;
-      title = item.node.title || "Untitled";
+      title = item.node.title || t.common.untitled;
       meta = item.node.rel_path;
       break;
     case "search": {

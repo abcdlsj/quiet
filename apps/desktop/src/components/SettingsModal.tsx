@@ -46,6 +46,8 @@ import { DEFAULT_TABS_ENABLED } from "../settings/tabs";
 import { DEFAULT_HIDE_MARKDOWN_TITLE } from "../settings/markdownTitle";
 import { DEFAULT_SHOW_SUBPAGES } from "../settings/showSubpages";
 import { DEFAULT_SHOW_LINKED_REFERENCES } from "../settings/showLinkedReferences";
+import { DEFAULT_LANGUAGE, type LanguagePreference } from "../settings/language";
+import { useT } from "../i18n";
 import { CustomSelect } from "./CustomSelect";
 import { PageTreePicker } from "./PageTreePicker";
 import { SyncSettingsSection } from "./SyncSettingsSection";
@@ -57,6 +59,7 @@ import { useFocusOnOpen } from "../state/useFocusOnOpen";
 interface SettingsModalProps {
   open: boolean;
   theme: ThemeMode;
+  language?: LanguagePreference;
   typography: TypographySettings;
   /** Display name of the short-note feed (sanitized). */
   feedName: string;
@@ -77,6 +80,7 @@ interface SettingsModalProps {
   /** Workspace page tree used to populate the Startup page selector. */
   pageTree?: PageTreeNode[];
   onChangeTheme: (theme: ThemeMode) => void;
+  onChangeLanguage?: (language: LanguagePreference) => void;
   onChangeFeedName: (name: string) => void;
   onChangeDateFormat?: (pattern: string) => void;
   onChangeMetadataVisibility?: (next: MetadataVisibility) => void;
@@ -92,16 +96,19 @@ interface SettingsModalProps {
   onActivateUpdate?: () => void;
 }
 
-const THEME_OPTIONS: { id: ThemeMode; label: string; Icon: typeof Sun }[] = [
-  { id: "system", label: "System", Icon: Monitor },
-  { id: "light", label: "Light", Icon: Sun },
-  { id: "dark", label: "Dark", Icon: Moon },
+const THEME_OPTIONS: { id: ThemeMode; Icon: typeof Sun }[] = [
+  { id: "system", Icon: Monitor },
+  { id: "light", Icon: Sun },
+  { id: "dark", Icon: Moon },
 ];
 
-/** Settings screen: appearance (theme) and independent UI / content typography. */
+const LANGUAGE_OPTIONS: readonly LanguagePreference[] = ["system", "en", "zh"];
+
+/** Settings screen: appearance (theme, language) and independent UI / content typography. */
 export function SettingsModal({
   open,
   theme,
+  language = DEFAULT_LANGUAGE,
   typography,
   feedName,
   dateFormat = DEFAULT_DATE_FORMAT,
@@ -113,6 +120,7 @@ export function SettingsModal({
   startupPage = DEFAULT_STARTUP_PAGE,
   pageTree = [],
   onChangeTheme,
+  onChangeLanguage,
   onChangeTypography,
   onChangeFeedName,
   onChangeDateFormat,
@@ -127,6 +135,7 @@ export function SettingsModal({
   onCheckForUpdates,
   onActivateUpdate,
 }: SettingsModalProps) {
+  const t = useT();
   const presence = usePresence(open, MODAL_EXIT_MS);
   const dialogRef = useRef<HTMLDivElement>(null);
 
@@ -145,6 +154,7 @@ export function SettingsModal({
   const isDefault =
     JSON.stringify(typography) === JSON.stringify(DEFAULT_TYPOGRAPHY) &&
     theme === "system" &&
+    language === DEFAULT_LANGUAGE &&
     feedName === DEFAULT_FEED_NAME &&
     dateFormat === DEFAULT_DATE_FORMAT &&
     isDefaultMetadataVisibility(metadataVisibility) &&
@@ -167,7 +177,7 @@ export function SettingsModal({
         className="settings-modal"
         role="dialog"
         aria-modal="true"
-        aria-label="Settings"
+        aria-label={t.settings.title}
         tabIndex={-1}
         onKeyDown={(e) => {
           if (e.key === "Escape") {
@@ -178,13 +188,13 @@ export function SettingsModal({
         }}
       >
         <header className="settings-header">
-          <h2 className="settings-title">Settings</h2>
+          <h2 className="settings-title">{t.settings.title}</h2>
           <button
             type="button"
             className="icon-btn"
             onClick={onClose}
-            aria-label="Close settings"
-            title="Close (Esc)"
+            aria-label={t.settings.closeAria}
+            title={t.common.closeEsc}
           >
             <X size={ICON} strokeWidth={ICON_STROKE} />
           </button>
@@ -193,15 +203,15 @@ export function SettingsModal({
         <div className="settings-body">
           <section className="settings-section" aria-labelledby="settings-appearance">
             <h3 id="settings-appearance" className="settings-section-title">
-              Appearance
+              {t.settings.appearance}
             </h3>
             <div className="settings-row">
               <div className="settings-row-text">
-                <span className="settings-row-label">Theme</span>
-                <span className="settings-row-hint">System follows macOS appearance.</span>
+                <span className="settings-row-label">{t.settings.theme}</span>
+                <span className="settings-row-hint">{t.settings.themeHint}</span>
               </div>
-              <div className="segmented" role="radiogroup" aria-label="Theme">
-                {THEME_OPTIONS.map(({ id, label, Icon }) => (
+              <div className="segmented" role="radiogroup" aria-label={t.settings.theme}>
+                {THEME_OPTIONS.map(({ id, Icon }) => (
                   <button
                     key={id}
                     type="button"
@@ -211,11 +221,39 @@ export function SettingsModal({
                     onClick={() => onChangeTheme(id)}
                   >
                     <Icon size={ICON_SM} strokeWidth={ICON_STROKE} />
-                    <span>{label}</span>
+                    <span>{t.theme[id]}</span>
                   </button>
                 ))}
               </div>
             </div>
+            {onChangeLanguage && (
+              <div className="settings-row">
+                <div className="settings-row-text">
+                  <span className="settings-row-label" id="settings-language-label">
+                    {t.settings.language}
+                  </span>
+                  <span className="settings-row-hint">{t.settings.languageHint}</span>
+                </div>
+                <div
+                  className="segmented"
+                  role="radiogroup"
+                  aria-labelledby="settings-language-label"
+                >
+                  {LANGUAGE_OPTIONS.map((id) => (
+                    <button
+                      key={id}
+                      type="button"
+                      role="radio"
+                      aria-checked={language === id}
+                      className={`segmented-btn ${language === id ? "segmented-btn--active" : ""}`}
+                      onClick={() => onChangeLanguage(id)}
+                    >
+                      <span>{t.language[id]}</span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
             <FeedNameRow value={feedName} onChange={onChangeFeedName} />
             {onChangeDateFormat && (
               <DateFormatRow value={dateFormat} onChange={onChangeDateFormat} />
@@ -224,10 +262,10 @@ export function SettingsModal({
               <div className="settings-row settings-row--last">
                 <div className="settings-row-text">
                   <span className="settings-row-label" id="settings-hide-md-title-label">
-                    Hide Markdown title
+                    {t.settings.hideMarkdownTitle}
                   </span>
                   <span className="settings-row-hint">
-                    Hide the leading # heading in the body since the page title is shown above.
+                    {t.settings.hideMarkdownTitleHint}
                   </span>
                 </div>
                 <button
@@ -246,10 +284,10 @@ export function SettingsModal({
               <div className="settings-row">
                 <div className="settings-row-text">
                   <span className="settings-row-label" id="settings-show-subpages-label">
-                    Show subpages by default
+                    {t.settings.showSubpages}
                   </span>
                   <span className="settings-row-hint">
-                    Display the Subpages section at the bottom of pages. Per-page options override this setting.
+                    {t.settings.showSubpagesHint}
                   </span>
                 </div>
                 <button
@@ -268,10 +306,10 @@ export function SettingsModal({
               <div className="settings-row">
                 <div className="settings-row-text">
                   <span className="settings-row-label" id="settings-show-linked-refs-label">
-                    Show linked references by default
+                    {t.settings.showLinkedReferences}
                   </span>
                   <span className="settings-row-hint">
-                    Display Linked References at the bottom of pages. Per-page options override this setting.
+                    {t.settings.showLinkedReferencesHint}
                   </span>
                 </div>
                 <button
@@ -291,16 +329,16 @@ export function SettingsModal({
           {(onChangeStartupPage || onChangeTabsEnabled) && (
             <section className="settings-section" aria-labelledby="settings-workspace">
               <h3 id="settings-workspace" className="settings-section-title">
-                Workspace
+                {t.settings.workspace}
               </h3>
               {onChangeStartupPage && (
                 <div className={`settings-row ${!onChangeTabsEnabled ? "settings-row--last" : ""}`}>
                   <div className="settings-row-text">
                     <span className="settings-row-label" id="settings-startup-page-label">
-                      Startup page
+                      {t.settings.startupPage}
                     </span>
                     <span className="settings-row-hint">
-                      Choose which view opens by default when launching Quiet.
+                      {t.settings.startupPageHint}
                     </span>
                   </div>
                   <PageTreePicker
@@ -309,7 +347,7 @@ export function SettingsModal({
                     rootOption={{
                       value: "__stream__",
                       label: feedName,
-                      hint: "Timeline",
+                      hint: t.settings.timelineHint,
                       icon: "stream",
                     }}
                     pageTree={pageTree}
@@ -328,10 +366,10 @@ export function SettingsModal({
                 <div className="settings-row settings-row--last">
                   <div className="settings-row-text">
                     <span className="settings-row-label" id="settings-tabs-label">
-                      Open files in tabs
+                      {t.settings.openFilesInTabs}
                     </span>
                     <span className="settings-row-hint">
-                      Keep multiple pages open in top tabs. Press Ctrl+W or ⌘W to close the active tab.
+                      {t.settings.openFilesInTabsHint}
                     </span>
                   </div>
                   <button
@@ -352,17 +390,21 @@ export function SettingsModal({
           {onChangeMetadataVisibility && (
             <section className="settings-section" aria-labelledby="settings-metadata">
               <h3 id="settings-metadata" className="settings-section-title">
-                Metadata
+                {t.settings.metadata}
               </h3>
               <div className="settings-row settings-row--stacked settings-row--last">
                 <div className="settings-row-text">
-                  <span className="settings-row-label">Visible properties</span>
+                  <span className="settings-row-label">{t.settings.visibleProperties}</span>
                   <span className="settings-row-hint">
-                    Choose which metadata fields appear in pages and {feedName.toLowerCase()}.
+                    {t.settings.visiblePropertiesHint(feedName)}
                   </span>
                 </div>
-                <div className="settings-metadata-grid" role="group" aria-label="Visible metadata">
-                  {METADATA_FIELD_OPTIONS.map(({ key, label }) => {
+                <div
+                  className="settings-metadata-grid"
+                  role="group"
+                  aria-label={t.settings.visibleMetadataAria}
+                >
+                  {METADATA_FIELD_OPTIONS.map(({ key }) => {
                     const checked = metadataVisibility[key];
                     return (
                       <button
@@ -380,7 +422,7 @@ export function SettingsModal({
                           })
                         }
                       >
-                        <span>{label}</span>
+                        <span>{t.metadata[key]}</span>
                         <span className="page-options-switch-thumb-dot" aria-hidden="true" />
                       </button>
                     );
@@ -392,19 +434,19 @@ export function SettingsModal({
 
           <section className="settings-section" aria-labelledby="settings-typography">
             <h3 id="settings-typography" className="settings-section-title">
-              Typography
+              {t.settings.typography}
             </h3>
 
             <FontRow
               id="settings-ui-font"
-              label="Interface font"
+              label={t.settings.interfaceFont}
               presets={UI_FONT_PRESETS}
               value={typography.uiFont}
               onChange={(uiFont) => update({ uiFont })}
             />
             <FontRow
               id="settings-content-font"
-              label="Content font"
+              label={t.settings.contentFont}
               presets={CONTENT_FONT_PRESETS}
               value={typography.contentFont}
               onChange={(contentFont) => update({ contentFont })}
@@ -412,7 +454,7 @@ export function SettingsModal({
 
             <RangeRow
               id="settings-content-size"
-              label="Content size"
+              label={t.settings.contentSize}
               value={typography.contentSize}
               display={`${typography.contentSize}px`}
               range={CONTENT_SIZE_RANGE}
@@ -420,14 +462,14 @@ export function SettingsModal({
             />
             <RangeRow
               id="settings-content-leading"
-              label="Line height"
+              label={t.settings.lineHeight}
               value={typography.contentLeading}
               display={typography.contentLeading.toFixed(2)}
               range={CONTENT_LEADING_RANGE}
               onChange={(contentLeading) => update({ contentLeading })}
             />
 
-            <div className="settings-preview" aria-label="Content preview">
+            <div className="settings-preview" aria-label={t.settings.contentPreviewAria}>
               <div className="settings-preview-title">{TYPOGRAPHY_PREVIEW_TITLE}</div>
               {TYPOGRAPHY_PREVIEW_LINES.map(({ lang, text }) => (
                 <p key={lang} className="settings-preview-body" lang={lang}>
@@ -441,14 +483,14 @@ export function SettingsModal({
 
           <section className="settings-section" aria-labelledby="settings-system">
             <h3 id="settings-system" className="settings-section-title">
-              System
+              {t.settings.system}
             </h3>
             <DefaultMarkdownRow open={open} />
           </section>
 
           <section className="settings-section" aria-labelledby="settings-about">
             <h3 id="settings-about" className="settings-section-title">
-              About
+              {t.settings.about}
             </h3>
             <div className="settings-row settings-row--last">
               <div className="settings-row-text">
@@ -457,7 +499,7 @@ export function SettingsModal({
                   <span className="quiet-badge tabular-nums">v{APP_VERSION}</span>
                 </div>
                 <span className="settings-row-hint">
-                  Local-first personal writing &amp; knowledge system.
+                  {t.settings.aboutDesc}
                 </span>
               </div>
               <div className="settings-about-actions">
@@ -484,18 +526,18 @@ export function SettingsModal({
                     }}
                   >
                     {updateStatus.state === "checking"
-                      ? "Checking…"
+                      ? t.settings.updateChecking
                       : updateStatus.state === "downloading"
-                        ? `Downloading ${updateStatus.progress}%`
+                        ? t.settings.updateDownloading(updateStatus.progress)
                         : updateStatus.state === "verifying"
-                          ? "Verifying…"
+                          ? t.settings.updateVerifying
                           : updateStatus.state === "ready_to_restart"
-                            ? `Restart to v${updateStatus.latest}`
+                            ? t.settings.updateRestartTo(updateStatus.latest ?? "")
                             : updateStatus.state === "flushing" || updateStatus.state === "installing"
-                              ? "Restarting…"
+                              ? t.settings.updateRestarting
                               : updateStatus.available && updateStatus.latest
-                                ? `Update to v${updateStatus.latest}`
-                                : "Check for updates"}
+                                ? t.settings.updateTo(updateStatus.latest)
+                                : t.settings.checkForUpdates}
                   </button>
                 )}
                 <button
@@ -519,6 +561,7 @@ export function SettingsModal({
             disabled={isDefault}
             onClick={() => {
               onChangeTheme("system");
+              onChangeLanguage?.(DEFAULT_LANGUAGE);
               onChangeTypography({ ...DEFAULT_TYPOGRAPHY });
               onChangeFeedName(DEFAULT_FEED_NAME);
               onChangeDateFormat?.(DEFAULT_DATE_FORMAT);
@@ -531,9 +574,9 @@ export function SettingsModal({
             }}
           >
             <RotateCcw size={ICON_SM} strokeWidth={ICON_STROKE} />
-            <span>Reset to defaults</span>
+            <span>{t.settings.resetToDefaults}</span>
           </button>
-          <span className="settings-footer-hint">Changes apply instantly · ⌘,</span>
+          <span className="settings-footer-hint">{t.settings.footerHint}</span>
         </footer>
       </div>
     </div>
@@ -546,6 +589,7 @@ export function SettingsModal({
  * sanitized name applies live.
  */
 function FeedNameRow({ value, onChange }: { value: string; onChange: (name: string) => void }) {
+  const t = useT();
   const [custom, setCustom] = useState(() => !isFeedNamePreset(value));
   const [draft, setDraft] = useState(() => (isFeedNamePreset(value) ? "" : value));
   const inputRef = useRef<HTMLInputElement>(null);
@@ -568,9 +612,9 @@ function FeedNameRow({ value, onChange }: { value: string; onChange: (name: stri
       <div className="settings-row-main">
         <div className="settings-row-text">
           <span className="settings-row-label" id="settings-feed-name-label">
-            Feed name
+            {t.settings.feedName}
           </span>
-          <span className="settings-row-hint">Shown in the sidebar and as the timeline title.</span>
+          <span className="settings-row-hint">{t.settings.feedNameHint}</span>
         </div>
         <div className="segmented" role="radiogroup" aria-labelledby="settings-feed-name-label">
           {FEED_NAME_PRESETS.map((preset) => {
@@ -602,7 +646,7 @@ function FeedNameRow({ value, onChange }: { value: string; onChange: (name: stri
               requestAnimationFrame(() => inputRef.current?.focus());
             }}
           >
-            <span>Custom</span>
+            <span>{t.common.custom}</span>
           </button>
         </div>
       </div>
@@ -611,7 +655,7 @@ function FeedNameRow({ value, onChange }: { value: string; onChange: (name: stri
           ref={inputRef}
           type="text"
           className="settings-text-input"
-          aria-label="Custom feed name"
+          aria-label={t.settings.customFeedNameAria}
           placeholder={DEFAULT_FEED_NAME}
           maxLength={FEED_NAME_MAX_LENGTH * 2}
           value={draft}
@@ -635,15 +679,16 @@ function DateFormatRow({
   value: string;
   onChange: (pattern: string) => void;
 }) {
+  const t = useT();
   return (
     <div className="settings-row settings-row--stacked">
       <div className="settings-row-main">
         <div className="settings-row-text">
           <span className="settings-row-label" id="settings-date-format-label">
-            Date format
+            {t.settings.dateFormat}
           </span>
           <span className="settings-row-hint tabular-nums">
-            Preview: {formatWithPattern(SAMPLE_DATE_MS, value)}
+            {t.settings.dateFormatPreview(formatWithPattern(SAMPLE_DATE_MS, value))}
           </span>
         </div>
         <div className="segmented" role="radiogroup" aria-labelledby="settings-date-format-label">
@@ -681,27 +726,33 @@ function FontRow({
   value: string;
   onChange: (id: string) => void;
 }) {
+  const t = useT();
   const active = presets.find((p) => p.id === value) ?? presets[0];
   const labelId = `${id}-label`;
+  const fontCopy = (p: FontPreset) =>
+    t.fonts.ui[p.id as keyof typeof t.fonts.ui] ?? { label: p.label, hint: p.hint };
   return (
     <div className="settings-row">
       <div className="settings-row-text">
         <span className="settings-row-label" id={labelId}>
           {label}
         </span>
-        <span className="settings-row-hint">{active.hint}</span>
+        <span className="settings-row-hint">{fontCopy(active).hint}</span>
       </div>
       <CustomSelect
         id={id}
         ariaLabelledBy={labelId}
         className="quiet-picker-trigger--font"
         value={active.id}
-        options={presets.map((p) => ({
-          value: p.id,
-          label: p.label,
-          hint: p.hint,
-          fontFamily: fontStack(presets, p.id),
-        }))}
+        options={presets.map((p) => {
+          const copy = fontCopy(p);
+          return {
+            value: p.id,
+            label: copy.label,
+            hint: copy.hint,
+            fontFamily: fontStack(presets, p.id),
+          };
+        })}
         onChange={onChange}
       />
     </div>
@@ -718,6 +769,7 @@ function shortHandlerLabel(bundleId: string): string {
  * with live status detection and a System Settings fallback if registration fails.
  */
 function DefaultMarkdownRow({ open }: { open: boolean }) {
+  const t = useT();
   const [status, setStatus] = useState<DefaultMarkdownStatus | null>(null);
   const [loading, setLoading] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -771,24 +823,22 @@ function DefaultMarkdownRow({ open }: { open: boolean }) {
 
   let hint: string;
   if (loading && !status) {
-    hint = "Checking current system default…";
+    hint = t.settings.defaultMdChecking;
   } else if (!supported) {
-    hint = "One-click default registration is available on macOS.";
+    hint = t.settings.defaultMdUnsupported;
   } else if (isDefault) {
-    hint = "Quiet opens .md and .markdown files by default.";
+    hint = t.settings.defaultMdIsDefault;
   } else if (status?.current_handler) {
-    hint = `Open .md files in Quiet on double-click (currently ${shortHandlerLabel(
-      status.current_handler
-    )}).`;
+    hint = t.settings.defaultMdCurrent(shortHandlerLabel(status.current_handler));
   } else {
-    hint = "Open .md and .markdown files in Quiet when double-clicked in Finder.";
+    hint = t.settings.defaultMdFallback;
   }
 
   return (
     <div className="settings-row settings-row--stacked settings-row--last">
       <div className="settings-row-main">
         <div className="settings-row-text">
-          <span className="settings-row-label">Default Markdown app</span>
+          <span className="settings-row-label">{t.settings.defaultMarkdownApp}</span>
           <span
             className="settings-row-hint"
             title={status?.current_handler ?? undefined}
@@ -805,7 +855,7 @@ function DefaultMarkdownRow({ open }: { open: boolean }) {
               role="status"
             >
               <Check size={ICON_SM} strokeWidth={ICON_STROKE} />
-              <span>Default</span>
+              <span>{t.settings.defaultBadge}</span>
             </span>
           ) : (
             <button
@@ -814,7 +864,7 @@ function DefaultMarkdownRow({ open }: { open: boolean }) {
               disabled={busy || (loading && !status)}
               onClick={() => void handleSetDefault()}
             >
-              {busy ? "Setting…" : "Set as default"}
+              {busy ? t.settings.settingDefault : t.settings.setAsDefault}
             </button>
           ))}
       </div>
@@ -828,7 +878,7 @@ function DefaultMarkdownRow({ open }: { open: boolean }) {
             onClick={() => void handleOpenSettings()}
           >
             <ExternalLink size={ICON_SM} strokeWidth={ICON_STROKE} />
-            <span>Open System Settings</span>
+            <span>{t.settings.openSystemSettings}</span>
           </button>
         </div>
       )}

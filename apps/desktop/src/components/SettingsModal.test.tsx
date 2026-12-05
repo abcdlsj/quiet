@@ -1,6 +1,7 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { SettingsModal } from "./SettingsModal";
+import { I18nProvider } from "../i18n";
 import { APP_VERSION } from "../appMeta";
 import { DEFAULT_METADATA_VISIBILITY } from "../settings/metadataVisibility";
 import { DEFAULT_TYPOGRAPHY } from "../settings/typography";
@@ -371,5 +372,64 @@ describe("Settings hide Markdown title", () => {
     expect((resetBtn as HTMLButtonElement).disabled).toBe(false);
     fireEvent.click(resetBtn);
     expect(onChangeHide).toHaveBeenLastCalledWith(true);
+  });
+});
+
+describe("Settings interface language", () => {
+  it("switches between System, English, and Chinese and resets with defaults", () => {
+    const onChangeLanguage = vi.fn();
+
+    const { rerender } = render(
+      <I18nProvider language="en" onChangeLanguage={onChangeLanguage}>
+        <SettingsModal
+          open
+          theme="system"
+          language="en"
+          typography={{ ...DEFAULT_TYPOGRAPHY }}
+          feedName="Thread"
+          onChangeTheme={vi.fn()}
+          onChangeLanguage={onChangeLanguage}
+          onChangeTypography={vi.fn()}
+          onChangeFeedName={vi.fn()}
+          onClose={vi.fn()}
+        />
+      </I18nProvider>
+    );
+
+    const langGroup = screen.getByRole("radiogroup", { name: "Language" });
+    expect(langGroup.textContent).toContain("System");
+    expect(langGroup.textContent).toContain("English");
+    expect(langGroup.textContent).toContain("中文");
+
+    fireEvent.click(screen.getByRole("radio", { name: "中文" }));
+    expect(onChangeLanguage).toHaveBeenCalledWith("zh");
+
+    rerender(
+      <I18nProvider language="zh" onChangeLanguage={onChangeLanguage}>
+        <SettingsModal
+          open
+          theme="system"
+          language="zh"
+          typography={{ ...DEFAULT_TYPOGRAPHY }}
+          feedName="Thread"
+          onChangeTheme={vi.fn()}
+          onChangeLanguage={onChangeLanguage}
+          onChangeTypography={vi.fn()}
+          onChangeFeedName={vi.fn()}
+          onClose={vi.fn()}
+        />
+      </I18nProvider>
+    );
+
+    expect(screen.getByRole("heading", { name: "设置" })).toBeTruthy();
+    const zhLangGroup = screen.getByRole("radiogroup", { name: "界面语言" });
+    expect(zhLangGroup.textContent).toContain("跟随系统");
+    expect(zhLangGroup.textContent).toContain("English");
+    expect(zhLangGroup.textContent).toContain("中文");
+
+    const resetBtn = screen.getByRole("button", { name: /恢复默认设置/ });
+    expect((resetBtn as HTMLButtonElement).disabled).toBe(false);
+    fireEvent.click(resetBtn);
+    expect(onChangeLanguage).toHaveBeenLastCalledWith("system");
   });
 });

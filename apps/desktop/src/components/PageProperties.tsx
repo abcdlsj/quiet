@@ -23,6 +23,7 @@ import {
   filterVisibleProperties,
   type PageProperty,
 } from "../utils/properties";
+import { useT } from "../i18n";
 
 /** Rows shown before the "more properties" toggle keeps the header compact (DESIGN.md §6.1). */
 export const PROPERTIES_PREVIEW_COUNT = 5;
@@ -61,6 +62,7 @@ function EditableDateValue({
   dateFormat: string;
   onCommit?: (nextMs: number) => void;
 }) {
+  const t = useT();
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState("");
   const [invalid, setInvalid] = useState(false);
@@ -91,10 +93,10 @@ function EditableDateValue({
       <input
         type="text"
         className="page-prop-date-input tabular-nums"
-        aria-label={`Edit ${label} (${dateFormat})`}
+        aria-label={t.pageProperties.editDateAria(label, dateFormat)}
         aria-invalid={invalid || undefined}
         placeholder={dateFormat}
-        title={`Format: ${dateFormat}`}
+        title={t.stream.formatTitle(dateFormat)}
         size={Math.max(dateFormat.length + 1, 10)}
         value={draft}
         autoFocus
@@ -122,7 +124,7 @@ function EditableDateValue({
     <button
       type="button"
       className="page-prop-date-btn tabular-nums"
-      title={`Click to edit ${label.toLowerCase()} time (${dateFormat})`}
+      title={t.pageProperties.clickToEditDate(label, dateFormat)}
       onClick={() => {
         setDraft(formatWithPattern(ms, dateFormat));
         setInvalid(false);
@@ -136,20 +138,23 @@ function EditableDateValue({
 
 function PropertyValueView({
   prop,
+  label,
   dateFormat,
   onUpdateTimestamp,
 }: {
   prop: PageProperty;
+  label: string;
   dateFormat: string;
   onUpdateTimestamp?: (field: "created" | "updated", nextMs: number) => void;
 }) {
+  const t = useT();
   const v = prop.value;
   switch (v.type) {
     case "date": {
       const field = prop.key === "created" || prop.key === "updated" ? prop.key : null;
       return (
         <EditableDateValue
-          label={prop.label}
+          label={label}
           ms={v.ms}
           dateFormat={dateFormat}
           onCommit={
@@ -163,7 +168,7 @@ function PropertyValueView({
     case "number":
       return <span className="tabular-nums">{formatCount(v.value)}</span>;
     case "boolean":
-      return <span>{v.value ? "Yes" : "No"}</span>;
+      return <span>{v.value ? t.common.yes : t.common.no}</span>;
     case "tags":
       return (
         <span className="page-prop-tags">
@@ -192,6 +197,7 @@ export function PageProperties({
   record: DocumentRecord;
   onUpdateTimestamp?: (field: "created" | "updated", nextMs: number) => void;
 }) {
+  const t = useT();
   const dateFormat = useDateFormat();
   const visibility = useMetadataVisibility();
   const props = useMemo(
@@ -204,19 +210,23 @@ export function PageProperties({
   const visible = expanded ? props : props.slice(0, PROPERTIES_PREVIEW_COUNT);
 
   return (
-    <div className="page-props" aria-label="Page properties">
+    <div className="page-props" aria-label={t.pageProperties.ariaLabel}>
       <dl className="page-props-list">
         {visible.map((prop) => {
           const Icon = iconFor(prop);
+          const displayLabel = prop.custom
+            ? prop.label
+            : t.metadata[prop.key as keyof typeof t.metadata] ?? prop.label;
           return (
             <div key={prop.key} className="page-prop-row">
               <dt className="page-prop-label">
                 <Icon size={ICON_SM} strokeWidth={ICON_STROKE} />
-                <span>{prop.label}</span>
+                <span>{displayLabel}</span>
               </dt>
               <dd className="page-prop-value">
                 <PropertyValueView
                   prop={prop}
+                  label={displayLabel}
                   dateFormat={dateFormat}
                   onUpdateTimestamp={onUpdateTimestamp}
                 />
@@ -239,8 +249,8 @@ export function PageProperties({
           />
           <span>
             {expanded
-              ? "Hide properties"
-              : `${hiddenCount} more ${hiddenCount === 1 ? "property" : "properties"}`}
+              ? t.pageProperties.hideProperties
+              : t.pageProperties.moreProperties(hiddenCount)}
           </span>
         </button>
       )}

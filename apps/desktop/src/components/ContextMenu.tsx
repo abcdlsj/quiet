@@ -10,6 +10,7 @@ import {
   type ContextMenuItem,
   type ContextTarget,
 } from "../utils/contextMenu";
+import { useLocale } from "../i18n";
 import { openLink } from "../utils/links";
 import { readNativeClipboardImage, spliceMarkdownImages } from "../utils/clipboardImage";
 
@@ -121,6 +122,7 @@ export function ContextMenu({
 }: {
   onOpenInternalLink?: (href: string) => void;
 } = {}) {
+  const locale = useLocale();
   const [menu, setMenu] = useState<OpenMenu | null>(null);
   const [active, setActiveState] = useState(-1);
   // Mirrors `active` so fast key repeats see the latest value before a re-render.
@@ -145,14 +147,14 @@ export function ContextMenu({
     const onContextMenu = (evt: MouseEvent) => {
       evt.preventDefault();
       const ctx = inspectContextTarget(evt.target);
-      const items = buildContextMenuItems(ctx);
+      const items = buildContextMenuItems(ctx, undefined, locale);
       setActive(-1);
       setPosition(null);
       setMenu(items.length > 0 ? { x: evt.clientX, y: evt.clientY, items, ctx } : null);
     };
     document.addEventListener("contextmenu", onContextMenu);
     return () => document.removeEventListener("contextmenu", onContextMenu);
-  }, [setActive]);
+  }, [locale, setActive]);
 
   const entries = (shown?.items ?? []).filter((i): i is ContextMenuEntry => i !== "separator");
   const enabledIndexes = entries.flatMap((e, idx) => (e.disabled ? [] : [idx]));

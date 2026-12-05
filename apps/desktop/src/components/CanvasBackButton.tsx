@@ -1,5 +1,6 @@
 import { ArrowLeft } from "lucide-react";
 import { ICON_SM, ICON_STROKE } from "../ui/icons";
+import { useT } from "../i18n";
 
 interface CanvasBackButtonProps {
   visible: boolean;
@@ -16,9 +17,10 @@ export function CanvasBackButton({
   previousTitle,
   onBack,
 }: CanvasBackButtonProps) {
+  const t = useT();
   if (!visible) return null;
 
-  const label = previousTitle ? `Back to ${previousTitle}` : "Back";
+  const label = previousTitle ? t.backButton.backTo(previousTitle) : t.backButton.back;
 
   return (
     <button

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { BookmarkCheck, BookmarkPlus, BookmarkX, Inbox } from "lucide-react";
 import { ICON_SM, ICON_STROKE } from "../ui/icons";
 import { usePresence } from "../state/usePresence";
+import { useT } from "../i18n";
 
 const POPOVER_EXIT_MS = 110;
 
@@ -27,6 +28,7 @@ export function FollowExternalMenu({
   onFollowInPlace,
   onUnfollow,
 }: FollowExternalMenuProps) {
+  const t = useT();
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const presence = usePresence(open, POPOVER_EXIT_MS);
@@ -73,28 +75,28 @@ export function FollowExternalMenu({
         onClick={() => setOpen((prev) => !prev)}
         aria-haspopup="dialog"
         aria-expanded={open}
-        aria-label={isFollowed ? "Following in Inbox" : "Follow to Inbox"}
-        title={isFollowed ? "Following in sidebar Inbox" : "Follow and add to sidebar Inbox"}
+        aria-label={isFollowed ? t.external.followingAria : t.external.followAria}
+        title={isFollowed ? t.external.followingTitle : t.external.followTitle}
       >
         {isFollowed ? (
           <BookmarkCheck size={ICON_SM} strokeWidth={ICON_STROKE} />
         ) : (
           <BookmarkPlus size={ICON_SM} strokeWidth={ICON_STROKE} />
         )}
-        <span>{isFollowed ? "Following" : "Follow"}</span>
+        <span>{isFollowed ? t.external.following : t.external.follow}</span>
       </button>
 
       {presence !== "unmounted" && (
         <div
           className="follow-popover"
           role="dialog"
-          aria-label="Follow file to Inbox"
+          aria-label={t.external.followDialogAria}
           data-state={presence === "exiting" ? "closing" : "open"}
         >
           <div className="follow-popover-header">
-            <span className="follow-popover-title">Add to Inbox</span>
+            <span className="follow-popover-title">{t.external.addToInbox}</span>
             <span className="follow-popover-desc">
-              Temporary preview — the original file is never modified.
+              {t.external.tempPreviewDesc}
             </span>
           </div>
 
@@ -106,9 +108,9 @@ export function FollowExternalMenu({
           >
             <Inbox size={ICON_SM} strokeWidth={ICON_STROKE} className="follow-option-icon" />
             <div className="follow-option-body">
-              <span className="follow-option-title">Copy to Inbox</span>
+              <span className="follow-option-title">{t.external.copyToInbox}</span>
               <span className="follow-option-hint">
-                Save a copy into workspace Inbox, index for search, and edit freely.
+                {t.external.copyToInboxHint}
               </span>
             </div>
           </button>
@@ -122,9 +124,9 @@ export function FollowExternalMenu({
             >
               <BookmarkX size={ICON_SM} strokeWidth={ICON_STROKE} className="follow-option-icon" />
               <div className="follow-option-body">
-                <span className="follow-option-title">Unfollow</span>
+                <span className="follow-option-title">{t.external.unfollow}</span>
                 <span className="follow-option-hint">
-                  Remove this file link from the sidebar Inbox.
+                  {t.external.unfollowHint}
                 </span>
               </div>
             </button>
@@ -141,9 +143,9 @@ export function FollowExternalMenu({
                 className="follow-option-icon"
               />
               <div className="follow-option-body">
-                <span className="follow-option-title">Pin in Inbox (read-only)</span>
+                <span className="follow-option-title">{t.external.pinInInbox}</span>
                 <span className="follow-option-hint">
-                  Keep at its current location without copying; reopen from sidebar Inbox.
+                  {t.external.pinInInboxHint}
                 </span>
               </div>
             </button>

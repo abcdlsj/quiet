@@ -15,6 +15,7 @@ import {
 import { PageOptionsMenu } from "./PageOptionsMenu";
 import { useDateFormat } from "../settings/dateFormat";
 import { useHideMarkdownTitle } from "../settings/markdownTitle";
+import { useI18n } from "../i18n";
 
 interface ExternalFileViewProps {
   /** Absolute path of a Markdown file outside the workspace. */
@@ -44,6 +45,9 @@ export function ExternalFileView({
 }: ExternalFileViewProps) {
   const hideMarkdownTitle = useHideMarkdownTitle();
   const dateFormat = useDateFormat();
+  const { t, locale } = useI18n();
+  const tRef = useRef(t);
+  tRef.current = t;
   const [doc, setDoc] = useState<ExternalDocument | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   // App-local (never written into the user's file); see settings/pageDisplay.ts.
@@ -91,7 +95,7 @@ export function ExternalFileView({
         .catch((err) => {
           if (!active) return;
           setLoadError(String(err));
-          onErrorRef.current(`Can't open file: ${String(err)}`);
+          onErrorRef.current(tRef.current.external.cantOpenFile(String(err)));
         });
 
     void load(true);
@@ -124,7 +128,7 @@ export function ExternalFileView({
           <div className="doc-external-badge" title={path}>
             <span className="quiet-badge doc-temp-pill" data-color="amber">
               <Eye size={ICON_SM} strokeWidth={ICON_STROKE} />
-              <span>Temporary · Read-only</span>
+              <span>{t.external.tempReadOnly}</span>
             </span>
             {/* LRM marks keep the path's own LTR order inside the RTL truncation box. */}
             <span className="doc-external-path">{`\u200E${path}\u200E`}</span>
@@ -152,6 +156,7 @@ export function ExternalFileView({
               readOnly
               placeholder=""
               dateFormat={dateFormat}
+              locale={locale}
               onOpenLink={openLink}
             />
           </>
@@ -160,7 +165,7 @@ export function ExternalFileView({
 
       {doc && (
         <div className="doc-floating-count tabular-nums">
-          {formatCount(doc.char_count)} chars
+          {t.common.chars(formatCount(doc.char_count))}
         </div>
       )}
     </div>

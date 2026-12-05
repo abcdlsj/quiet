@@ -1,11 +1,13 @@
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { RotateCcw, X } from "lucide-react";
+import { getEditorMessages, type EditorLocale } from "../i18n";
 
 interface ImageLightboxProps {
   src: string | null;
   alt: string;
   onClose: () => void;
+  locale?: EditorLocale;
 }
 
 /**
@@ -16,7 +18,8 @@ interface ImageLightboxProps {
  * transformed container (such as the right-side SidePeek panel) always covers
  * the full app window rather than being trapped inside the side panel.
  */
-export function ImageLightbox({ src, alt, onClose }: ImageLightboxProps) {
+export function ImageLightbox({ src, alt, onClose, locale = "en" }: ImageLightboxProps) {
+  const m = getEditorMessages(locale).lightbox;
   const [scale, setScale] = useState(1);
 
   useEffect(() => {
@@ -52,18 +55,18 @@ export function ImageLightbox({ src, alt, onClose }: ImageLightboxProps) {
       }}
       role="dialog"
       aria-modal="true"
-      aria-label="Image viewer"
+      aria-label={m.dialogAria}
     >
       <div className="quiet-lightbox-bar">
         <span className="quiet-lightbox-meta tabular-nums">
-          {alt || "Image"} · {Math.round(scale * 100)}%
+          {alt || m.image} · {Math.round(scale * 100)}%
         </span>
         <div className="quiet-lightbox-actions">
           <button
             type="button"
             className="quiet-lightbox-btn"
             onClick={() => setScale(1)}
-            title="Reset zoom"
+            title={m.resetZoom}
           >
             <RotateCcw size={16} strokeWidth={1.75} />
           </button>
@@ -71,7 +74,7 @@ export function ImageLightbox({ src, alt, onClose }: ImageLightboxProps) {
             type="button"
             className="quiet-lightbox-btn"
             onClick={onClose}
-            title="Close (Esc)"
+            title={m.closeEsc}
           >
             <X size={16} strokeWidth={1.75} />
           </button>

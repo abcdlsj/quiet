@@ -51,6 +51,7 @@ import {
   type MetadataVisibility,
 } from "../settings/metadataVisibility";
 import { useHideMarkdownTitle } from "../settings/markdownTitle";
+import { useI18n } from "../i18n";
 
 const STREAM_SCOPE = { kind: "stream" } as const;
 
@@ -111,6 +112,7 @@ export function StreamTimeline({
   availableTags,
 }: StreamTimelineProps) {
   const feedName = useFeedName();
+  const { t, locale } = useI18n();
   const dateFormat = useDateFormat();
   const metadataVisibility = useMetadataVisibility();
   const hideMarkdownTitle = useHideMarkdownTitle();
@@ -232,7 +234,9 @@ export function StreamTimeline({
             tags: metadataVisibility.tags ? r.tags : [],
             images: r.images,
             metaLeft: metadataVisibility.created ? formatTimestamp(r.created_ms, dateFormat) : "",
-            metaRight: metadataVisibility.chars ? `${formatCount(r.char_count)} chars` : "",
+            metaRight: metadataVisibility.chars
+          ? t.common.chars(formatCount(r.char_count))
+          : "",
           }))
         : [],
     [dateFormat, displayedItems, isGrid, metadataVisibility]
@@ -421,11 +425,12 @@ export function StreamTimeline({
                       <div
                         className="page-options-popover stream-metadata-popover"
                         role="menu"
-                        aria-label="Visible metadata"
+                        aria-label={t.stream.visibleMetadata}
                       >
-                        <div className="stream-metadata-title">Visible metadata</div>
-                        {METADATA_FIELD_OPTIONS.map(({ key, label }) => {
+                        <div className="stream-metadata-title">{t.stream.visibleMetadata}</div>
+                        {METADATA_FIELD_OPTIONS.map(({ key }) => {
                           const checked = metadataVisibility[key];
+                          const label = t.metadata[key];
                           return (
                             <div key={key} className="page-options-toggle-row">
                               <span className="page-options-toggle-label">{label}</span>
@@ -461,7 +466,7 @@ export function StreamTimeline({
                       onClick={() => void openReview(reviewMode)}
                     >
                       <Shuffle size={ICON_SM} strokeWidth={ICON_STROKE} />
-                      <span>Shuffle</span>
+                      <span>{t.stream.shuffle}</span>
                     </button>
                     <button
                       type="button"
@@ -469,7 +474,7 @@ export function StreamTimeline({
                       onClick={() => setReviewMode(null)}
                     >
                       <X size={ICON_SM} strokeWidth={ICON_STROKE} />
-                      <span>Back to Timeline</span>
+                      <span>{t.stream.backToTimeline}</span>
                     </button>
                   </>
                 ) : (
@@ -478,19 +483,19 @@ export function StreamTimeline({
                       type="button"
                       className="pill-btn"
                       onClick={() => void openReview("random_walk")}
-                      title="Random Walk review"
+                      title={t.stream.randomWalkTitle}
                     >
                       <Shuffle size={ICON_SM} strokeWidth={ICON_STROKE} />
-                      <span>Random Walk</span>
+                      <span>{t.stream.randomWalk}</span>
                     </button>
                     <button
                       type="button"
                       className="pill-btn"
                       onClick={() => void openReview("on_this_day")}
-                      title="On This Day"
+                      title={t.stream.onThisDay}
                     >
                       <Calendar size={ICON_SM} strokeWidth={ICON_STROKE} />
-                      <span>On This Day</span>
+                      <span>{t.stream.onThisDay}</span>
                     </button>
                   </>
                 )}
@@ -498,10 +503,10 @@ export function StreamTimeline({
             </div>
             <p className="stream-subtitle tabular-nums">
               {reviewMode === "random_walk"
-                ? "Random Walk · rediscover past notes"
+                ? t.stream.subtitleRandomWalk
                 : reviewMode === "on_this_day"
-                  ? "On This Day · notes from this calendar date"
-                  : `${formatCount(total)} entries · calm reading mode`}
+                  ? t.stream.subtitleOnThisDay
+                  : t.stream.subtitleDefault(formatCount(total))}
             </p>
           </header>
 
@@ -525,7 +530,8 @@ export function StreamTimeline({
                       compact
                       autoFocus
                       dateFormat={dateFormat}
-                      placeholder="Write a thought..."
+                      locale={locale}
+                      placeholder={t.stream.writeThought}
                       onChange={(nextMd) => {
                         draftRef.current = nextMd;
                         setDraft(nextMd);
@@ -567,8 +573,8 @@ export function StreamTimeline({
                           setCaptureExpanded(false);
                         }
                       }}
-                      placeholder="Title (optional)"
-                      aria-label="Title (optional)"
+                      placeholder={t.stream.titleOptional}
+                      aria-label={t.stream.titleOptional}
                     />
                     <div className="inline-capture-buttons">
                       <button
@@ -576,7 +582,7 @@ export function StreamTimeline({
                         className="btn-ghost"
                         onClick={() => setCaptureExpanded(false)}
                       >
-                        Cancel
+                        {t.common.cancel}
                       </button>
                       <button
                         type="button"
@@ -584,7 +590,7 @@ export function StreamTimeline({
                         disabled={!draft.trim() || submitting}
                         onClick={() => void handleInlineSubmit()}
                       >
-                        {submitting ? "Saving..." : "Capture ⌘↵"}
+                        {submitting ? t.common.saving : t.stream.captureShortcut}
                       </button>
                     </div>
                   </div>
@@ -597,7 +603,7 @@ export function StreamTimeline({
                     setCaptureExpanded(true);
                   }}
                 >
-                  <span>Write a thought...</span>
+                  <span>{t.stream.writeThought}</span>
                   <span className="inline-capture-shortcut">N</span>
                 </button>
               )}
@@ -622,8 +628,11 @@ export function StreamTimeline({
             />
           ) : displayedItems.length === 0 ? (
             <div className="stream-empty">
-              No stream entries yet. Press <kbd>N</kbd> or run{" "}
-              <code>quiet add &quot;First note&quot;</code> to begin.
+              {t.stream.emptyPrefix}
+              <kbd>N</kbd>
+              {t.stream.emptyMiddle}
+              <code>quiet add &quot;First note&quot;</code>
+              {t.stream.emptySuffix}
             </div>
           ) : (
             <div
@@ -665,10 +674,10 @@ export function StreamTimeline({
                         <input
                           type="text"
                           className="stream-entry-time-input tabular-nums"
-                          aria-label={`Edit created time (${dateFormat})`}
+                          aria-label={t.stream.editCreatedTimeAria(dateFormat)}
                           aria-invalid={editingTime.invalid || undefined}
                           placeholder={dateFormat}
-                          title={`Format: ${dateFormat}`}
+                          title={t.stream.formatTitle(dateFormat)}
                           size={Math.max(dateFormat.length + 1, 10)}
                           value={editingTime.draft}
                           autoFocus
@@ -722,7 +731,7 @@ export function StreamTimeline({
                         <button
                           type="button"
                           className="stream-entry-time stream-entry-time--editable tabular-nums"
-                          title={`Click to edit time (${dateFormat})`}
+                          title={t.stream.clickToEditTime(dateFormat)}
                           onClick={(e) => {
                             e.stopPropagation();
                             setEditingTime({
@@ -753,7 +762,7 @@ export function StreamTimeline({
                       )}
                       {metadataVisibility.chars && (
                         <span className="stream-entry-chars tabular-nums">
-                          {formatCount(record.char_count)} chars
+                          {t.common.chars(formatCount(record.char_count))}
                         </span>
                       )}
                       <span className="stream-entry-actions">
@@ -765,8 +774,8 @@ export function StreamTimeline({
                               e.stopPropagation();
                               onOpenEntry(record, e.altKey);
                             }}
-                            title="Open as page"
-                            aria-label="Open as page"
+                            title={t.stream.openAsPage}
+                            aria-label={t.stream.openAsPage}
                           >
                             <Maximize2 size={ICON_SM} strokeWidth={ICON_STROKE} />
                           </button>
@@ -779,8 +788,8 @@ export function StreamTimeline({
                               e.stopPropagation();
                               onPromoteEntry(record);
                             }}
-                            title="Promote to page tree (⌘⇧P)"
-                            aria-label="Promote to page tree"
+                            title={t.stream.promoteToPageTreeTitle}
+                            aria-label={t.stream.promoteToPageTree}
                           >
                             <ArrowUpRight size={ICON_SM} strokeWidth={ICON_STROKE} />
                           </button>
@@ -793,8 +802,8 @@ export function StreamTimeline({
                               e.stopPropagation();
                               onDeleteEntry(record);
                             }}
-                            title="Delete entry"
-                            aria-label="Delete entry"
+                            title={t.stream.deleteEntry}
+                            aria-label={t.stream.deleteEntry}
                           >
                             <Trash2 size={ICON_SM} strokeWidth={ICON_STROKE} />
                           </button>
@@ -836,6 +845,7 @@ export function StreamTimeline({
                           mentionPages={mentionPages}
                           availableTags={availableTags}
                           dateFormat={dateFormat}
+                          locale={locale}
                           onHandleReady={(h) => {
                             inlineEditHandleRef.current = h;
                           }}
@@ -867,6 +877,7 @@ export function StreamTimeline({
                           mentionPages={mentionPages}
                           availableTags={availableTags}
                           dateFormat={dateFormat}
+                          locale={locale}
                           onHandleReady={(h) => {
                             inlineEditHandleRef.current = h;
                           }}
@@ -908,7 +919,7 @@ export function StreamTimeline({
                                     e.stopPropagation();
                                     setLightbox({ src: resolved, alt: record.title || "" });
                                   }}
-                                  aria-label="View image"
+                                  aria-label={t.stream.viewImage}
                                 >
                                   <img
                                     src={resolved}
@@ -941,16 +952,16 @@ export function StreamTimeline({
                         }}
                       >
                         {isLoading ? (
-                          <span>Loading...</span>
+                          <span>{t.common.loading}</span>
                         ) : isExpanded ? (
                           <>
                             <ChevronUp size={ICON_SM} strokeWidth={ICON_STROKE} />
-                            <span>Collapse</span>
+                            <span>{t.stream.collapse}</span>
                           </>
                         ) : (
                           <>
                             <ChevronDown size={ICON_SM} strokeWidth={ICON_STROKE} />
-                            <span>Read full entry</span>
+                            <span>{t.stream.readFullEntry}</span>
                           </>
                         )}
                       </button>
@@ -965,7 +976,7 @@ export function StreamTimeline({
 
       {/* Right-edge hover-reveal Year-Month Scrubber Ruler (DESIGN.md §7.2) */}
       {!reviewMode && !isGrid && months.length > 1 && (
-        <nav className="month-ruler" aria-label="Jump to month">
+        <nav className="month-ruler" aria-label={t.stream.jumpToMonth}>
           {months.slice(0, 28).map((bucket) => {
             const isCurrent = bucket.month === activeMonth;
             return (
@@ -976,7 +987,7 @@ export function StreamTimeline({
                   isCurrent ? "month-ruler-item--active" : ""
                 }`}
                 onClick={() => jumpToMonth(bucket)}
-                title={`${formatMonthLabel(bucket.month)} (${bucket.count} entries)`}
+                title={t.stream.monthEntriesTitle(formatMonthLabel(bucket.month), bucket.count)}
               >
                 <span className="month-ruler-label">
                   {formatMonthLabel(bucket.month)}
@@ -991,6 +1002,7 @@ export function StreamTimeline({
         src={lightbox?.src ?? null}
         alt={lightbox?.alt ?? ""}
         onClose={() => setLightbox(null)}
+        locale={locale}
       />
     </div>
   );

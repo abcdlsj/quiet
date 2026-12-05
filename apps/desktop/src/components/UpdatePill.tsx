@@ -1,4 +1,5 @@
 import type { UpdateStatus } from "../types";
+import { useT } from "../i18n";
 
 interface UpdatePillProps {
   status: UpdateStatus;
@@ -12,6 +13,7 @@ interface UpdatePillProps {
  * downloading, a calm restart cue if deferred, or one-click trigger when ready.
  */
 export function UpdatePill({ status, onActivate, compact = false }: UpdatePillProps) {
+  const t = useT();
   const visible =
     status.available ||
     status.state === "downloading" ||
@@ -36,33 +38,31 @@ export function UpdatePill({ status, onActivate, compact = false }: UpdatePillPr
     case "downloading": {
       const pct = Math.max(0, Math.min(99, status.progress || 0));
       label = `↓ ${pct}%`;
-      title = `Downloading v${versionLabel} (${pct}%)`;
+      title = t.updatePill.downloading(versionLabel, pct);
       break;
     }
     case "verifying":
       label = "↓ 99%";
-      title = `Verifying signature for v${versionLabel}…`;
+      title = t.updatePill.verifying(versionLabel);
       break;
     case "ready_to_restart":
       label = `↻ ${versionLabel}`;
-      title = `v${versionLabel} ready — click to save & restart cleanly`;
+      title = t.updatePill.ready(versionLabel);
       break;
     case "flushing":
     case "installing":
       label = "↻ …";
-      title = `Saving state & restarting into v${versionLabel}…`;
+      title = t.updatePill.restarting(versionLabel);
       break;
     case "error":
       label = `↑ ${versionLabel} !`;
-      title = status.error
-        ? `Update failed: ${status.error} — click to retry`
-        : "Update failed — click to retry";
+      title = status.error ? t.updatePill.failedWithErr(status.error) : t.updatePill.failed;
       break;
     default:
       label = `↑ ${versionLabel}`;
       title = status.can_apply
-        ? `Update to v${versionLabel} — click to download & restart`
-        : `v${versionLabel} available — click to open GitHub release`;
+        ? t.updatePill.canApply(versionLabel)
+        : t.updatePill.availableGithub(versionLabel);
       break;
   }
 

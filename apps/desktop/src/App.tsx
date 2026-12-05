@@ -120,6 +120,14 @@ import {
   loadShowLinkedReferences,
   saveShowLinkedReferences,
 } from "./settings/showLinkedReferences";
+import {
+  applyDocumentLanguage,
+  loadLanguagePreference,
+  resolveLocale,
+  saveLanguagePreference,
+  type LanguagePreference,
+} from "./settings/language";
+import { I18nProvider, getMessages } from "./i18n";
 import { loadViewMode, type ListViewMode } from "./utils/viewMode";
 
 const FIRST_PAINT_STREAM_LIMIT = 60;
@@ -196,6 +204,11 @@ function countTreeDescendants(node: PageTreeNode): number {
 
 export function App() {
   const [theme, setTheme] = useState<ThemeMode>(loadSavedTheme);
+  const [language, setLanguage] = useState<LanguagePreference>(loadLanguagePreference);
+  const locale = resolveLocale(language);
+  const t = useMemo(() => getMessages(locale), [locale]);
+  const tRef = useRef(t);
+  tRef.current = t;
   const [typography, setTypography] = useState<TypographySettings>(loadTypography);
   const [feedName, setFeedName] = useState<string>(loadFeedName);
   const [dateFormat, setDateFormat] = useState<string>(() => {
@@ -367,6 +380,12 @@ export function App() {
     document.documentElement.setAttribute("data-theme", theme);
     window.localStorage.setItem(THEME_STORAGE_KEY, theme);
   }, [theme]);
+
+  // Persist interface language and sync <html lang="...">
+  useEffect(() => {
+    saveLanguagePreference(language);
+    applyDocumentLanguage(resolveLocale(language));
+  }, [language]);
 
   // Apply typography CSS variables live and persist them (Settings → Typography).
   useEffect(() => {
@@ -934,7 +953,7 @@ export function App() {
         }
         setRestoredHandoff(st);
         if (handoff.to_version) {
-          showToast(`Updated to v${handoff.to_version}`);
+          showToast(tRef.current.app.toastUpdated(handoff.to_version));
         }
       })
       .catch(() => {});
@@ -960,7 +979,7 @@ export function App() {
           navigate({ view: "stream", focusId: target.record.id });
         }
       } catch (err) {
-        showToast(`Can't open ${path}: ${String(err)}`);
+        showToast(tRef.current.app.toastCantOpen(path, String(err)));
       }
     },
     [navigate, showToast]
@@ -1059,7 +1078,7 @@ export function App() {
         await openPath(picked);
       }
     } catch (err) {
-      showToast(`Couldn't open file picker: ${String(err)}`);
+      showToast(tRef.current.app.toastCantOpenPicker(String(err)));
     }
   }, [openPath, showToast]);
 
@@ -1069,9 +1088,9 @@ export function App() {
         const imported = await api.importExternalToInbox(path);
         await refreshWorkspace();
         navigate({ view: "page", id: imported.id });
-        showToast(`Copied "${imported.title}" to Inbox`);
+        showToast(tRef.current.app.toastCopiedToInbox(imported.title));
       } catch (err) {
-        showToast(`Couldn't copy to Inbox: ${String(err)}`);
+        showToast(tRef.current.app.toastCantCopyToInbox(String(err)));
       }
     },
     [navigate, refreshWorkspace, showToast]
@@ -1082,9 +1101,9 @@ export function App() {
       try {
         const updated = await api.followExternalFile(path);
         setFollowedFiles(updated);
-        showToast("Pinned to sidebar Inbox");
+        showToast(tRef.current.app.toastPinnedToInbox);
       } catch (err) {
-        showToast(`Couldn't follow file: ${String(err)}`);
+        showToast(tRef.current.app.toastCantFollow(String(err)));
       }
     },
     [showToast]
@@ -1096,7 +1115,7 @@ export function App() {
         const updated = await api.unfollowExternalFile(path);
         setFollowedFiles(updated);
       } catch (err) {
-        showToast(`Couldn't unfollow file: ${String(err)}`);
+        showToast(tRef.current.app.toastCantUnfollow(String(err)));
       }
     },
     [showToast]
@@ -1411,7 +1430,7 @@ export function App() {
           .catch(() => {});
       }
       scheduleQuietSync(1500);
-      showToast("Restored previous version");
+      showToast(tRef.current.app.toastRestoredVersion);
     },
     [scheduleQuietSync, showToast]
   );
@@ -1425,7 +1444,7 @@ export function App() {
         setActiveDoc(apply);
         setPeekDoc(apply);
       } catch (err) {
-        showToast(`Couldn't save page options: ${String(err)}`);
+        showToast(tRef.current.app.toastCantSavePageOptions(String(err)));
         throw err;
       }
     },
@@ -1454,7 +1473,7 @@ export function App() {
           setStreamMonths(monthsRes);
         }
       } catch (err) {
-        showToast(`Couldn't update time: ${String(err)}`);
+        showToast(tRef.current.app.toastCantUpdateTime(String(err)));
       }
     },
     [showToast]
@@ -1503,7 +1522,7 @@ export function App() {
             : `Deleted "${title}"`
         );
       } catch (err) {
-        showToast(`Couldn't delete "${title}": ${String(err)}`);
+        showToast(tRef.current.app.toastCantDelete(title, String(err)));
       } finally {
         setDeletingIds((prev) => {
           if (!prev.has(id)) return prev;
@@ -1538,7 +1557,7 @@ export function App() {
         openPage(matched.id, openInPeek);
         return;
       }
-      showToast(`Couldn't find linked page: ${href}`);
+      showToast(tRef.current.app.toastCantFindLinkedPage(href));
     },
     [navigate, openPage, pageTree, showToast]
   );
@@ -1743,9 +1762,9 @@ export function App() {
     try {
       const count = await api.reindexWorkspace();
       await refreshWorkspace();
-      showToast(`Reindexed ${count} ${count === 1 ? "document" : "documents"}`);
+      showToast(tRef.current.app.toastReindexed(count));
     } catch (err) {
-      showToast(`Couldn't rebuild index: ${String(err)}`);
+      showToast(tRef.current.app.toastCantRebuildIndex(String(err)));
     }
   }, [refreshWorkspace, showToast]);
 
@@ -1806,6 +1825,7 @@ export function App() {
   })();
 
   return (
+    <I18nProvider language={language} onChangeLanguage={setLanguage}>
     <FeedNameContext.Provider value={feedName}>
       <DateFormatContext.Provider value={dateFormat}>
       <MetadataVisibilityContext.Provider value={metadataVisibility}>
@@ -1888,8 +1908,8 @@ export function App() {
                   setSidebarCollapsed(false);
                   setSidebarPeeking(false);
                 }}
-                title="Show sidebar (⌘\)"
-                aria-label="Show sidebar"
+                title={t.sidebar.showSidebarTitle}
+                aria-label={t.sidebar.showSidebar}
               >
                 <PanelLeftOpen size={ICON} strokeWidth={ICON_STROKE} />
               </button>
@@ -1951,10 +1971,14 @@ export function App() {
                           void handleToggleFavorite(activeDoc.record.id, isActiveFavorite)
                         }
                         title={
-                          isActiveFavorite ? "Remove from Favorites" : "Add to Favorites"
+                          isActiveFavorite
+                            ? t.sidebar.removeFromFavorites
+                            : t.sidebar.addToFavorites
                         }
                         aria-label={
-                          isActiveFavorite ? "Remove from Favorites" : "Add to Favorites"
+                          isActiveFavorite
+                            ? t.sidebar.removeFromFavorites
+                            : t.sidebar.addToFavorites
                         }
                         aria-pressed={isActiveFavorite}
                       >
@@ -1987,7 +2011,9 @@ export function App() {
                         )
                       }
                       deleteLabel={
-                        activeDoc.record.kind === "stream" ? "Delete" : "Delete page"
+                        activeDoc.record.kind === "stream"
+                          ? t.common.delete
+                          : t.document.deletePage
                       }
                       childCount={activeDoc.children.length}
                       buttonClassName="titlebar-subtle-btn"
@@ -2040,7 +2066,7 @@ export function App() {
                   onDeleteEntry={(rec) =>
                     setPendingDelete({
                       id: rec.id,
-                      title: rec.title || rec.excerpt.slice(0, 32) || "this entry",
+                      title: rec.title || rec.excerpt.slice(0, 32) || t.common.thisEntry,
                       descendantCount: 0,
                     })
                   }
@@ -2175,6 +2201,7 @@ export function App() {
         <SettingsModal
           open={settingsOpen}
           theme={theme}
+          language={language}
           typography={typography}
           feedName={feedName}
           dateFormat={dateFormat}
@@ -2186,6 +2213,7 @@ export function App() {
           startupPage={startupPage}
           pageTree={pageTree}
           onChangeTheme={changeTheme}
+          onChangeLanguage={setLanguage}
           onChangeTypography={setTypography}
           onChangeFeedName={setFeedName}
           onChangeDateFormat={setDateFormat}
@@ -2236,7 +2264,7 @@ export function App() {
               className="confirm-modal"
               role="dialog"
               aria-modal="true"
-              aria-label="Delete page"
+              aria-label={t.app.deleteDialogAria}
               onKeyDown={(e) => {
                 if (e.key === "Escape") {
                   e.preventDefault();
@@ -2244,13 +2272,11 @@ export function App() {
                 }
               }}
             >
-              <h3 className="confirm-modal-title">Delete “{pendingDelete.title}”?</h3>
+              <h3 className="confirm-modal-title">{t.app.deleteTitle(pendingDelete.title)}</h3>
               <p className="confirm-modal-body">
                 {pendingDelete.descendantCount > 0
-                  ? `This will permanently delete this page and its ${pendingDelete.descendantCount} nested ${
-                      pendingDelete.descendantCount === 1 ? "subpage" : "subpages"
-                    } from disk.`
-                  : "This will permanently delete this Markdown file from disk."}
+                  ? t.app.deleteBodyWithChildren(pendingDelete.descendantCount)
+                  : t.app.deleteBodySingle}
               </p>
               <div className="confirm-modal-actions">
                 <button
@@ -2258,7 +2284,7 @@ export function App() {
                   className="btn-ghost"
                   onClick={() => setPendingDelete(null)}
                 >
-                  Cancel
+                  {t.common.cancel}
                 </button>
                 <button
                   type="button"
@@ -2270,7 +2296,7 @@ export function App() {
                     void handleDeleteDocument(target.id, target.title);
                   }}
                 >
-                  Delete
+                  {t.common.delete}
                 </button>
               </div>
             </div>
@@ -2279,7 +2305,7 @@ export function App() {
 
         {dropHover && (
           <div className="drop-overlay" aria-live="polite">
-            <div className="drop-overlay-card">Drop Markdown file to open in temporary view</div>
+            <div className="drop-overlay-card">{t.app.dropOverlay}</div>
           </div>
         )}
 
@@ -2309,5 +2335,6 @@ export function App() {
       </MetadataVisibilityContext.Provider>
       </DateFormatContext.Provider>
     </FeedNameContext.Provider>
+    </I18nProvider>
   );
 }
