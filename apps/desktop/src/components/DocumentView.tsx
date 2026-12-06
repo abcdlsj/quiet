@@ -52,6 +52,7 @@ import { useMetadataVisibility } from "../settings/metadataVisibility";
 import { useHideMarkdownTitle } from "../settings/markdownTitle";
 import { useShowSubpages } from "../settings/showSubpages";
 import { useShowLinkedReferences } from "../settings/showLinkedReferences";
+import { isWindowsPlatform, type PlatformNavigatorLike } from "../utils/platform";
 import { useI18n } from "../i18n";
 
 interface DocumentViewProps {
@@ -97,7 +98,10 @@ interface DocumentViewProps {
   onRestoredViewState?: () => void;
 }
 
-export function resolveDesktopAssetUrl(canonicalSrc: string): string {
+export function resolveDesktopAssetUrl(
+  canonicalSrc: string,
+  nav?: PlatformNavigatorLike
+): string {
   if (
     canonicalSrc.startsWith("quiet-asset://") ||
     canonicalSrc.startsWith("http://") ||
@@ -107,7 +111,10 @@ export function resolveDesktopAssetUrl(canonicalSrc: string): string {
   }
   const idx = canonicalSrc.indexOf("assets/");
   if (idx >= 0) {
-    return `quiet-asset://localhost/${canonicalSrc.slice(idx + "assets/".length)}`;
+    const rest = canonicalSrc.slice(idx + "assets/".length);
+    return isWindowsPlatform(nav)
+      ? `http://quiet-asset.localhost/${rest}`
+      : `quiet-asset://localhost/${rest}`;
   }
   return canonicalSrc;
 }

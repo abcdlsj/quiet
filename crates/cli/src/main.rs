@@ -517,6 +517,7 @@ fn subcommand_names() -> Vec<String> {
 
 /// `open` invocations to try in order (launch by name, then by bundle id).
 /// `QUIET_APP` (path to a `.app` bundle) overrides both, e.g. for dev builds.
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
 fn launch_commands(file: &Path, app_override: Option<&str>) -> Vec<Vec<OsString>> {
     let file = file.as_os_str().to_os_string();
     if let Some(app) = app_override.filter(|a| !a.trim().is_empty()) {
@@ -565,9 +566,70 @@ fn launch_app(path: &Path) -> Result<(), Box<dyn std::error::Error>> {
     }
 }
 
-#[cfg(not(target_os = "macos"))]
+#[cfg(target_os = "windows")]
+fn launch_app(path: &Path) -> Result<(), Box<dyn std::error::Error>> {
+    use std::process::{Command, Stdio};
+
+    let mut candidates: Vec<PathBuf> = Vec::new();
+    if let Ok(app) = std::env::var("QUIET_APP") {
+        let trimmed = app.trim();
+        if !trimmed.is_empty() {
+            candidates.push(PathBuf::from(trimmed));
+        }
+    } else {
+        if let Ok(exe) = std::env::current_exe() {
+            if let Some(dir) = exe.parent() {
+                candidates.push(dir.join("Quiet.exe"));
+                candidates.push(dir.join("quiet-desktop.exe"));
+            }
+        }
+        if let Some(local_app_data) = std::env::var_os("LOCALAPPDATA") {
+            candidates.push(PathBuf::from(&local_app_data).join("Quiet").join("Quiet.exe"));
+            candidates.push(
+                PathBuf::from(&local_app_data)
+                    .join("Programs")
+                    .join("Quiet")
+                    .join("Quiet.exe"),
+            );
+        }
+        if let Some(program_files) = std::env::var_os("ProgramFiles") {
+            candidates.push(PathBuf::from(program_files).join("Quiet").join("Quiet.exe"));
+        }
+    }
+
+    for candidate in &candidates {
+        if candidate.is_file() {
+            Command::new(candidate)
+                .arg(path)
+                .stdin(Stdio::null())
+                .stdout(Stdio::null())
+                .stderr(Stdio::null())
+                .spawn()?;
+            return Ok(());
+        }
+    }
+
+    // Fallback: try `Quiet.exe` on PATH.
+    if Command::new("Quiet.exe")
+        .arg(path)
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn()
+        .is_ok()
+    {
+        return Ok(());
+    }
+
+    Err(
+        "could not locate Quiet.exe; install Quiet for Windows or set QUIET_APP=C:\\path\\to\\Quiet.exe"
+            .into(),
+    )
+}
+
+#[cfg(not(any(target_os = "macos", target_os = "windows")))]
 fn launch_app(_path: &Path) -> Result<(), Box<dyn std::error::Error>> {
-    Err("`quiet open` currently supports macOS only".into())
+    Err("`quiet open` currently supports macOS and Windows".into())
 }
 
 #[derive(Serialize)]

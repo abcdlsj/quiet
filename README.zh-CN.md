@@ -5,7 +5,7 @@
 <h1 align="center">Quiet</h1>
 
 <p align="center">
-  <b>一个本地优先的写作与知识系统：你的文字就是磁盘上的 Markdown 文件，支持 macOS 桌面端与 iPhone 移动端。</b><br>
+  <b>一个本地优先的写作与知识系统：你的文字就是磁盘上的 Markdown 文件，支持 macOS、Windows 桌面端与 iPhone 移动端。</b><br>
   基于 Rust、SQLite FTS5、Tiptap v3、Tauri v2 与原生 SwiftUI 构建。
 </p>
 
@@ -21,7 +21,7 @@
   <a href="https://github.com/abcdlsj/quiet/releases">
     <img src="https://img.shields.io/github/downloads/abcdlsj/quiet/total?style=flat-square&color=141416&labelColor=27272a" alt="总下载量">
   </a>
-  <img src="https://img.shields.io/badge/macOS%2013%2B-%26%20iOS%2018%2B-141416?style=flat-square&logo=apple&logoColor=white&labelColor=27272a" alt="macOS 13+ 与 iOS 18+">
+  <img src="https://img.shields.io/badge/macOS%2013%2B-Windows%2010%2B%20%C2%B7%20iOS%2018%2B-141416?style=flat-square&logo=apple&logoColor=white&labelColor=27272a" alt="macOS 13+、Windows 10+ 与 iOS 18+">
   <img src="https://img.shields.io/badge/Rust-Tauri%20v2%20%C2%B7%20SwiftUI-141416?style=flat-square&logo=rust&logoColor=white&labelColor=27272a" alt="Rust · Tauri v2 · SwiftUI">
   <a href="https://github.com/abcdlsj/quiet/actions/workflows/ci.yml">
     <img src="https://img.shields.io/github/actions/workflow/status/abcdlsj/quiet/ci.yml?branch=main&style=flat-square&label=CI&labelColor=27272a" alt="CI 状态">
@@ -32,7 +32,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/abcdlsj/quiet/releases/latest">下载 macOS 安装包</a>
+  <a href="https://github.com/abcdlsj/quiet/releases/latest">下载安装包（macOS / Windows）</a>
   &nbsp;·&nbsp;
   <a href="#核心特性">核心特性</a>
   &nbsp;·&nbsp;
@@ -62,7 +62,7 @@
 
 ## 界面预览
 
-### macOS 桌面端
+### 桌面端（macOS / Windows）
 
 <table>
   <tr>
@@ -158,8 +158,8 @@
 
 ### 极速检索、外部文件与 AI Agent 协作
 - **超多文本下 5ms 内检索**：内置静态编译的 Rust FTS5 中文/拼音分词器，在 10,000 篇文档（170 万字）规模下，中文单字/子串、全拼与拼音首字母检索中位耗时均在 5 ms 以内。
-- **打开任意 Markdown 文件**：拖入窗口、命令行 `quiet notes/draft.md` 或设为 macOS 默认 `.md` 应用即可预览任意外部文档；默认进入不改写原文件的只读查看态并支持外部修改自动重载，可一键关注或复制到 Inbox。
-- **无感自动更新与 CLI 共享内核**：macOS 桌面端支持 Ed25519 验签的应用内无损更新；`quiet` CLI 与桌面端共用同一套 Rust 内核，脚本和外部 AI Agent 可直接读写、检索与更新 `view` 视图，编辑器实时同步刷新。
+- **打开任意 Markdown 文件**：拖入窗口、命令行 `quiet notes/draft.md` 或直接从 Finder / 资源管理器打开任意外部 `.md` 文档；默认进入不改写原文件的只读查看态并支持外部修改自动重载，可一键关注或复制到 Inbox。
+- **无感自动更新与 CLI 共享内核**：macOS 桌面端支持 Ed25519 验签的应用内无损更新，Windows 提供带校验清单的 NSIS 安装包；`quiet` CLI 在 macOS 与 Windows 上均与桌面端共用同一套 Rust 内核，脚本和外部 AI Agent 可直接读写、检索与更新 `view` 视图，编辑器实时同步刷新。
 
 ---
 
@@ -194,6 +194,12 @@ Quiet 将元数据索引与磁盘正文读取彻底分离：列表滚动消耗�
 > xattr -dr com.apple.quarantine /Applications/Quiet.app
 > ```
 
+### Windows 预构建安装包与 CLI（Windows 10 / 11 x64）
+1. 前往 [GitHub Releases](https://github.com/abcdlsj/quiet/releases/latest) 下载 `Quiet_v*_windows_x64-setup.exe`（NSIS 当前用户安装包）或 `quiet-cli_v*_windows_x64.zip`。
+2. 直接运行安装程序即可（依赖系统内置的 Microsoft Edge WebView2 Runtime，Windows 11 及新版 Windows 10 已预装）。
+
+> **Windows SmartScreen 提示**：预构建 Windows 安装包未购买代码签名证书，首次运行如触发 SmartScreen 拦截，点击 **更多信息 → 仍要运行** 即可。
+
 ### macOS 本地一键构建并安装
 ```sh
 ./scripts/install-macos.sh
@@ -209,7 +215,7 @@ open apps/ios/Quiet.xcodeproj
 
 ## 跨设备同步（Cloudflare R2 / S3）
 
-Quiet 支持在 macOS、iPhone 与 `quiet` CLI 之间通过 **Cloudflare R2**（免费额度 10 GB 存储、零出口流量费）或任意 S3 兼容对象存储（AWS S3、MinIO、阿里云 OSS、腾讯云 COS）实现**零服务端跨设备同步**。同时由于运行态与索引均在工作区外，直接配合 **iCloud Drive**（建议开启 iOS 18 文件夹「保持下载」）、**Syncthing** 或 **Git** 同样安全。
+Quiet 支持在 macOS、Windows、iPhone 与 `quiet` CLI 之间通过 **Cloudflare R2**（免费额度 10 GB 存储、零出口流量费）或任意 S3 兼容对象存储（AWS S3、MinIO、阿里云 OSS、腾讯云 COS）实现**零服务端跨设备同步**。同时由于运行态与索引均在工作区外，直接配合 **iCloud Drive**（建议开启 iOS 18 文件夹「保持下载」）、**Syncthing** 或 **Git** 同样安全。
 
 1. **用 Wrangler CLI 创建 R2 Bucket**：
    ```sh
@@ -266,6 +272,8 @@ Quiet 将完整的工作区格式契约、传参规范与 Notion 转换注意点
 
 ## 桌面端快捷键
 
+> Windows 端请将 `Cmd` 替换为 `Ctrl`，`Opt` 替换为 `Alt`。
+
 | 快捷键 | 功能 |
 | :--- | :--- |
 | `Cmd + K` | 全局即时搜索（`Enter` 主画布打开，`Opt + Enter` 侧边预览，或直接输入文件路径） |
@@ -283,7 +291,7 @@ Quiet 将完整的工作区格式契约、传参规范与 Notion 转换注意点
 
 ## 本地开发与项目结构
 
-依赖环境：**macOS 13+**、**Rust (stable)**、**Node.js 20+**、**pnpm 10+**，构建 iOS 需 **Xcode + XcodeGen**。
+依赖环境：**macOS 13+** 或 **Windows 10/11**（需 WebView2 与 Visual Studio C++ Build Tools）、**Rust (stable)**、**Node.js 20+**、**pnpm 10+**，构建 iOS 需 **Xcode + XcodeGen**。
 
 ```sh
 pnpm install

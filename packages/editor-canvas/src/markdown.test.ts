@@ -148,6 +148,15 @@ describe("clean Markdown <-> Tiptap round-trip serializer", () => {
       expect(secondPass).toBe(serialized);
     });
   }
+
+  it("normalizes Windows WebView2 http://quiet-asset.localhost/ image URLs back to assets/", () => {
+    const doc = markdownToTiptap("![demo](assets/ab/cd.png)\n", (src) =>
+      src.startsWith("assets/")
+        ? `http://quiet-asset.localhost/${src.slice("assets/".length)}`
+        : src
+    );
+    expect(tiptapToMarkdown(doc)).toBe("![demo](assets/ab/cd.png)\n");
+  });
 });
 
 describe("mergeExternalViewUpdates", () => {

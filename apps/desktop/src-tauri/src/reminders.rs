@@ -154,7 +154,56 @@ fn dispatch_system_notification(item: &ReminderItem) {
         .spawn();
 }
 
-#[cfg(not(target_os = "macos"))]
+#[cfg_attr(not(target_os = "windows"), allow(dead_code))]
+fn escape_xml_text(s: &str) -> String {
+    s.replace('&', "&amp;")
+        .replace('<', "&lt;")
+        .replace('>', "&gt;")
+        .replace('"', "&quot;")
+        .replace('\'', "&apos;")
+        .replace(['\r', '\n'], " ")
+}
+
+#[cfg(target_os = "windows")]
+fn dispatch_system_notification(item: &ReminderItem) {
+    use std::os::windows::process::CommandExt;
+
+    const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+    let title = "Quiet Reminder";
+    let subtitle = if item.doc_title.is_empty() {
+        item.doc_rel_path.as_str()
+    } else {
+        item.doc_title.as_str()
+    };
+    let body = if item.snippet.is_empty() {
+        subtitle
+    } else {
+        item.snippet.as_str()
+    };
+
+    let xml = format!(
+        "<toast><visual><binding template=\"ToastGeneric\"><text>{}</text><text>{}</text><text>{}</text></binding></visual></toast>",
+        escape_xml_text(title),
+        escape_xml_text(subtitle),
+        escape_xml_text(body),
+    );
+    let ps_xml = xml.replace('\'', "''");
+    let script = format!(
+        "[Windows.UI.Notifications.ToastNotificationManager, Windows.UI.Notifications, ContentType = WindowsRuntime] > $null; \
+         [Windows.Data.Xml.Dom.XmlDocument, Windows.Data.Xml.Dom.XmlDocument, ContentType = WindowsRuntime] > $null; \
+         $xml = New-Object Windows.Data.Xml.Dom.XmlDocument; \
+         $xml.LoadXml('{ps_xml}'); \
+         $toast = [Windows.UI.Notifications.ToastNotification]::new($xml); \
+         [Windows.UI.Notifications.ToastNotificationManager]::CreateToastNotifier('Quiet').Show($toast)"
+    );
+
+    let _ = std::process::Command::new("powershell")
+        .args(["-NoProfile", "-NonInteractive", "-Command", &script])
+        .creation_flags(CREATE_NO_WINDOW)
+        .spawn();
+}
+
+#[cfg(not(any(target_os = "macos", target_os = "windows")))]
 fn dispatch_system_notification(_item: &ReminderItem) {}
 
 #[cfg(test)]
@@ -176,6 +225,14 @@ mod tests {
         let reloaded = FiredReminderStore::load(&path);
         assert!(reloaded.is_fired("doc1:3:100"));
         assert!(!reloaded.is_fired("old:1:50"));
+    }
+
+    #[test]
+    fn xml_escaping_handles_entities_and_newlines() {
+        assert_eq!(
+            escape_xml_text("A & <B> \"C\" 'D'\nnext"),
+            "A &amp; &lt;B&gt; &quot;C&quot; &apos;D&apos; next"
+        );
     }
 
     #[cfg(target_os = "macos")]

@@ -41,14 +41,20 @@ jobs:
         run: pnpm --filter @quiet/desktop build
 
   rust:
-    name: Rust (core, cli, desktop)
-    runs-on: macos-latest
+    name: Rust (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, windows-latest]
     steps:
       - uses: actions/checkout@v4
 
       - uses: dtolnay/rust-toolchain@stable
 
       - uses: Swatinem/rust-cache@v2
+        with:
+          key: ci-${{ matrix.os }}
 
       - name: Run workspace tests
         run: cargo test --workspace

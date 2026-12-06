@@ -108,6 +108,11 @@ kbd {
   flex-shrink: 0;
 }
 
+:root[data-platform="windows"] .sidebar-titlebar,
+:root[data-platform="other"] .sidebar-titlebar {
+  padding-left: 10px;
+}
+
 .sidebar--peek .sidebar-titlebar {
   height: 14px;
   padding: 0;
@@ -1032,6 +1037,11 @@ kbd {
 
 .canvas-expand-sidebar-btn {
   margin-left: 74px;
+}
+
+:root[data-platform="windows"] .canvas-expand-sidebar-btn,
+:root[data-platform="other"] .canvas-expand-sidebar-btn {
+  margin-left: 0;
 }
 
 .canvas-back-btn {

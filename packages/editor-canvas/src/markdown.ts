@@ -1417,13 +1417,17 @@ function serializeInline(nodes?: JSONContent[]): string {
 }
 
 export function normalizeCanonicalAssetSrc(src: string): string {
-  if (src.startsWith("quiet-asset://localhost/")) {
-    const rest = src.slice("quiet-asset://localhost/".length);
-    return rest.startsWith("assets/") ? rest : `assets/${rest}`;
-  }
-  if (src.startsWith("asset://localhost/")) {
-    const rest = src.slice("asset://localhost/".length);
-    return rest.startsWith("assets/") ? rest : `assets/${rest}`;
+  const prefixes = [
+    "quiet-asset://localhost/",
+    "http://quiet-asset.localhost/",
+    "https://quiet-asset.localhost/",
+    "asset://localhost/",
+  ];
+  for (const prefix of prefixes) {
+    if (src.startsWith(prefix)) {
+      const rest = src.slice(prefix.length);
+      return rest.startsWith("assets/") ? rest : `assets/${rest}`;
+    }
   }
   return src;
 }

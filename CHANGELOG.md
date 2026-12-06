@@ -7,6 +7,19 @@ matching the tag and uses it both as the GitHub Release body and as the in-app u
 (`latest.json` → `notes`). Keep the first ~500 characters user-facing and self-contained — that is
 what the update prompt shows.
 
+## [0.8.0] - 2026-12-07
+
+Quiet now supports Windows 10/11 (x64) alongside macOS and iOS: download the NSIS desktop installer (`Quiet_v0.8.0_windows_x64-setup.exe`) or the Windows `quiet` CLI (`quiet-cli_v0.8.0_windows_x64.zip`) from GitHub Releases. Desktop UI chrome, WebView2 local asset loading, file picker, attachment reveal, clipboard file paste, due reminder notifications, and `quiet open` now work natively on Windows. Existing macOS vaults and settings are untouched.
+
+### Added
+- Windows 10/11 (x64) desktop build & release pipeline: NSIS per-user installer (`Quiet_v*_windows_x64-setup.exe`) and Windows CLI archive (`quiet-cli_v*_windows_x64.zip`), published alongside macOS artifacts and included in `latest.json` (`windows-x86_64`) and `SHA256SUMS.txt`.
+- Windows CI matrix (`windows-latest`) running `cargo test --workspace` and `cargo check --workspace --all-targets`.
+- Native Windows integrations in desktop & CLI: WebView2 `http://quiet-asset.localhost/` asset URL resolution/normalization, native Markdown file picker, File Explorer attachment open/reveal, clipboard file paste, Windows Toast reminder notifications, `~\` path expansion, and `quiet open <file>`.
+
+### Changed
+- Desktop titlebar chrome automatically removes the macOS traffic-light left inset on Windows and other non-macOS platforms.
+- Updated `README.md` and `README.zh-CN.md` with Windows installation instructions, shortcut notes, and cross-platform development prerequisites.
+
 ## [0.7.0] - 2026-12-05
 
 Quiet 0.7 speaks your language: Settings → Appearance now has an interface language switch with three choices — System (follows macOS), English, and 中文. Sidebar, timeline, dialogs, toasts and the editor's slash/formatting menus all follow instantly, and the choice survives restarts. It defaults to System, so nothing changes until you switch. Your Markdown files and existing settings are untouched.

@@ -545,12 +545,45 @@ if let urls = pb.readObjects(forClasses: [NSURL.self], options: [.urlReadingFile
         .collect()
 }
 
-#[cfg(not(target_os = "macos"))]
-fn read_macos_clipboard_file_paths() -> Vec<PathBuf> {
+#[cfg(target_os = "windows")]
+const WINDOWS_CREATE_NO_WINDOW: u32 = 0x0800_0000;
+
+#[cfg(target_os = "windows")]
+fn read_clipboard_file_paths() -> Vec<PathBuf> {
+    use std::os::windows::process::CommandExt;
+    use std::process::Command;
+
+    let script = r#"[Console]::OutputEncoding = [System.Text.Encoding]::UTF8
+Add-Type -AssemblyName System.Windows.Forms
+if ([System.Windows.Forms.Clipboard]::ContainsFileDropList()) {
+    foreach ($f in [System.Windows.Forms.Clipboard]::GetFileDropList()) {
+        [Console]::Out.WriteLine($f)
+    }
+}"#;
+    let Ok(output) = Command::new("powershell")
+        .args(["-NoProfile", "-NonInteractive", "-STA", "-Command", script])
+        .creation_flags(WINDOWS_CREATE_NO_WINDOW)
+        .output()
+    else {
+        return Vec::new();
+    };
+    if !output.status.success() {
+        return Vec::new();
+    }
+    String::from_utf8_lossy(&output.stdout)
+        .lines()
+        .map(str::trim)
+        .filter(|line| !line.is_empty())
+        .map(PathBuf::from)
+        .collect()
+}
+
+#[cfg(not(any(target_os = "macos", target_os = "windows")))]
+fn read_clipboard_file_paths() -> Vec<PathBuf> {
     Vec::new()
 }
 
-/// Reads file URLs from the native OS clipboard (e.g. Finder Cmd+C on files),
+/// Reads file URLs from the native OS clipboard (e.g. Finder Cmd+C / Explorer Ctrl+C on files),
 /// persists regular files into `assets/`, and returns metadata for WYSIWYG insertion.
 #[tauri::command]
 async fn paste_clipboard_files(
@@ -558,7 +591,10 @@ async fn paste_clipboard_files(
 ) -> Result<Vec<ClipboardFileAsset>, String> {
     let ws = state.current_workspace();
     tauri::async_runtime::spawn_blocking(move || {
+        #[cfg(target_os = "macos")]
         let paths = read_macos_clipboard_file_paths();
+        #[cfg(not(target_os = "macos"))]
+        let paths = read_clipboard_file_paths();
         let mut results = Vec::new();
         for path in paths {
             let Ok(meta) = fs::metadata(&path) else {
@@ -634,10 +670,32 @@ async fn open_asset_file(
             }
             Ok(())
         }
-        #[cfg(not(target_os = "macos"))]
+        #[cfg(target_os = "windows")]
+        {
+            use std::os::windows::process::CommandExt;
+            use std::process::Command;
+            if should_reveal {
+                Command::new("explorer")
+                    .arg(format!("/select,{}", abs.display()))
+                    .spawn()
+                    .map_err(|e| e.to_string())?;
+            } else {
+                let status = Command::new("cmd")
+                    .args(["/C", "start", ""])
+                    .arg(&abs)
+                    .creation_flags(WINDOWS_CREATE_NO_WINDOW)
+                    .status()
+                    .map_err(|e| e.to_string())?;
+                if !status.success() {
+                    return Err(format!("Failed to open attachment: {rel_path}"));
+                }
+            }
+            Ok(())
+        }
+        #[cfg(not(any(target_os = "macos", target_os = "windows")))]
         {
             let _ = should_reveal;
-            Err("Opening local attachments is currently supported on macOS".to_string())
+            Err("Opening local attachments is currently supported on macOS and Windows".to_string())
         }
     })
     .await
@@ -1141,10 +1199,47 @@ async fn pick_markdown_file() -> Result<Option<String>, String> {
         .await
         .map_err(|e| e.to_string())?
     }
-    #[cfg(not(target_os = "macos"))]
+    #[cfg(target_os = "windows")]
+    {
+        tauri::async_runtime::spawn_blocking(|| {
+            use std::os::windows::process::CommandExt;
+            use std::process::Command;
+            let script = r#"[Console]::OutputEncoding = [System.Text.Encoding]::UTF8
+Add-Type -AssemblyName System.Windows.Forms
+$dlg = New-Object System.Windows.Forms.OpenFileDialog
+$dlg.Title = 'Open Markdown file'
+$dlg.Filter = 'Markdown files (*.md;*.markdown)|*.md;*.markdown|All files (*.*)|*.*'
+if ($dlg.ShowDialog() -eq [System.Windows.Forms.DialogResult]::OK) {
+    [Console]::Out.WriteLine($dlg.FileName)
+}"#;
+            let output = Command::new("powershell")
+                .args(["-NoProfile", "-NonInteractive", "-STA", "-Command", script])
+                .creation_flags(WINDOWS_CREATE_NO_WINDOW)
+                .output()
+                .map_err(|e| e.to_string())?;
+            if output.status.success() {
+                let path = String::from_utf8_lossy(&output.stdout).trim().to_string();
+                if path.is_empty() {
+                    Ok(None)
+                } else {
+                    Ok(Some(path))
+                }
+            } else {
+                let stderr = String::from_utf8_lossy(&output.stderr).trim().to_string();
+                Err(if stderr.is_empty() {
+                    "Failed to open Windows file picker".to_string()
+                } else {
+                    stderr
+                })
+            }
+        })
+        .await
+        .map_err(|e| e.to_string())?
+    }
+    #[cfg(not(any(target_os = "macos", target_os = "windows")))]
     {
         Err(
-            "Open file dialog is only supported on macOS. Use Cmd+K to open a file by path."
+            "Open file dialog is only supported on macOS and Windows. Use Ctrl+K to open a file by path."
                 .to_string(),
         )
     }
@@ -1228,9 +1323,21 @@ fn launch_arg_paths() -> Vec<String> {
 
 fn expand_tilde(path: &str) -> PathBuf {
     let trimmed = path.trim();
-    if let Some(rest) = trimmed.strip_prefix("~/") {
-        if let Ok(home) = std::env::var("HOME") {
-            return PathBuf::from(home).join(rest);
+    let home = std::env::var_os("HOME")
+        .filter(|h| !h.is_empty())
+        .map(PathBuf::from)
+        .or_else(dirs::home_dir);
+    if trimmed == "~" {
+        if let Some(h) = home {
+            return h;
+        }
+    }
+    if let Some(rest) = trimmed
+        .strip_prefix("~/")
+        .or_else(|| trimmed.strip_prefix("~\\"))
+    {
+        if let Some(h) = home {
+            return h.join(rest);
         }
     }
     PathBuf::from(trimmed)

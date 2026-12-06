@@ -1006,6 +1006,7 @@ fn detect_self_app_bundle() -> (Option<PathBuf>, bool) {
     (None, false)
 }
 
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
 fn inspect_app_bundle_path(exe_path: &Path) -> (Option<PathBuf>, bool) {
     let resolved = fs::canonicalize(exe_path).unwrap_or_else(|_| exe_path.to_path_buf());
     // Expected layout: <parent>/<Name>.app/Contents/MacOS/<binary>

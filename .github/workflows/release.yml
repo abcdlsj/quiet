@@ -143,9 +143,68 @@ jobs:
           name: macos-${{ matrix.arch }}
           path: release-artifacts/*
 
+  build-windows:
+    name: Build Windows (x64)
+    needs: [verify, version]
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-pc-windows-msvc
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: release-x86_64-pc-windows-msvc
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Resolve version tag
+        id: meta
+        shell: pwsh
+        run: |
+          $tag = if ("${{ github.event.inputs.tag }}" -ne "") { "${{ github.event.inputs.tag }}" } else { "${{ github.ref_name }}" }
+          "tag=$tag" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+
+      - name: Build Quiet NSIS installer (x64)
+        run: pnpm --filter @quiet/desktop tauri build --target x86_64-pc-windows-msvc --bundles nsis
+
+      - name: Build quiet CLI (x64)
+        run: cargo build --release --package quiet-cli --target x86_64-pc-windows-msvc
+
+      - name: Package release artifacts
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path release-artifacts | Out-Null
+          $tag = "${{ steps.meta.outputs.tag }}"
+          $nsis = Get-ChildItem -Path "target\x86_64-pc-windows-msvc\release\bundle\nsis" -Filter "*.exe" | Select-Object -First 1
+          if (-not $nsis) {
+            Write-Error "NSIS installer not found under target\x86_64-pc-windows-msvc\release\bundle\nsis"
+            exit 1
+          }
+          Copy-Item $nsis.FullName "release-artifacts\Quiet_${tag}_windows_x64-setup.exe"
+          Compress-Archive -Path "target\x86_64-pc-windows-msvc\release\quiet.exe" `
+            -DestinationPath "release-artifacts\quiet-cli_${tag}_windows_x64.zip" -Force
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-x64
+          path: release-artifacts/*
+
   publish:
     name: Publish GitHub Release
-    needs: build-macos
+    needs: [build-macos, build-windows]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -229,7 +288,8 @@ jobs:
             --notes-file release-notes.md \
             --out-dir dist-artifacts \
             --asset "darwin-aarch64=dist-artifacts/Quiet_${TAG}_macos_arm64.app.zip" \
-            --asset "darwin-x86_64=dist-artifacts/Quiet_${TAG}_macos_x64.app.zip"
+            --asset "darwin-x86_64=dist-artifacts/Quiet_${TAG}_macos_x64.app.zip" \
+            --asset "windows-x86_64=dist-artifacts/Quiet_${TAG}_windows_x64-setup.exe"
 
       - name: Generate SHA256SUMS
         run: |

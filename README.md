@@ -5,7 +5,7 @@
 <h1 align="center">Quiet</h1>
 
 <p align="center">
-  <b>A local-first writing and knowledge system for Markdown files on your own disk — for macOS and iOS.</b><br>
+  <b>A local-first writing and knowledge system for Markdown files on your own disk — for macOS, Windows, and iOS.</b><br>
   Built with Rust, SQLite FTS5, Tiptap v3, Tauri v2, and native SwiftUI.
 </p>
 
@@ -21,7 +21,7 @@
   <a href="https://github.com/abcdlsj/quiet/releases">
     <img src="https://img.shields.io/github/downloads/abcdlsj/quiet/total?style=flat-square&color=141416&labelColor=27272a" alt="Downloads">
   </a>
-  <img src="https://img.shields.io/badge/macOS%2013%2B-%26%20iOS%2018%2B-141416?style=flat-square&logo=apple&logoColor=white&labelColor=27272a" alt="macOS 13+ and iOS 18+">
+  <img src="https://img.shields.io/badge/macOS%2013%2B-Windows%2010%2B%20%C2%B7%20iOS%2018%2B-141416?style=flat-square&logo=apple&logoColor=white&labelColor=27272a" alt="macOS 13+, Windows 10+, and iOS 18+">
   <img src="https://img.shields.io/badge/Rust-Tauri%20v2%20%C2%B7%20SwiftUI-141416?style=flat-square&logo=rust&logoColor=white&labelColor=27272a" alt="Rust, Tauri v2, and SwiftUI">
   <a href="https://github.com/abcdlsj/quiet/actions/workflows/ci.yml">
     <img src="https://img.shields.io/github/actions/workflow/status/abcdlsj/quiet/ci.yml?branch=main&style=flat-square&label=CI&labelColor=27272a" alt="CI">
@@ -32,7 +32,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/abcdlsj/quiet/releases/latest">Download for macOS</a>
+  <a href="https://github.com/abcdlsj/quiet/releases/latest">Download (macOS / Windows)</a>
   &nbsp;·&nbsp;
   <a href="#features">Features</a>
   &nbsp;·&nbsp;
@@ -62,7 +62,7 @@
 
 ## Screenshots
 
-### macOS Desktop
+### Desktop (macOS & Windows)
 
 <table>
   <tr>
@@ -157,9 +157,9 @@
 - **Thumb-Zone Native iPhone App**: Built with SwiftUI + `quiet-ffi-ios` + a pre-warmed shared Tiptap `WKWebView`, featuring a frosted bottom dock, right-thumb `+` half-sheet quick capture, haptic year-month scrubber, and 1 GB LRU on-demand media caching.
 
 ### Speed, Openness & Agent Collaboration
-- **Sub-5ms Instant Search**: `Cmd+K` on macOS (and bottom search on iOS) runs SQLite FTS5 with a statically compiled Rust Chinese + Pinyin tokenizer — matching CJK substrings, full Pinyin, and Pinyin initials under 5 ms median at 10,000+ notes.
-- **Open Any Markdown File**: Drag `.md` files onto Quiet, run `quiet notes/draft.md`, or register Quiet as your macOS default `.md` viewer. External files open in a non-destructive read-only view with live reload and one-click Inbox follow/import.
-- **Seamless Auto-Updates & CLI**: macOS desktop verifies Ed25519-signed updates and restarts with zero-data-loss state handoff. The `quiet` CLI shares the same Rust core so scripts and external AI agents can read, search, and upsert `view` tables live.
+- **Sub-5ms Instant Search**: `Cmd/Ctrl+K` on desktop (and bottom search on iOS) runs SQLite FTS5 with a statically compiled Rust Chinese + Pinyin tokenizer — matching CJK substrings, full Pinyin, and Pinyin initials under 5 ms median at 10,000+ notes.
+- **Open Any Markdown File**: Drag `.md` files onto Quiet, run `quiet notes/draft.md`, or open `.md` files directly from Finder / File Explorer. External files open in a non-destructive read-only view with live reload and one-click Inbox follow/import.
+- **Seamless Auto-Updates & CLI**: macOS desktop verifies Ed25519-signed updates and restarts with zero-data-loss state handoff; Windows builds ship as signed-manifest NSIS installers. The `quiet` CLI shares the same Rust core across macOS and Windows so scripts and external AI agents can read, search, and upsert `view` tables live.
 
 ---
 
@@ -194,6 +194,12 @@ Measured with `cargo run --release -p quiet-core --example bench_workspace` on A
 > xattr -dr com.apple.quarantine /Applications/Quiet.app
 > ```
 
+### Prebuilt Windows Desktop & CLI (Windows 10 / 11 x64)
+1. Download `Quiet_v*_windows_x64-setup.exe` (NSIS per-user installer) or `quiet-cli_v*_windows_x64.zip` from [GitHub Releases](https://github.com/abcdlsj/quiet/releases/latest).
+2. Run the installer (requires the built-in Microsoft Edge WebView2 Runtime, preinstalled on Windows 11 and modern Windows 10).
+
+> **Windows SmartScreen note**: Prebuilt Windows installers are unsigned. If Windows Defender SmartScreen prompts on first run, click **More info → Run anyway**.
+
 ### Local macOS Build & Sign
 ```sh
 ./scripts/install-macos.sh
@@ -209,7 +215,7 @@ open apps/ios/Quiet.xcodeproj
 
 ## Cross-Device Sync (Cloudflare R2 / S3)
 
-Quiet syncs across macOS, iPhone, and `quiet` CLI over **Cloudflare R2** (10 GB free storage, $0 egress) or any S3-compatible bucket (AWS S3, MinIO, Aliyun OSS, Tencent COS). Because derived state lives outside your workspace folder, **iCloud Drive**, **Syncthing**, and **Git** are also safe.
+Quiet syncs across macOS, Windows, iPhone, and `quiet` CLI over **Cloudflare R2** (10 GB free storage, $0 egress) or any S3-compatible bucket (AWS S3, MinIO, Aliyun OSS, Tencent COS). Because derived state lives outside your workspace folder, **iCloud Drive**, **Syncthing**, and **Git** are also safe.
 
 1. **Create an R2 bucket** via Wrangler:
    ```sh
@@ -266,6 +272,8 @@ quiet notes/draft.md # Open any external .md file in temporary read-only view
 
 ## Desktop Shortcuts
 
+> On Windows, replace `Cmd` with `Ctrl` and `Opt` with `Alt`.
+
 | Shortcut | Action |
 | :--- | :--- |
 | `Cmd + K` | Global instant search (`Enter` main pane, `Opt + Enter` side peek, or type a file path) |
@@ -283,7 +291,7 @@ quiet notes/draft.md # Open any external .md file in temporary read-only view
 
 ## Development & Architecture
 
-Requires **macOS 13+**, **Rust (stable)**, **Node.js 20+**, **pnpm 10+**, and **Xcode + XcodeGen** (for iOS).
+Requires **macOS 13+** or **Windows 10/11** (with WebView2 + Visual Studio C++ Build Tools), **Rust (stable)**, **Node.js 20+**, **pnpm 10+**, and **Xcode + XcodeGen** (for iOS).
 
 ```sh
 pnpm install

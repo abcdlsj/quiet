@@ -57,7 +57,10 @@ pub fn expand_user_path(input: &str, base: &Path) -> PathBuf {
             return home;
         }
     }
-    if let Some(rest) = trimmed.strip_prefix("~/") {
+    if let Some(rest) = trimmed
+        .strip_prefix("~/")
+        .or_else(|| trimmed.strip_prefix("~\\"))
+    {
         if let Some(home) = home_dir() {
             return home.join(rest);
         }
@@ -464,14 +467,15 @@ mod tests {
 
     #[test]
     fn expand_handles_tilde_and_relative() {
-        let base = Path::new("/base");
-        assert_eq!(
-            expand_user_path("x/y.md", base),
-            PathBuf::from("/base/x/y.md")
-        );
-        assert_eq!(expand_user_path("/abs.md", base), PathBuf::from("/abs.md"));
+        #[cfg(windows)]
+        let (base, abs) = (Path::new(r"C:\base"), r"C:\abs.md");
+        #[cfg(not(windows))]
+        let (base, abs) = (Path::new("/base"), "/abs.md");
+        assert_eq!(expand_user_path("x/y.md", base), base.join("x/y.md"));
+        assert_eq!(expand_user_path(abs, base), PathBuf::from(abs));
         let home = home_dir().unwrap();
         assert_eq!(expand_user_path("~/n.md", base), home.join("n.md"));
+        assert_eq!(expand_user_path(r"~\n.md", base), home.join("n.md"));
         assert_eq!(expand_user_path("~", base), home);
     }
 

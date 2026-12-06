@@ -160,15 +160,22 @@ impl Workspace {
     fn check_image_target(&self, doc_rel_path: &str, raw_url: &str) -> Option<BrokenAssetIssue> {
         let trimmed = raw_url.trim();
         let lower = trimmed.to_ascii_lowercase();
-        if lower.starts_with("http://")
-            || lower.starts_with("https://")
-            || lower.starts_with("data:")
+        let is_quiet_asset_http = lower.starts_with("http://quiet-asset.localhost/")
+            || lower.starts_with("https://quiet-asset.localhost/");
+        if !is_quiet_asset_http
+            && (lower.starts_with("http://")
+                || lower.starts_with("https://")
+                || lower.starts_with("data:"))
         {
             return None;
         }
 
         let cleaned = trimmed.split(['?', '#']).next().unwrap_or(trimmed);
-        let asset_rel = if let Some(rest) = cleaned.strip_prefix("quiet-asset://localhost/") {
+        let asset_rel = if let Some(rest) = cleaned
+            .strip_prefix("quiet-asset://localhost/")
+            .or_else(|| cleaned.strip_prefix("http://quiet-asset.localhost/"))
+            .or_else(|| cleaned.strip_prefix("https://quiet-asset.localhost/"))
+        {
             let rest = rest.trim_start_matches('/');
             if rest.starts_with("assets/") {
                 rest.to_string()
