@@ -284,8 +284,13 @@ mod tests {
             .unwrap();
         assert_eq!(inbox.children.len(), 1);
         assert_eq!(inbox.children[0].id, imported.id);
-        assert!(imported
-            .meta_json
-            .contains(&canonical.to_string_lossy().into_owned()));
+        // `source_path` is stored as a JSON string, so backslashes on Windows are
+        // escaped (e.g. `C:\\Users\\...`); compare through the parsed JSON value
+        // instead of a raw substring match.
+        let meta: serde_json::Value = serde_json::from_str(&imported.meta_json).unwrap();
+        assert_eq!(
+            meta["source_path"].as_str(),
+            Some(canonical.to_string_lossy().as_ref())
+        );
     }
 }
