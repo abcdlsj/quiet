@@ -7,6 +7,19 @@ matching the tag and uses it both as the GitHub Release body and as the in-app u
 (`latest.json` → `notes`). Keep the first ~500 characters user-facing and self-contained — that is
 what the update prompt shows.
 
+## [0.8.1] - 2026-12-07
+
+Quiet 0.8.1 polishes the Windows NSIS installer with an English / Simplified Chinese language selector, per-user or per-machine installation mode, a dedicated `Quiet` Start Menu folder with shortcuts, and custom branded Quiet header and sidebar artwork. Uninstalling leaves your Markdown vault untouched by default.
+
+### Changed
+- Windows NSIS installer (`apps/desktop/src-tauri/tauri.conf.json`):
+  - Enabled English and Simplified Chinese (`["English", "SimpChinese"]`) with an interactive language selector (`displayLanguageSelector: true`).
+  - Switched `installMode` to `both` so users can choose between Current User and All Users at install time.
+  - Grouped Start Menu shortcuts under `Start Menu\Programs\Quiet` (`startMenuFolder: "Quiet"`).
+  - Added branded Quiet 24-bit BMP artwork for the installer header (`150×57`) and welcome/finish sidebar (`164×314`), plus matching installer/uninstaller icons (`icon.ico`).
+  - Verified uninstaller behavior preserves user Markdown vaults (`%USERPROFILE%\Documents\Quiet` or custom paths) and keeps application-data deletion unchecked by default.
+- Formatted existing Rust workspace files with `cargo fmt --all`.
+
 ## [0.8.0] - 2026-12-07
 
 Quiet now supports Windows 10/11 (x64) alongside macOS and iOS: download the NSIS desktop installer (`Quiet_v0.8.0_windows_x64-setup.exe`) or the Windows `quiet` CLI (`quiet-cli_v0.8.0_windows_x64.zip`) from GitHub Releases. Desktop UI chrome, WebView2 local asset loading, file picker, attachment reveal, clipboard file paste, due reminder notifications, and `quiet open` now work natively on Windows. Existing macOS vaults and settings are untouched.

@@ -195,8 +195,8 @@ Measured with `cargo run --release -p quiet-core --example bench_workspace` on A
 > ```
 
 ### Prebuilt Windows Desktop & CLI (Windows 10 / 11 x64)
-1. Download `Quiet_v*_windows_x64-setup.exe` (NSIS per-user installer) or `quiet-cli_v*_windows_x64.zip` from [GitHub Releases](https://github.com/abcdlsj/quiet/releases/latest).
-2. Run the installer (requires the built-in Microsoft Edge WebView2 Runtime, preinstalled on Windows 11 and modern Windows 10).
+1. Download `Quiet_v*_windows_x64-setup.exe` (NSIS installer supporting English / Simplified Chinese and Current User or All Users installation) or `quiet-cli_v*_windows_x64.zip` from [GitHub Releases](https://github.com/abcdlsj/quiet/releases/latest).
+2. Run the installer (requires the built-in Microsoft Edge WebView2 Runtime, preinstalled on Windows 11 and modern Windows 10). Uninstalling Quiet never touches your Markdown vault (`%USERPROFILE%\Documents\Quiet` or any custom folder).
 
 > **Windows SmartScreen note**: Prebuilt Windows installers are unsigned. If Windows Defender SmartScreen prompts on first run, click **More info → Run anyway**.
 

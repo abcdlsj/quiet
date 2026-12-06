@@ -195,8 +195,8 @@ Quiet 将元数据索引与磁盘正文读取彻底分离：列表滚动消耗�
 > ```
 
 ### Windows 预构建安装包与 CLI（Windows 10 / 11 x64）
-1. 前往 [GitHub Releases](https://github.com/abcdlsj/quiet/releases/latest) 下载 `Quiet_v*_windows_x64-setup.exe`（NSIS 当前用户安装包）或 `quiet-cli_v*_windows_x64.zip`。
-2. 直接运行安装程序即可（依赖系统内置的 Microsoft Edge WebView2 Runtime，Windows 11 及新版 Windows 10 已预装）。
+1. 前往 [GitHub Releases](https://github.com/abcdlsj/quiet/releases/latest) 下载 `Quiet_v*_windows_x64-setup.exe`（NSIS 安装包，支持中英语言选择与当前用户/所有用户安装）或 `quiet-cli_v*_windows_x64.zip`。
+2. 直接运行安装程序即可（依赖系统内置的 Microsoft Edge WebView2 Runtime，Windows 11 及新版 Windows 10 已预装）。卸载 Quiet 时默认保留用户数据，不会触碰你的 Markdown 笔记库（`%USERPROFILE%\Documents\Quiet` 或自定义目录）。
 
 > **Windows SmartScreen 提示**：预构建 Windows 安装包未购买代码签名证书，首次运行如触发 SmartScreen 拦截，点击 **更多信息 → 仍要运行** 即可。
 
