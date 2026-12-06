@@ -93,7 +93,9 @@ fn validate_path_segment(label: &str, value: &str) -> Result<()> {
         || value.contains('\\')
         || value.contains('\0')
     {
-        return Err(QuietError::InvalidInput(format!("invalid {label}: {value}")));
+        return Err(QuietError::InvalidInput(format!(
+            "invalid {label}: {value}"
+        )));
     }
     Ok(())
 }
@@ -390,9 +392,7 @@ mod tests {
         assert_eq!(versions.len(), 1);
         assert!(versions[0].preview.contains("first body content"));
 
-        let detail = ws
-            .read_document_version(&rec.id, &versions[0].id)
-            .unwrap();
+        let detail = ws.read_document_version(&rec.id, &versions[0].id).unwrap();
         assert!(detail.body_markdown.contains("first body content"));
 
         let restored = ws
@@ -477,7 +477,9 @@ mod tests {
         assert!(!ws
             .snapshot_before_write("doc-2", "same text\n", Some("same text"), false)
             .unwrap());
-        assert!(ws.read_document_version("doc-2", "../../etc/passwd").is_err());
+        assert!(ws
+            .read_document_version("doc-2", "../../etc/passwd")
+            .is_err());
         assert!(ws.list_document_versions("../escape").is_err());
     }
 

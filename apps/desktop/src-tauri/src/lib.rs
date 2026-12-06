@@ -24,11 +24,10 @@ use quiet_core::sync::{
 use quiet_core::{
     resolve_workspace_dir, ActivityHeatmap, ActivityScope, AddStreamOptions, AssetUploadResult,
     DeleteDocumentResult, DocumentDetail, DocumentRecord, DocumentVersion, DocumentVersionDetail,
-    ExternalDocument, ExternalFileWatcher,
-    FollowedExternalFile, MonthBucket, OpenTarget, PageTreeNode, PathCompletionResponse,
-    RecentViewEntry, RecordRecentViewInput, ReviewMode, SearchResult, StreamListOptions,
-    StreamListResult, UpdateDocumentOptions, ViewQuerySpec, Workspace, WorkspaceChangeEvent,
-    WorkspaceStats, WorkspaceWatcher,
+    ExternalDocument, ExternalFileWatcher, FollowedExternalFile, MonthBucket, OpenTarget,
+    PageTreeNode, PathCompletionResponse, RecentViewEntry, RecordRecentViewInput, ReviewMode,
+    SearchResult, StreamListOptions, StreamListResult, UpdateDocumentOptions, ViewQuerySpec,
+    Workspace, WorkspaceChangeEvent, WorkspaceStats, WorkspaceWatcher,
 };
 use serde::Serialize;
 use tauri::http::{header, Response, StatusCode};
@@ -396,7 +395,8 @@ async fn list_document_versions(
 ) -> Result<Vec<DocumentVersion>, String> {
     let ws = state.current_workspace();
     tauri::async_runtime::spawn_blocking(move || {
-        ws.list_document_versions(&doc_id).map_err(|e| e.to_string())
+        ws.list_document_versions(&doc_id)
+            .map_err(|e| e.to_string())
     })
     .await
     .map_err(|e| e.to_string())?
@@ -851,7 +851,8 @@ async fn reorder_favorites(
 ) -> Result<Vec<PageTreeNode>, String> {
     let ws = state.current_workspace();
     tauri::async_runtime::spawn_blocking(move || {
-        ws.reorder_favorites(&ordered_ids).map_err(|e| e.to_string())
+        ws.reorder_favorites(&ordered_ids)
+            .map_err(|e| e.to_string())
     })
     .await
     .map_err(|e| e.to_string())?
@@ -1657,7 +1658,12 @@ pub fn run() {
     // If relaunched right after an auto-update from a non-default workspace, open it directly.
     let handoff_workspace = updater
         .peek_startup_handoff()
-        .and_then(|h| h.app_state.get("workspacePath").and_then(|v| v.as_str()).map(PathBuf::from))
+        .and_then(|h| {
+            h.app_state
+                .get("workspacePath")
+                .and_then(|v| v.as_str())
+                .map(PathBuf::from)
+        })
         .filter(|p| p.is_dir());
     let workspace_dir = handoff_workspace.unwrap_or_else(|| resolve_workspace_dir(None));
     let workspace =
@@ -1710,11 +1716,7 @@ pub fn run() {
             }
 
             // Restore window geometry before first reveal when relaunched from an update.
-            if let Some(geom) = state
-                .updater
-                .peek_startup_handoff()
-                .and_then(|h| h.window)
-            {
+            if let Some(geom) = state.updater.peek_startup_handoff().and_then(|h| h.window) {
                 updater::apply_window_geometry(&handle, &geom);
             }
 

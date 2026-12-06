@@ -347,9 +347,7 @@ impl UpdateManager {
                     match parse_semver(&manifest.version) {
                         Some(latest_ver) if latest_ver > current_ver => {
                             let release_url = manifest.release_url.clone().unwrap_or_else(|| {
-                                format!(
-                                    "https://github.com/{REPO_SLUG}/releases/tag/v{latest_ver}"
-                                )
+                                format!("https://github.com/{REPO_SLUG}/releases/tag/v{latest_ver}")
                             });
                             let resolved = resolve_platform_asset(&manifest.platforms);
                             inner.status.latest = Some(latest_ver.to_string());
@@ -454,8 +452,7 @@ impl UpdateManager {
 
         let stage_dir = self.cache_dir.join(&selected.version);
         let _ = fs::remove_dir_all(&stage_dir);
-        fs::create_dir_all(&stage_dir)
-            .map_err(|e| format!("create update staging dir: {e}"))?;
+        fs::create_dir_all(&stage_dir).map_err(|e| format!("create update staging dir: {e}"))?;
 
         let archive_path = stage_dir.join("update.archive");
         let (got_sha256, got_size) =
@@ -492,11 +489,15 @@ impl UpdateManager {
             &got_sha256,
             got_size,
         );
-        verify_ed25519_b64(&self.pubkey, canonical.as_bytes(), &selected.asset.signature)
-            .map_err(|e| {
-                let _ = fs::remove_dir_all(&stage_dir);
-                format!("Ed25519 signature verification failed: {e}")
-            })?;
+        verify_ed25519_b64(
+            &self.pubkey,
+            canonical.as_bytes(),
+            &selected.asset.signature,
+        )
+        .map_err(|e| {
+            let _ = fs::remove_dir_all(&stage_dir);
+            format!("Ed25519 signature verification failed: {e}")
+        })?;
 
         let bundle_name = selected
             .asset
@@ -750,8 +751,7 @@ impl UpdateManager {
         file.sync_all()
             .map_err(|e| format!("fsync download file: {e}"))?;
         drop(file);
-        fs::rename(&part_path, dest_path)
-            .map_err(|e| format!("finalize download file: {e}"))?;
+        fs::rename(&part_path, dest_path).map_err(|e| format!("finalize download file: {e}"))?;
 
         let digest = hex_encode(&hasher.finalize());
         Ok((digest, written))
@@ -904,9 +904,7 @@ fn consume_handoff_file(path: &Path) -> Option<UpdateHandoffPayload> {
     let _ = fs::remove_file(&consuming);
     let parsed: UpdateHandoffPayload = serde_json::from_slice(&raw?).ok()?;
     let now = now_epoch_ms();
-    if parsed.schema_version != 1
-        || now.saturating_sub(parsed.created_at_ms) > parsed.ttl_ms
-    {
+    if parsed.schema_version != 1 || now.saturating_sub(parsed.created_at_ms) > parsed.ttl_ms {
         return None;
     }
     Some(parsed)
@@ -1097,7 +1095,9 @@ fn extract_and_verify_bundle(
         .arg(&plist_path)
         .output()
         .map_err(|e| format!("read staged Info.plist: {e}"))?;
-    let actual_id = String::from_utf8_lossy(&plist_out.stdout).trim().to_string();
+    let actual_id = String::from_utf8_lossy(&plist_out.stdout)
+        .trim()
+        .to_string();
     if actual_id != expected_bundle_id {
         return Err(format!(
             "staged bundle ID mismatch (got '{actual_id}', expected '{expected_bundle_id}')"
@@ -1216,8 +1216,7 @@ fn spawn_detached_apply_helper(
     use std::process::{Command, Stdio};
 
     let script_path = stage_dir.join("apply.sh");
-    fs::write(&script_path, MACOS_APPLY_SCRIPT)
-        .map_err(|e| format!("write apply helper: {e}"))?;
+    fs::write(&script_path, MACOS_APPLY_SCRIPT).map_err(|e| format!("write apply helper: {e}"))?;
     fs::set_permissions(&script_path, fs::Permissions::from_mode(0o700))
         .map_err(|e| format!("chmod apply helper: {e}"))?;
 

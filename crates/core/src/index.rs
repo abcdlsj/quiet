@@ -56,7 +56,8 @@ impl IndexDb {
 
     /// Flushes the SQLite WAL cleanly before graceful process shutdown / update restart.
     pub fn checkpoint(&self) -> Result<()> {
-        self.conn.execute_batch("PRAGMA wal_checkpoint(TRUNCATE);")?;
+        self.conn
+            .execute_batch("PRAGMA wal_checkpoint(TRUNCATE);")?;
         Ok(())
     }
 
@@ -1167,10 +1168,7 @@ mod tests {
             parse_favorite_meta(r#"{"favorite": "yes", "favorite_order": "0"}"#),
             (false, None)
         );
-        assert_eq!(
-            parse_favorite_meta(r#"{"favorite": true}"#),
-            (true, None)
-        );
+        assert_eq!(parse_favorite_meta(r#"{"favorite": true}"#), (true, None));
         assert_eq!(
             parse_favorite_meta(r#"{"favorite": true, "favorite_order": 3}"#),
             (true, Some(3))

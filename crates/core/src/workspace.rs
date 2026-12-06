@@ -200,9 +200,7 @@ impl Workspace {
     }
 
     pub(crate) fn lock_versions(&self) -> std::sync::MutexGuard<'_, ()> {
-        self.versions_lock
-            .lock()
-            .expect("versions mutex poisoned")
+        self.versions_lock.lock().expect("versions mutex poisoned")
     }
 
     pub(crate) fn lock_sync(&self) -> std::sync::MutexGuard<'_, ()> {

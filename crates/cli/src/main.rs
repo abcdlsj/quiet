@@ -584,7 +584,11 @@ fn launch_app(path: &Path) -> Result<(), Box<dyn std::error::Error>> {
             }
         }
         if let Some(local_app_data) = std::env::var_os("LOCALAPPDATA") {
-            candidates.push(PathBuf::from(&local_app_data).join("Quiet").join("Quiet.exe"));
+            candidates.push(
+                PathBuf::from(&local_app_data)
+                    .join("Quiet")
+                    .join("Quiet.exe"),
+            );
             candidates.push(
                 PathBuf::from(&local_app_data)
                     .join("Programs")
@@ -1030,10 +1034,11 @@ fn run(cli: Cli) -> Result<ExitCode, Box<dyn std::error::Error>> {
                 println!("No matching reminders.");
             } else {
                 for item in items {
-                    let local_ts = chrono::TimeZone::timestamp_millis_opt(&chrono::Local, item.fire_at_ms)
-                        .single()
-                        .map(|dt| dt.format("%Y-%m-%d %H:%M").to_string())
-                        .unwrap_or_else(|| item.fire_at_ms.to_string());
+                    let local_ts =
+                        chrono::TimeZone::timestamp_millis_opt(&chrono::Local, item.fire_at_ms)
+                            .single()
+                            .map(|dt| dt.format("%Y-%m-%d %H:%M").to_string())
+                            .unwrap_or_else(|| item.fire_at_ms.to_string());
                     let state = if item.is_done {
                         "done"
                     } else if item.fire_at_ms <= now_ms {

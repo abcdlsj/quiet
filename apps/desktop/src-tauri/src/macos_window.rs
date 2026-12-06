@@ -275,7 +275,12 @@ pub fn configure_webview_120hz(window: &WebviewWindow) {
         // SAFETY: Valid NSWindow pointer owned by Tauri on the macOS main thread.
         let ns_window: &NSWindow = unsafe { &*(raw_window as *const NSWindow) };
         if let Some(mtm) = MainThreadMarker::new() {
-            install_traffic_light_keeper(mtm, ns_window, QUIET_HEADER_HEIGHT, QUIET_TRAFFIC_LIGHT_LEFT);
+            install_traffic_light_keeper(
+                mtm,
+                ns_window,
+                QUIET_HEADER_HEIGHT,
+                QUIET_TRAFFIC_LIGHT_LEFT,
+            );
         }
         let Some(content_view) = ns_window.contentView() else {
             return;
