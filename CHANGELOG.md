@@ -19,6 +19,7 @@ Quiet 0.8.1 polishes the Windows NSIS installer with an English / Simplified Chi
   - Added branded Quiet 24-bit BMP artwork for the installer header (`150×57`) and welcome/finish sidebar (`164×314`), plus matching installer/uninstaller icons (`icon.ico`).
   - Verified uninstaller behavior preserves user Markdown vaults (`%USERPROFILE%\Documents\Quiet` or custom paths) and keeps application-data deletion unchecked by default.
 - Formatted existing Rust workspace files with `cargo fmt --all`.
+- App icon refreshed to the unified family design.
 
 ## [0.8.0] - 2026-12-07
 
