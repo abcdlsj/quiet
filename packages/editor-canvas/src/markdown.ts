@@ -1,5 +1,6 @@
 import type { JSONContent } from "@tiptap/core";
 import yaml from "js-yaml";
+import { isInternalMarkdownHref } from "./links";
 import { formatMentionDateToken, parseMentionDateToken } from "./reminders";
 import type { AssetUrlResolver } from "./types";
 
@@ -608,7 +609,10 @@ export function normalizeHighlightColor(value: unknown): HighlightColor | null {
 function sameMark(a: InlineMark, b: InlineMark): boolean {
   if (a.type !== b.type) return false;
   if (a.type === "link") {
-    return String(a.attrs?.href ?? "") === String(b.attrs?.href ?? "");
+    return (
+      String(a.attrs?.href ?? "") === String(b.attrs?.href ?? "") &&
+      String(a.attrs?.wikiTarget ?? "") === String(b.attrs?.wikiTarget ?? "")
+    );
   }
   if (a.type === "highlight") {
     return String(a.attrs?.color ?? "") === String(b.attrs?.color ?? "");
@@ -639,6 +643,61 @@ function countRun(text: string, start: number, ch: string): number {
     i += 1;
   }
   return i - start;
+}
+
+/**
+ * Converts a wiki-link target (e.g. `页面名`, `Archive/Shopee`, `pages/Shopee.md`)
+ * into a workspace-relative Markdown href that `isInternalMarkdownHref` and
+ * `handleOpenInternalLink` recognize.
+ */
+export function wikiTargetToHref(target: string): string {
+  const clean = target.trim().replace(/^\/+/, "");
+  const withExt = /\.(md|markdown)$/i.test(clean) ? clean : `${clean}.md`;
+  if (withExt.startsWith("pages/") || withExt.startsWith("thread/")) {
+    return withExt;
+  }
+  return `pages/${withExt}`;
+}
+
+/**
+ * Parses the inner text of a `[[Target]]` or `[[Target|Alias]]` wiki-link.
+ * Returns `null` for empty/whitespace-only targets or disallowed bracket/newline characters.
+ */
+export function parseWikiLinkContent(
+  rawInner: string
+): { target: string; label: string; href: string } | null {
+  if (!rawInner || rawInner.includes("\n") || rawInner.includes("[") || rawInner.includes("]")) {
+    return null;
+  }
+  const pipeIndex = rawInner.indexOf("|");
+  const rawTarget = pipeIndex === -1 ? rawInner : rawInner.slice(0, pipeIndex);
+  const rawAlias = pipeIndex === -1 ? "" : rawInner.slice(pipeIndex + 1);
+  const target = rawTarget.trim();
+  if (!target) return null;
+  const label = rawAlias.trim() || target;
+  return {
+    target,
+    label,
+    href: wikiTargetToHref(target),
+  };
+}
+
+/**
+ * Matches a wiki-link `[[Target]]` or `[[Target|Alias]]` at `start`.
+ */
+function parseWikiLinkAt(
+  text: string,
+  start: number
+): { target: string; label: string; href: string; endIndex: number } | null {
+  if (!text.startsWith("[[", start)) return null;
+  const close = text.indexOf("]]", start + 2);
+  if (close === -1) return null;
+  const parsed = parseWikiLinkContent(text.slice(start + 2, close));
+  if (!parsed) return null;
+  return {
+    ...parsed,
+    endIndex: close + 2,
+  };
 }
 
 /**
@@ -751,6 +810,11 @@ function findClosingDelimiter(
       const link = parseLinkAt(text, i);
       if (link) {
         i = link.endIndex;
+        continue;
+      }
+      const wiki = parseWikiLinkAt(text, i);
+      if (wiki) {
+        i = wiki.endIndex;
         continue;
       }
     }
@@ -885,7 +949,7 @@ function parseInline(text: string, activeMarks: InlineMark[] = []): JSONContent[
       }
     }
 
-    // Inline link `[label](href)` with recursively parsed inline marks in label
+    // Inline link `[label](href)` or wiki-link `[[Target]]` / `[[Target|Alias]]`
     if (ch === "[" && !hasMark(activeMarks, "link")) {
       const link = parseLinkAt(text, i);
       if (link) {
@@ -901,6 +965,20 @@ function parseInline(text: string, activeMarks: InlineMark[] = []): JSONContent[
           }
         }
         i = link.endIndex;
+        continue;
+      }
+
+      const wiki = parseWikiLinkAt(text, i);
+      if (wiki) {
+        pushTextNode(
+          result,
+          wiki.label,
+          addMark(activeMarks, {
+            type: "link",
+            attrs: { href: wiki.href, wikiTarget: wiki.target },
+          })
+        );
+        i = wiki.endIndex;
         continue;
       }
     }
@@ -1322,6 +1400,11 @@ function wrapWithMark(text: string, mark: InlineMark): string {
     }
     case "link": {
       const href = String(mark.attrs?.href ?? "");
+      const wikiTarget =
+        typeof mark.attrs?.wikiTarget === "string" ? mark.attrs.wikiTarget.trim() : "";
+      if (wikiTarget && isInternalMarkdownHref(href)) {
+        return text === wikiTarget ? `[[${wikiTarget}]]` : `[[${wikiTarget}|${text}]]`;
+      }
       const wrapped = /[()]/.test(href) ? `<${href}>` : href;
       return `[${text}](${wrapped})`;
     }
@@ -1375,10 +1458,16 @@ function serializeInline(nodes?: JSONContent[]): string {
       continue;
     }
 
-    // `code` is atomic in Markdown and must stay innermost so formatting/links
-    // are never emitted inside backticks.
-    const candidates = marks.some((m) => m.type !== "code")
-      ? marks.filter((m) => m.type !== "code")
+    // `code` and wiki-links are atomic in Markdown and must stay innermost so
+    // formatting marks never get emitted inside backticks or `[[...]]`.
+    const isAtomicMark = (m: InlineMark) =>
+      m.type === "code" ||
+      (m.type === "link" &&
+        typeof m.attrs?.wikiTarget === "string" &&
+        m.attrs.wikiTarget.trim().length > 0 &&
+        isInternalMarkdownHref(String(m.attrs?.href ?? "")));
+    const candidates = marks.some((m) => !isAtomicMark(m))
+      ? marks.filter((m) => !isAtomicMark(m))
       : marks;
 
     let chosenMark = candidates[0];

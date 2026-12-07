@@ -555,4 +555,85 @@ describe("nested inline marks", () => {
     ]);
     expect(tiptapToMarkdown(doc)).toBe(md);
   });
+
+  it("parses and round-trips [[Page]] and [[Page|Alias]] wiki-links without disturbing standard links or code", () => {
+    const md = [
+      "See [[页面名]], [[Archive/Shopee|虾皮]], [[pages/Notes.md]], and **[[Bold Page]]**.",
+      "",
+      "Standard [页面名](pages/页面名.md) stays standard; `[[Code]]`, \\[\\[Escaped]], [[]], and [[   ]] stay literal.",
+      "",
+    ].join("\n");
+
+    const doc = markdownToTiptap(md);
+    const firstPara = doc.content?.[0]?.content ?? [];
+    expect(firstPara).toEqual([
+      { type: "text", text: "See " },
+      {
+        type: "text",
+        text: "页面名",
+        marks: [{ type: "link", attrs: { href: "pages/页面名.md", wikiTarget: "页面名" } }],
+      },
+      { type: "text", text: ", " },
+      {
+        type: "text",
+        text: "虾皮",
+        marks: [
+          {
+            type: "link",
+            attrs: { href: "pages/Archive/Shopee.md", wikiTarget: "Archive/Shopee" },
+          },
+        ],
+      },
+      { type: "text", text: ", " },
+      {
+        type: "text",
+        text: "pages/Notes.md",
+        marks: [{ type: "link", attrs: { href: "pages/Notes.md", wikiTarget: "pages/Notes.md" } }],
+      },
+      { type: "text", text: ", and " },
+      {
+        type: "text",
+        text: "Bold Page",
+        marks: [
+          { type: "bold" },
+          { type: "link", attrs: { href: "pages/Bold Page.md", wikiTarget: "Bold Page" } },
+        ],
+      },
+      { type: "text", text: "." },
+    ]);
+
+    const secondPara = doc.content?.[1]?.content ?? [];
+    expect(secondPara).toContainEqual({
+      type: "text",
+      text: "页面名",
+      marks: [{ type: "link", attrs: { href: "pages/页面名.md" } }],
+    });
+    expect(secondPara).toContainEqual({
+      type: "text",
+      text: "[[Code]]",
+      marks: [{ type: "code" }],
+    });
+
+    expect(tiptapToMarkdown(doc)).toBe(
+      [
+        "See [[页面名]], [[Archive/Shopee|虾皮]], [[pages/Notes.md]], and **[[Bold Page]]**.",
+        "",
+        "Standard [页面名](pages/页面名.md) stays standard; `[[Code]]`, [[Escaped]], [[]], and [[   ]] stay literal.",
+        "",
+      ].join("\n")
+    );
+  });
+
+  it("keeps [[label]](url) as a standard Markdown link instead of a wiki-link", () => {
+    const md = "[[Bracketed]](https://example.com)\n";
+    const doc = markdownToTiptap(md);
+    expect(doc.content?.[0]?.content).toEqual([
+      {
+        type: "text",
+        text: "[Bracketed]",
+        marks: [{ type: "link", attrs: { href: "https://example.com" } }],
+      },
+    ]);
+    expect(tiptapToMarkdown(doc)).toBe(md);
+  });
 });

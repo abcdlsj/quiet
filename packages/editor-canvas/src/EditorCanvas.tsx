@@ -4,7 +4,7 @@ import { EditorContent, useEditor } from "@tiptap/react";
 import { EditorState, TextSelection } from "@tiptap/pm/state";
 import CodeBlockLowlight from "@tiptap/extension-code-block-lowlight";
 import StarterKit from "@tiptap/starter-kit";
-import Link from "@tiptap/extension-link";
+import { QuietLinkExtension } from "./extensions/QuietLinkExtension";
 import Placeholder from "@tiptap/extension-placeholder";
 import { TableKit } from "@tiptap/extension-table";
 import TaskItem from "@tiptap/extension-task-item";
@@ -528,8 +528,8 @@ export function EditorCanvas({
       }),
       QuietHighlightExtension,
       MentionDateExtension,
-      Link.configure({
-        // Opening is handled below: Cmd/Ctrl+click only, http(s)/mailto only.
+      QuietLinkExtension.configure({
+        // Opening is handled below: Cmd/Ctrl+click only, http(s)/mailto or internal .md links.
         openOnClick: false,
         autolink: true,
         HTMLAttributes: {

@@ -843,4 +843,95 @@ query:
     expect(listbox.textContent).not.toContain("Link to page");
     expect(listbox.textContent).not.toContain("Architecture Notes");
   });
+
+  it("renders [[Page]] wiki-links as clickable internal links and safely handles missing targets", async () => {
+    const onOpenInternalLink = vi.fn();
+    render(
+      <EditorCanvas
+        documentId="doc-wiki-render"
+        markdown={"See [[设计规范]] and [[不存在的页面]].\n"}
+        onOpenInternalLink={onOpenInternalLink}
+      />
+    );
+
+    await waitFor(() => expect(screen.getByText("设计规范")).toBeTruthy());
+    const mod = isMacPlatform() ? { metaKey: true } : { ctrlKey: true };
+
+    const linkEl = screen.getByText("设计规范").closest("a");
+    expect(linkEl).not.toBeNull();
+    expect(linkEl?.getAttribute("href")).toBe("pages/设计规范.md");
+    expect(linkEl?.getAttribute("data-wiki-target")).toBe("设计规范");
+
+    // Plain click does not navigate while editing; Cmd/Ctrl+click invokes onOpenInternalLink.
+    fireEvent.click(linkEl!);
+    expect(onOpenInternalLink).not.toHaveBeenCalled();
+
+    fireEvent.click(linkEl!, mod);
+    expect(onOpenInternalLink).toHaveBeenCalledWith("pages/设计规范.md", false);
+
+    // Clicking a missing target still routes through onOpenInternalLink without throwing.
+    const missingEl = screen.getByText("不存在的页面").closest("a");
+    expect(missingEl?.getAttribute("href")).toBe("pages/不存在的页面.md");
+    fireEvent.click(missingEl!, mod);
+    expect(onOpenInternalLink).toHaveBeenCalledWith("pages/不存在的页面.md", false);
+  });
+
+  it("converts typed and pasted [[Page]] wiki-links in place and preserves [[...]] markdown", async () => {
+    const editorBox: { current: Editor | null } = { current: null };
+    const onChange = vi.fn();
+    render(
+      <EditorCanvas
+        documentId="doc-wiki-input"
+        markdown=""
+        onChange={onChange}
+        onEditorReady={(ed) => {
+          editorBox.current = ed;
+        }}
+      />
+    );
+
+    await waitFor(() => expect(editorBox.current).not.toBeNull());
+    const ed = editorBox.current!;
+
+    // Simulate typing `[[周报]` then closing `]` to fire the InputRule.
+    act(() => {
+      ed.commands.setContent("<p>查看 [[周报]</p>");
+      const endPos = ed.state.doc.content.size - 1;
+      ed.commands.setTextSelection(endPos);
+      ed.view.someProp("handleTextInput", (fn) =>
+        fn(ed.view, endPos, endPos, "]", () => ed.state.tr.insertText("]", endPos, endPos))
+      );
+    });
+
+    await waitFor(() => {
+      const anchor = ed.view.dom.querySelector('a[data-wiki-target="周报"]');
+      expect(anchor).not.toBeNull();
+      expect(anchor?.getAttribute("href")).toBe("pages/周报.md");
+      expect(anchor?.textContent).toBe("周报");
+    });
+
+    expect(onChange).toHaveBeenLastCalledWith("查看 [[周报]]\n");
+
+    // Simulate pasting plain text containing a wiki-link to fire the PasteRule.
+    act(() => {
+      ed.commands.setContent("<p></p>");
+      const dt = new DataTransfer();
+      dt.setData("text/plain", "参考 [[架构文档|架构]]");
+      const pasteEvent = new ClipboardEvent("paste", {
+        bubbles: true,
+        cancelable: true,
+        clipboardData: dt,
+      });
+      ed.view.dom.dispatchEvent(pasteEvent);
+    });
+
+    await waitFor(() => {
+      const anchor = ed.view.dom.querySelector('a[data-wiki-target="架构文档"]');
+      expect(anchor).not.toBeNull();
+      expect(anchor?.getAttribute("href")).toBe("pages/架构文档.md");
+      expect(anchor?.textContent).toBe("架构");
+    });
+
+    expect(onChange).toHaveBeenLastCalledWith("参考 [[架构文档|架构]]\n");
+  });
 });
