@@ -7,6 +7,18 @@ matching the tag and uses it both as the GitHub Release body and as the in-app u
 (`latest.json` → `notes`). Keep the first ~500 characters user-facing and self-contained — that is
 what the update prompt shows.
 
+## [0.8.2] - 2026-12-07
+
+Quiet 0.8.2 makes Obsidian-style wiki links work: typing `[[Page name]]` in the editor now renders as a clickable internal link that jumps to that page, and `[[Page|Alias]]` lets you show a different label. Your Markdown files keep the plain `[[...]]` syntax, so the same vault stays readable in Obsidian and other editors.
+
+### Added
+- Wiki-link syntax `[[Page]]` and `[[Page|Alias]]` in the editor: rendered as internal links with the existing click-through handler, so missing pages show the usual "can't find linked page" toast instead of being created silently.
+- Links are indexed for backlinks automatically; `[[Target]]` inside inline code, fenced code blocks or behind a backslash escape is left as literal text.
+- Auto-conversion while editing: finishing `]]` or pasting plain-text `[[...]]` turns the text into a link in place.
+
+### Changed
+- Round-trip serialization keeps wiki links as `[[Target]]` / `[[Target|Alias]]` (not `[label](pages/Target.md)`), and bold/italic applied around a wiki link stays outside the brackets.
+
 ## [0.8.1] - 2026-12-07
 
 Quiet 0.8.1 polishes the Windows NSIS installer with an English / Simplified Chinese language selector, per-user or per-machine installation mode, a dedicated `Quiet` Start Menu folder with shortcuts, and custom branded Quiet header and sidebar artwork. Uninstalling leaves your Markdown vault untouched by default.
