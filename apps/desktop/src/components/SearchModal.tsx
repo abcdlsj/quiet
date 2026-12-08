@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Clock, FileInput, FileText, Folder, Search } from "lucide-react";
+import { Clock, FileInput, FileText, Folder, Search } from "@quiet/editor-canvas/icons";
 import { api } from "../api";
 import type { PageTreeNode, PathCompletionResponse, SearchResult } from "../types";
 import { formatDate, parseHighlightedSnippet } from "../utils/format";

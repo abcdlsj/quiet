@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Check, Copy, KeyRound, QrCode, RefreshCw, ShieldCheck, Trash2 } from "lucide-react";
+import { Check, Copy, KeyRound, QrCode, RefreshCw, ShieldCheck, Trash2 } from "@quiet/editor-canvas/icons";
 import { api } from "../api";
 import type {
   MediaSyncPolicy,

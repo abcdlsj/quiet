@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Check, ExternalLink, Monitor, Moon, RotateCcw, Sun, X } from "lucide-react";
+import { Check, ExternalLink, Monitor, Moon, RotateCcw, Sun, X } from "@quiet/editor-canvas/icons";
 import { api } from "../api";
 import { APP_NAME, APP_VERSION, GITHUB_REPO_LABEL, GITHUB_REPO_URL } from "../appMeta";
 import { openLink } from "../utils/links";

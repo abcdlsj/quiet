@@ -75,6 +75,7 @@ pub struct ExtractedReminder {
     pub fire_at_ms: i64,
     pub snippet: String,
     pub is_done: bool,
+    pub is_todo: bool,
 }
 
 /// Indexed reminder joined with its owning document metadata.
@@ -88,6 +89,7 @@ pub struct ReminderItem {
     pub fire_at_ms: i64,
     pub snippet: String,
     pub is_done: bool,
+    pub is_todo: bool,
 }
 
 impl ReminderItem {

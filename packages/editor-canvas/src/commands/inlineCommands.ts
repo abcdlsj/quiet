@@ -21,8 +21,8 @@ import {
   Table,
   TableProperties,
   TextQuote,
-  type LucideIcon,
-} from "lucide-react";
+  type QuietIcon,
+} from "../icons";
 import { DEFAULT_DATE_FORMAT, formatWithPattern } from "../dateFormat";
 import type { CreatedSubpageResult, MentionPageItem } from "../types";
 import { defaultReminderAttrs } from "../reminders";
@@ -138,7 +138,7 @@ export interface SlashCommandItem {
   label: string;
   hint: string;
   keywords: string[];
-  Icon: LucideIcon;
+  Icon: QuietIcon;
   isAvailable?: (ctx: Pick<SlashCommandContext, "onCreateSubpage" | "onPickImage" | "onPickFile" | "hasMentionPages">) => boolean;
   run: (ctx: SlashCommandContext) => void | Promise<void>;
 }

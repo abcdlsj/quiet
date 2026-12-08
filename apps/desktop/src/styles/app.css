@@ -34,9 +34,9 @@ select {
   background: var(--selection-bg);
 }
 
-/* Lucide icons render as block boxes so flex centering is exact (no inline
+/* Kubai line icons render as block boxes so flex centering is exact (no inline
  * baseline gap); sizes come from the shared --icon-size tokens via props. */
-svg.lucide {
+svg.kubai-icon {
   display: block;
   flex-shrink: 0;
 }

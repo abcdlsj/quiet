@@ -232,6 +232,7 @@ export interface ReminderItem {
   fire_at_ms: number;
   snippet: string;
   is_done: boolean;
+  is_todo?: boolean;
 }
 
 /** System default Markdown app status (mirrors `default_handler::DefaultMarkdownStatus`). */

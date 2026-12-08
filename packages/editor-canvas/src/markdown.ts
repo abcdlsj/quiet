@@ -1430,6 +1430,7 @@ function serializeInline(nodes?: JSONContent[]): string {
         date: String(node.attrs?.date ?? ""),
         time: node.attrs?.time ? String(node.attrs.time) : null,
         reminder: Boolean(node.attrs?.reminder),
+        dismissed: Boolean(node.attrs?.dismissed),
       });
       i += 1;
       continue;

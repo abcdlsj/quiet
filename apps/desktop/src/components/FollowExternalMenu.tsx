@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { BookmarkCheck, BookmarkPlus, BookmarkX, Inbox } from "lucide-react";
+import { BookmarkCheck, BookmarkPlus, BookmarkX, Inbox } from "@quiet/editor-canvas/icons";
 import { ICON_SM, ICON_STROKE } from "../ui/icons";
 import { usePresence } from "../state/usePresence";
 import { useT } from "../i18n";

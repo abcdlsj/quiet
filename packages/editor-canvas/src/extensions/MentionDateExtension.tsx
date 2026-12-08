@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { mergeAttributes, Node } from "@tiptap/core";
 import { NodeViewWrapper, ReactNodeViewRenderer, type NodeViewProps } from "@tiptap/react";
-import { Bell, Calendar, X } from "lucide-react";
+import { Bell, BellCheck, BellOff, Calendar, X } from "../icons";
 import { useEditorDateFormat } from "../dateFormat";
 import {
   computeMentionDateFireMs,
@@ -60,9 +60,11 @@ function MentionDateNodeView(props: NodeViewProps) {
     date: String(node.attrs.date || formatLocalYmd(new Date())),
     time: node.attrs.time ? String(node.attrs.time) : null,
     reminder: Boolean(node.attrs.reminder),
+    dismissed: Boolean(node.attrs.dismissed),
   };
 
   const [nowMs, setNowMs] = useState(() => Date.now());
+  const [checkedInTask, setCheckedInTask] = useState(() => isInsideCheckedTaskItem(props));
   const [popoverOpen, setPopoverOpen] = useState(false);
   const [coords, setCoords] = useState<PopoverCoords | null>(null);
   const [draft, setDraft] = useState("");
@@ -70,7 +72,22 @@ function MentionDateNodeView(props: NodeViewProps) {
   const pillRef = useRef<HTMLButtonElement>(null);
   const popoverRef = useRef<HTMLDivElement>(null);
 
-  const isDone = isInsideCheckedTaskItem(props);
+  // React to ancestor taskItem checkbox toggles (updating a parent node's attrs
+  // does not automatically re-render nested React node views).
+  useEffect(() => {
+    const sync = () => {
+      const next = isInsideCheckedTaskItem(props);
+      setCheckedInTask((prev) => (prev === next ? prev : next));
+    };
+    sync();
+    editor.on("transaction", sync);
+    return () => {
+      editor.off("transaction", sync);
+    };
+  }, [editor, props.getPos]);
+
+  const isDismissed = attrs.reminder && Boolean(attrs.dismissed);
+  const isDone = checkedInTask || isDismissed;
   const fireAtMs = useMemo(() => computeMentionDateFireMs(attrs), [attrs.date, attrs.time]);
   const isOverdue = attrs.reminder && !isDone && fireAtMs <= nowMs;
   const isUpcoming = attrs.reminder && !isDone && fireAtMs > nowMs;
@@ -165,7 +182,7 @@ function MentionDateNodeView(props: NodeViewProps) {
   };
 
   const applySnooze = (next: MentionDateAttrs) => {
-    updateAttributes(next);
+    updateAttributes({ ...next, dismissed: false });
     setNowMs(Date.now());
     setPopoverOpen(false);
   };
@@ -194,7 +211,11 @@ function MentionDateNodeView(props: NodeViewProps) {
       >
         <span className="quiet-mention-date-icon" aria-hidden="true">
           {attrs.reminder ? (
-            <Bell size={13} strokeWidth={2.2} />
+            isDone ? (
+              <BellOff size={13} strokeWidth={2.0} />
+            ) : (
+              <Bell size={13} strokeWidth={2.2} />
+            )
           ) : (
             <Calendar size={13} strokeWidth={1.9} />
           )}
@@ -267,6 +288,7 @@ function MentionDateNodeView(props: NodeViewProps) {
                   updateAttributes({
                     reminder: nextRem,
                     time: nextTime,
+                    dismissed: nextRem ? Boolean(attrs.dismissed) : false,
                   });
                   setDraft(
                     formatMentionDateLabel(
@@ -279,6 +301,30 @@ function MentionDateNodeView(props: NodeViewProps) {
                 }}
               />
             </label>
+
+            {attrs.reminder && !checkedInTask && (
+              <button
+                type="button"
+                className={`quiet-date-popover-dismiss ${isDismissed ? "is-dismissed" : ""}`}
+                onClick={() => {
+                  updateAttributes({ dismissed: !isDismissed });
+                  setNowMs(Date.now());
+                  setPopoverOpen(false);
+                }}
+              >
+                {isDismissed ? (
+                  <>
+                    <Bell size={13} strokeWidth={1.9} />
+                    <span>Restore reminder</span>
+                  </>
+                ) : (
+                  <>
+                    <BellCheck size={13} strokeWidth={1.9} />
+                    <span>Mark as done</span>
+                  </>
+                )}
+              </button>
+            )}
 
             {attrs.reminder && (
               <div className="quiet-date-popover-snooze">
@@ -338,6 +384,11 @@ export const MentionDateExtension = Node.create({
           "data-reminder": attrs.reminder ? "true" : "false",
         }),
       },
+      dismissed: {
+        default: false,
+        parseHTML: (el) => el.getAttribute("data-dismissed") === "true",
+        renderHTML: (attrs) => (attrs.dismissed ? { "data-dismissed": "true" } : {}),
+      },
     };
   },
 
@@ -357,6 +408,7 @@ export const MentionDateExtension = Node.create({
       date: String(node.attrs.date || ""),
       time: node.attrs.time ? String(node.attrs.time) : null,
       reminder: Boolean(node.attrs.reminder),
+      dismissed: Boolean(node.attrs.dismissed),
     });
   },
 

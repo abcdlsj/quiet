@@ -1,4 +1,4 @@
-import { LayoutGrid, List } from "lucide-react";
+import { LayoutGrid, List } from "@quiet/editor-canvas/icons";
 import type { ListViewMode } from "../utils/viewMode";
 import { ICON_SM, ICON_STROKE } from "../ui/icons";
 import { useT } from "../i18n";

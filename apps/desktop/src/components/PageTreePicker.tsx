@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { createPortal } from "react-dom";
-import { Check, ChevronDown, ChevronRight, Clock, FileText, Folder, Search } from "lucide-react";
+import { Check, ChevronDown, ChevronRight, Clock, FileText, Folder, Search } from "@quiet/editor-canvas/icons";
 import type { PageTreeNode } from "../types";
 import { ICON_SM, ICON_STROKE } from "../ui/icons";
 import { useT } from "../i18n";

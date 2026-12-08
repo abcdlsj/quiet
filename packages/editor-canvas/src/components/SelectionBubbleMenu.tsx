@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import type { Editor } from "@tiptap/core";
-import { Bold, Code, Highlighter, Italic, Link2, Strikethrough, X } from "lucide-react";
+import { Bold, Code, Highlighter, Italic, Link2, Strikethrough, X } from "../icons";
 import { normalizeHighlightColor, type HighlightColor } from "../markdown";
 import { getEditorMessages, type EditorLocale } from "../i18n";
 

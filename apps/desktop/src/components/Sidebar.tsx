@@ -23,7 +23,7 @@ import {
   Star,
   Sun,
   X,
-} from "lucide-react";
+} from "@quiet/editor-canvas/icons";
 import { usePresence } from "../state/usePresence";
 import type { ActiveRoute, FollowedExternalFile, PageTreeNode, ThemeMode } from "../types";
 import { formatCount } from "../utils/format";

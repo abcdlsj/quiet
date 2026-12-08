@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type MouseEvent } from "react";
-import { Activity } from "lucide-react";
+import { Activity } from "@quiet/editor-canvas/icons";
 import { api } from "../api";
 import type { ActivityHeatmap as HeatmapData, ActivityScope } from "../types";
 import { ICON_SM, ICON_STROKE } from "../ui/icons";

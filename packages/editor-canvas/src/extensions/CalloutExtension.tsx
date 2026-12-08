@@ -11,11 +11,11 @@ import {
   MessageSquareWarning,
   OctagonAlert,
   TriangleAlert,
-  type LucideIcon,
-} from "lucide-react";
+  type QuietIcon,
+} from "../icons";
 import { CALLOUT_KINDS, matchCalloutMarker, type CalloutKind } from "../markdown";
 
-export const CALLOUT_META: Record<CalloutKind, { label: string; Icon: LucideIcon }> = {
+export const CALLOUT_META: Record<CalloutKind, { label: string; Icon: QuietIcon }> = {
   note: { label: "Note", Icon: Info },
   tip: { label: "Tip", Icon: Lightbulb },
   important: { label: "Important", Icon: MessageSquareWarning },

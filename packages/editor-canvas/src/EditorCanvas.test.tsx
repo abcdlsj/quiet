@@ -807,6 +807,70 @@ query:
     });
   });
 
+  it("auto-grays overdue reminder when its parent checkbox is checked and supports manual dismiss", async () => {
+    let latestMarkdown = "";
+    const { container } = render(
+      <EditorCanvas
+        documentId="doc-reminder-done"
+        markdown={
+          "- [ ] Task reminder @(2020-01-01 09:00 !)\n\nStandalone reminder @(2020-01-02 10:00 !)\n"
+        }
+        onChange={(md) => {
+          latestMarkdown = md;
+        }}
+      />
+    );
+
+    await waitFor(() => {
+      expect(container.querySelectorAll(".quiet-mention-date").length).toBe(2);
+    });
+
+    const getPills = () => container.querySelectorAll(".quiet-mention-date");
+    expect(getPills()[0].getAttribute("data-mention-state")).toBe("overdue");
+    expect(getPills()[1].getAttribute("data-mention-state")).toBe("overdue");
+
+    // 1. Checking the task item checkbox immediately grays out the nested reminder pill.
+    const checkbox = container.querySelector(
+      'ul[data-type="taskList"] input[type="checkbox"]'
+    ) as HTMLInputElement;
+    expect(checkbox).not.toBeNull();
+    fireEvent.click(checkbox);
+
+    await waitFor(() => {
+      expect(getPills()[0].getAttribute("data-mention-state")).toBe("done");
+      expect(getPills()[0].classList.contains("is-done")).toBe(true);
+    });
+
+    // 2. Clicking the standalone reminder pill lets the user mark it done manually (`!x`).
+    fireEvent.click(getPills()[1]);
+    const dialog = await screen.findByRole("dialog", { name: "Edit date and reminder" });
+    const markDoneBtn = Array.from(dialog.querySelectorAll("button")).find((btn) =>
+      btn.textContent?.includes("Mark as done")
+    );
+    expect(markDoneBtn).toBeDefined();
+    fireEvent.click(markDoneBtn!);
+
+    await waitFor(() => {
+      expect(getPills()[1].getAttribute("data-mention-state")).toBe("done");
+      expect(getPills()[1].classList.contains("is-done")).toBe(true);
+      expect(latestMarkdown).toContain("@(2020-01-02 10:00 !x)");
+    });
+
+    // 3. Reopening the dismissed standalone reminder lets the user restore it.
+    fireEvent.click(getPills()[1]);
+    const dialog2 = await screen.findByRole("dialog", { name: "Edit date and reminder" });
+    const restoreBtn = Array.from(dialog2.querySelectorAll("button")).find((btn) =>
+      btn.textContent?.includes("Restore reminder")
+    );
+    expect(restoreBtn).toBeDefined();
+    fireEvent.click(restoreBtn!);
+
+    await waitFor(() => {
+      expect(getPills()[1].getAttribute("data-mention-state")).toBe("overdue");
+      expect(latestMarkdown).toContain("@(2020-01-02 10:00 !)");
+    });
+  });
+
   it("keeps @ menu focused on in-page date & reminder items without listing Link to page", async () => {
     const editorBox: { current: Editor | null } = { current: null };
     render(

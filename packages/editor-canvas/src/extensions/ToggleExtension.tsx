@@ -7,7 +7,7 @@ import {
   ReactNodeViewRenderer,
   type NodeViewProps,
 } from "@tiptap/react";
-import { ChevronRight } from "lucide-react";
+import { ChevronRight } from "../icons";
 
 /**
  * Editable summary line of a collapsible `<details>` toggle block.

@@ -11,7 +11,7 @@ use crate::model::{
     ReminderItem, ReviewMode, SearchResult, StreamListOptions, StreamListResult, ViewQuerySpec,
 };
 
-const SCHEMA_VERSION: &str = "3";
+const SCHEMA_VERSION: &str = "4";
 
 /// Input row for inserting/updating a document inside SQLite.
 #[derive(Debug, Clone)]
@@ -152,6 +152,7 @@ impl IndexDb {
                 fire_at_ms INTEGER NOT NULL,
                 snippet    TEXT NOT NULL DEFAULT '',
                 is_done    INTEGER NOT NULL DEFAULT 0,
+                is_todo    INTEGER NOT NULL DEFAULT 0,
                 PRIMARY KEY (doc_id, line_no, fire_at_ms)
             );
 
@@ -199,8 +200,8 @@ impl IndexDb {
                  VALUES (?1, ?2, ?3, ?4)",
             )?;
             let mut reminder_stmt = tx.prepare(
-                "INSERT OR REPLACE INTO reminders (doc_id, line_no, fire_at_ms, snippet, is_done)
-                 VALUES (?1, ?2, ?3, ?4, ?5)",
+                "INSERT OR REPLACE INTO reminders (doc_id, line_no, fire_at_ms, snippet, is_done, is_todo)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
             )?;
 
             for item in docs {
@@ -248,6 +249,7 @@ impl IndexDb {
                         rem.fire_at_ms,
                         rem.snippet,
                         i64::from(rem.is_done),
+                        i64::from(rem.is_todo),
                     ])?;
                 }
             }
@@ -342,14 +344,15 @@ impl IndexDb {
 
         for rem in &item.reminders {
             tx.execute(
-                "INSERT OR REPLACE INTO reminders (doc_id, line_no, fire_at_ms, snippet, is_done)
-                 VALUES (?1, ?2, ?3, ?4, ?5)",
+                "INSERT OR REPLACE INTO reminders (doc_id, line_no, fire_at_ms, snippet, is_done, is_todo)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
                 params![
                     r.id,
                     rem.line_no as i64,
                     rem.fire_at_ms,
                     rem.snippet,
                     i64::from(rem.is_done),
+                    i64::from(rem.is_todo),
                 ],
             )?;
         }
@@ -697,7 +700,7 @@ impl IndexDb {
         due_before_ms: Option<i64>,
     ) -> Result<Vec<ReminderItem>> {
         let mut sql = String::from(
-            "SELECT r.doc_id, d.title, d.rel_path, d.kind, r.line_no, r.fire_at_ms, r.snippet, r.is_done
+            "SELECT r.doc_id, d.title, d.rel_path, d.kind, r.line_no, r.fire_at_ms, r.snippet, r.is_done, r.is_todo
              FROM reminders r
              JOIN documents d ON d.id = r.doc_id
              WHERE 1 = 1",
@@ -715,6 +718,7 @@ impl IndexDb {
             let kind_str: String = row.get(3)?;
             let line_no: i64 = row.get(4)?;
             let is_done: i64 = row.get(7)?;
+            let is_todo: i64 = row.get(8)?;
             Ok(ReminderItem {
                 doc_id: row.get(0)?,
                 doc_title: row.get(1)?,
@@ -724,6 +728,7 @@ impl IndexDb {
                 fire_at_ms: row.get(5)?,
                 snippet: row.get(6)?,
                 is_done: is_done != 0,
+                is_todo: is_todo != 0,
             })
         };
 

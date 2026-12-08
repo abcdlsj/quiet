@@ -738,11 +738,14 @@ fn find_view_block_span(raw: &str, target_view_id: &str) -> Option<(usize, usize
     None
 }
 
-/// Extracts all active reminder tokens `@(YYYY-MM-DD [HH:mm] !)` from Markdown prose,
-/// ignoring fenced code blocks and inline backtick spans.
+/// Extracts all reminder tokens `@(YYYY-MM-DD [HH:mm] !)` and manually dismissed
+/// tokens `@(YYYY-MM-DD [HH:mm] !x)` from Markdown prose, ignoring fenced code
+/// blocks and inline backtick spans.
 ///
 /// Plain dates without `!` (e.g. `@(2026-12-05)` or `@(2026-12-05 16:30)`) are ignored.
-/// Reminders inside a checked Markdown task item (`- [x] ...`) are marked `is_done = true`.
+/// Reminders inside a checked Markdown task item (`- [x] ...`) or marked with `!x`
+/// are flagged `is_done = true`. Reminders on any Markdown task line (`- [ ]` / `- [x]`)
+/// are flagged `is_todo = true`.
 pub fn extract_reminders(body_markdown: &str) -> Vec<ExtractedReminder> {
     let mut out = Vec::new();
     let mut in_fence: Option<char> = None;
@@ -760,20 +763,22 @@ pub fn extract_reminders(body_markdown: &str) -> Vec<ExtractedReminder> {
             continue;
         }
 
-        let is_done = is_checked_task_line(trimmed);
+        let is_checked = is_checked_task_line(trimmed);
+        let is_todo = is_task_line(trimmed);
         let tokens = scan_reminder_tokens_in_line(line);
         if tokens.is_empty() {
             continue;
         }
 
         let snippet = build_reminder_snippet(trimmed);
-        for (raw_token, fire_at_ms) in tokens {
+        for (raw_token, fire_at_ms, token_dismissed) in tokens {
             out.push(ExtractedReminder {
                 line_no: idx + 1,
                 raw_token,
                 fire_at_ms,
                 snippet: snippet.clone(),
-                is_done,
+                is_done: is_checked || token_dismissed,
+                is_todo,
             });
         }
     }
@@ -803,6 +808,22 @@ fn is_fence_close(trimmed: &str, fence_ch: char) -> bool {
         }
     }
     count >= 3
+}
+
+fn is_task_line(trimmed: &str) -> bool {
+    let bytes = trimmed.as_bytes();
+    if bytes.len() < 6 {
+        return false;
+    }
+    let marker = bytes[0];
+    if marker != b'-' && marker != b'*' && marker != b'+' {
+        return false;
+    }
+    bytes[1] == b' '
+        && bytes[2] == b'['
+        && (bytes[3] == b' ' || bytes[3] == b'x' || bytes[3] == b'X')
+        && bytes[4] == b']'
+        && bytes[5].is_ascii_whitespace()
 }
 
 fn is_checked_task_line(trimmed: &str) -> bool {
@@ -861,7 +882,7 @@ fn build_reminder_snippet(trimmed: &str) -> String {
     final_text.chars().take(140).collect()
 }
 
-fn scan_reminder_tokens_in_line(line: &str) -> Vec<(String, i64)> {
+fn scan_reminder_tokens_in_line(line: &str) -> Vec<(String, i64, bool)> {
     let mut out = Vec::new();
     let bytes = line.as_bytes();
     let mut i = 0usize;
@@ -877,8 +898,8 @@ fn scan_reminder_tokens_in_line(line: &str) -> Vec<(String, i64)> {
             if let Some(rel_end) = line[i + 2..].find(')') {
                 let end = i + 2 + rel_end + 1;
                 let candidate = &line[i..end];
-                if let Some(fire_at_ms) = parse_reminder_token(candidate) {
-                    out.push((candidate.to_string(), fire_at_ms));
+                if let Some((fire_at_ms, dismissed)) = parse_reminder_token_with_state(candidate) {
+                    out.push((candidate.to_string(), fire_at_ms, dismissed));
                     i = end;
                     continue;
                 }
@@ -890,11 +911,17 @@ fn scan_reminder_tokens_in_line(line: &str) -> Vec<(String, i64)> {
     out
 }
 
-/// Parses `@(YYYY-MM-DD !)` or `@(YYYY-MM-DD HH:mm !)` into local Unix epoch milliseconds.
+/// Parses `@(YYYY-MM-DD !)`, `@(YYYY-MM-DD HH:mm !)`, `@(YYYY-MM-DD !x)`, or
+/// `@(YYYY-MM-DD HH:mm !x)` into `(local Unix epoch ms, dismissed)`.
 /// Returns `None` for plain dates without `!` or malformed timestamps.
-pub fn parse_reminder_token(token: &str) -> Option<i64> {
+pub fn parse_reminder_token_with_state(token: &str) -> Option<(i64, bool)> {
     let inner = token.strip_prefix("@(")?.strip_suffix(')')?;
-    let without_bang = inner.strip_suffix(" !")?;
+    let (without_bang, dismissed) = if let Some(rest) = inner.strip_suffix(" !x") {
+        (rest, true)
+    } else {
+        let rest = inner.strip_suffix(" !")?;
+        (rest, false)
+    };
     let mut parts = without_bang.split(' ');
     let date_part = parts.next()?;
     let time_part = parts.next();
@@ -913,7 +940,14 @@ pub fn parse_reminder_token(token: &str) -> Option<i64> {
         .from_local_datetime(&naive)
         .earliest()
         .or_else(|| Local.from_local_datetime(&naive).latest())?;
-    Some(local_dt.timestamp_millis())
+    Some((local_dt.timestamp_millis(), dismissed))
+}
+
+/// Parses `@(YYYY-MM-DD !)` / `@(YYYY-MM-DD HH:mm !)` (and `!x` dismissed variants)
+/// into local Unix epoch milliseconds.
+/// Returns `None` for plain dates without `!` or malformed timestamps.
+pub fn parse_reminder_token(token: &str) -> Option<i64> {
+    parse_reminder_token_with_state(token).map(|(ms, _)| ms)
 }
 
 #[cfg(test)]
@@ -935,24 +969,34 @@ Inline code `@(2026-12-05 10:00 !)` should be ignored.
 ```
 
 All day reminder @(2026-12-07 !)
+Manually dismissed @(2026-12-08 10:00 !x)
 ";
         let reminders = extract_reminders(md);
-        assert_eq!(reminders.len(), 3);
+        assert_eq!(reminders.len(), 4);
 
         assert_eq!(reminders[0].line_no, 3);
         assert_eq!(reminders[0].raw_token, "@(2026-12-05 16:30 !)");
         assert_eq!(reminders[0].snippet, "Ship Phase 3");
         assert!(!reminders[0].is_done);
+        assert!(reminders[0].is_todo);
 
         assert_eq!(reminders[1].line_no, 4);
         assert_eq!(reminders[1].raw_token, "@(2026-12-04 09:00 !)");
         assert_eq!(reminders[1].snippet, "Already done");
         assert!(reminders[1].is_done);
+        assert!(reminders[1].is_todo);
 
         assert_eq!(reminders[2].line_no, 12);
         assert_eq!(reminders[2].raw_token, "@(2026-12-07 !)");
         assert_eq!(reminders[2].snippet, "All day reminder");
         assert!(!reminders[2].is_done);
+        assert!(!reminders[2].is_todo);
         assert!(reminders[2].fire_at_ms > reminders[0].fire_at_ms);
+
+        assert_eq!(reminders[3].line_no, 13);
+        assert_eq!(reminders[3].raw_token, "@(2026-12-08 10:00 !x)");
+        assert_eq!(reminders[3].snippet, "Manually dismissed");
+        assert!(reminders[3].is_done);
+        assert!(!reminders[3].is_todo);
     }
 }

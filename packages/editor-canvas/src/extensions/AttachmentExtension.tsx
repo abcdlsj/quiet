@@ -14,8 +14,8 @@ import {
   FileText,
   FileVideo,
   FolderOpen,
-  type LucideIcon,
-} from "lucide-react";
+  type QuietIcon,
+} from "../icons";
 
 export interface AttachmentOptions {
   onOpenAttachment?: (canonicalSrc: string, reveal?: boolean) => void;
@@ -42,7 +42,7 @@ export function inferAttachmentExt(name: string, src: string): string {
 }
 
 function classifyAttachment(ext: string): {
-  Icon: LucideIcon;
+  Icon: QuietIcon;
   tone: AttachmentTone;
   badge: string;
 } {

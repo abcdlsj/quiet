@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Clock, FileSymlink, FileText, History } from "lucide-react";
+import { Clock, FileSymlink, FileText, History } from "@quiet/editor-canvas/icons";
 import type { ActiveRoute, RecentViewEntry } from "../types";
 import { ICON_SM, ICON_STROKE } from "../ui/icons";
 import { formatRelativeTime } from "../utils/format";

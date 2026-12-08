@@ -61,8 +61,36 @@ fn fired_store_path(workspace_root: &Path) -> PathBuf {
     resolve_workspace_state_dir(workspace_root).join("fired_reminders.json")
 }
 
+/// Formats the system notification `(title, body)` for a reminder item.
+///
+/// Title is `Quiet <doc_title>` (appending ` [TODO]` when the reminder sits on a
+/// Markdown checkbox line); body is the cleaned line snippet directly.
+pub fn format_notification_content(item: &ReminderItem) -> (String, String) {
+    let doc_label = if !item.doc_title.trim().is_empty() {
+        item.doc_title.trim()
+    } else if !item.doc_rel_path.trim().is_empty() {
+        item.doc_rel_path.trim()
+    } else {
+        "Reminder"
+    };
+
+    let title = if item.is_todo {
+        format!("Quiet {doc_label} [TODO]")
+    } else {
+        format!("Quiet {doc_label}")
+    };
+
+    let body = if item.snippet.trim().is_empty() {
+        doc_label.to_string()
+    } else {
+        item.snippet.trim().to_string()
+    };
+
+    (title, body)
+}
+
 /// Spawns the background reminder scheduler that polls SQLite every 30 seconds
-/// for due reminders, sends native macOS notifications, emits `reminder-fired`
+/// for due reminders, sends native OS notifications, emits `reminder-fired`
 /// to the frontend, and records fired keys in `<state-dir>/fired_reminders.json`.
 pub fn spawn_reminder_scheduler(app: AppHandle) {
     if std::env::var_os("QUIET_BENCH_REPORT").is_some()
@@ -70,6 +98,9 @@ pub fn spawn_reminder_scheduler(app: AppHandle) {
     {
         return;
     }
+
+    #[cfg(target_os = "macos")]
+    macos_notifications::setup();
 
     std::thread::Builder::new()
         .name("quiet-reminder-scheduler".to_string())
@@ -122,6 +153,162 @@ fn check_and_fire_due_reminders(app: &AppHandle) {
 }
 
 #[cfg(target_os = "macos")]
+mod macos_notifications {
+    use std::sync::Once;
+
+    use block2::{DynBlock, RcBlock};
+    use objc2::rc::Retained;
+    use objc2::runtime::{AnyClass, AnyObject, Bool, NSObject};
+    use objc2::{define_class, msg_send, AnyThread};
+    use objc2_foundation::NSString;
+
+    #[link(name = "UserNotifications", kind = "framework")]
+    extern "C" {}
+
+    // UNAuthorizationOptionBadge (1 << 0) | Sound (1 << 1) | Alert (1 << 2)
+    const AUTH_OPTIONS: usize = (1 << 0) | (1 << 1) | (1 << 2);
+    // UNNotificationPresentationOptionSound (1 << 1) | List (1 << 3) | Banner (1 << 4)
+    const PRESENT_OPTIONS: usize = (1 << 1) | (1 << 3) | (1 << 4);
+
+    define_class!(
+        #[unsafe(super(NSObject))]
+        #[name = "QuietNotificationCenterDelegate"]
+        struct QuietNotificationDelegate;
+
+        impl QuietNotificationDelegate {
+            #[unsafe(method(userNotificationCenter:willPresentNotification:withCompletionHandler:))]
+            fn will_present_notification(
+                &self,
+                _center: *mut AnyObject,
+                _notification: *mut AnyObject,
+                completion_handler: &DynBlock<dyn Fn(usize)>,
+            ) {
+                completion_handler.call((PRESENT_OPTIONS,));
+            }
+        }
+    );
+
+    impl QuietNotificationDelegate {
+        fn new() -> Retained<Self> {
+            unsafe { msg_send![Self::alloc(), init] }
+        }
+    }
+
+    fn is_bundled_macos_app() -> bool {
+        unsafe {
+            let Some(cls) = AnyClass::get(c"NSBundle") else {
+                return false;
+            };
+            let bundle: *mut AnyObject = msg_send![cls, mainBundle];
+            if bundle.is_null() {
+                return false;
+            }
+            let bundle_id: *mut AnyObject = msg_send![bundle, bundleIdentifier];
+            if bundle_id.is_null() {
+                return false;
+            }
+            let bundle_path: Option<Retained<NSString>> = msg_send![bundle, bundlePath];
+            bundle_path
+                .map(|p| p.to_string().ends_with(".app"))
+                .unwrap_or(false)
+        }
+    }
+
+    /// Installs the foreground-presentation delegate and requests notification
+    /// authorization once when running inside `Quiet.app`.
+    pub fn setup() {
+        static INIT: Once = Once::new();
+        INIT.call_once(|| {
+            if !is_bundled_macos_app() {
+                return;
+            }
+            unsafe {
+                let Some(center_cls) = AnyClass::get(c"UNUserNotificationCenter") else {
+                    return;
+                };
+                let center: *mut AnyObject = msg_send![center_cls, currentNotificationCenter];
+                if center.is_null() {
+                    return;
+                }
+                let delegate = QuietNotificationDelegate::new();
+                let delegate_ptr: *const QuietNotificationDelegate = &*delegate;
+                let _: () = msg_send![center, setDelegate: delegate_ptr];
+                // Keep the delegate alive for the lifetime of the app (UNUserNotificationCenter holds a weak ref).
+                std::mem::forget(delegate);
+
+                let auth_block = RcBlock::new(|_granted: Bool, _err: *mut AnyObject| {});
+                let _: () = msg_send![
+                    center,
+                    requestAuthorizationWithOptions: AUTH_OPTIONS,
+                    completionHandler: &*auth_block
+                ];
+            }
+        });
+    }
+
+    /// Sends a native macOS notification via `UNUserNotificationCenter` so
+    /// Notification Center renders Quiet's real `.app` icon. Returns `true`
+    /// when dispatched natively, or `false` if running outside an `.app` bundle.
+    pub fn send(id: &str, title: &str, body: &str) -> bool {
+        if !is_bundled_macos_app() {
+            return false;
+        }
+        setup();
+        unsafe {
+            let Some(center_cls) = AnyClass::get(c"UNUserNotificationCenter") else {
+                return false;
+            };
+            let Some(content_cls) = AnyClass::get(c"UNMutableNotificationContent") else {
+                return false;
+            };
+            let Some(req_cls) = AnyClass::get(c"UNNotificationRequest") else {
+                return false;
+            };
+
+            let center: *mut AnyObject = msg_send![center_cls, currentNotificationCenter];
+            if center.is_null() {
+                return false;
+            }
+
+            let content: Option<Retained<AnyObject>> = msg_send![content_cls, new];
+            let Some(content) = content else {
+                return false;
+            };
+
+            let ns_title = NSString::from_str(title);
+            let ns_body = NSString::from_str(body);
+            let _: () = msg_send![&*content, setTitle: &*ns_title];
+            let _: () = msg_send![&*content, setBody: &*ns_body];
+
+            if let Some(sound_cls) = AnyClass::get(c"UNNotificationSound") {
+                let sound: *mut AnyObject = msg_send![sound_cls, defaultSound];
+                if !sound.is_null() {
+                    let _: () = msg_send![&*content, setSound: sound];
+                }
+            }
+
+            let ns_id = NSString::from_str(id);
+            let req: *mut AnyObject = msg_send![
+                req_cls,
+                requestWithIdentifier: &*ns_id,
+                content: &*content,
+                trigger: std::ptr::null::<AnyObject>()
+            ];
+            if req.is_null() {
+                return false;
+            }
+
+            let _: () = msg_send![
+                center,
+                addNotificationRequest: req,
+                withCompletionHandler: std::ptr::null::<AnyObject>()
+            ];
+            true
+        }
+    }
+}
+
+#[cfg(target_os = "macos")]
 fn escape_applescript_string(s: &str) -> String {
     s.replace('\\', "\\\\")
         .replace('"', "\\\"")
@@ -130,23 +317,16 @@ fn escape_applescript_string(s: &str) -> String {
 
 #[cfg(target_os = "macos")]
 fn dispatch_system_notification(item: &ReminderItem) {
-    let title = "Quiet Reminder";
-    let subtitle = if item.doc_title.is_empty() {
-        item.doc_rel_path.as_str()
-    } else {
-        item.doc_title.as_str()
-    };
-    let body = if item.snippet.is_empty() {
-        subtitle
-    } else {
-        item.snippet.as_str()
-    };
+    let (title, body) = format_notification_content(item);
+    if macos_notifications::send(&item.dedup_key(), &title, &body) {
+        return;
+    }
 
+    // Fallback for unbundled `cargo run` dev binaries where UNUserNotificationCenter is unavailable.
     let script = format!(
-        "display notification \"{}\" with title \"{}\" subtitle \"{}\" sound name \"default\"",
-        escape_applescript_string(body),
-        escape_applescript_string(title),
-        escape_applescript_string(subtitle),
+        "display notification \"{}\" with title \"{}\" sound name \"default\"",
+        escape_applescript_string(&body),
+        escape_applescript_string(&title),
     );
 
     let _ = std::process::Command::new("osascript")
@@ -169,23 +349,12 @@ fn dispatch_system_notification(item: &ReminderItem) {
     use std::os::windows::process::CommandExt;
 
     const CREATE_NO_WINDOW: u32 = 0x0800_0000;
-    let title = "Quiet Reminder";
-    let subtitle = if item.doc_title.is_empty() {
-        item.doc_rel_path.as_str()
-    } else {
-        item.doc_title.as_str()
-    };
-    let body = if item.snippet.is_empty() {
-        subtitle
-    } else {
-        item.snippet.as_str()
-    };
+    let (title, body) = format_notification_content(item);
 
     let xml = format!(
-        "<toast><visual><binding template=\"ToastGeneric\"><text>{}</text><text>{}</text><text>{}</text></binding></visual></toast>",
-        escape_xml_text(title),
-        escape_xml_text(subtitle),
-        escape_xml_text(body),
+        "<toast><visual><binding template=\"ToastGeneric\"><text>{}</text><text>{}</text></binding></visual></toast>",
+        escape_xml_text(&title),
+        escape_xml_text(&body),
     );
     let ps_xml = xml.replace('\'', "''");
     let script = format!(
@@ -232,6 +401,34 @@ mod tests {
         assert_eq!(
             escape_xml_text("A & <B> \"C\" 'D'\nnext"),
             "A &amp; &lt;B&gt; &quot;C&quot; &apos;D&apos; next"
+        );
+    }
+
+    #[test]
+    fn formats_notification_title_and_body_with_optional_todo_tag() {
+        let base = ReminderItem {
+            doc_id: "doc1".into(),
+            doc_title: "项目周报".into(),
+            doc_rel_path: "pages/weekly.md".into(),
+            doc_kind: quiet_core::DocumentKind::Page,
+            line_no: 3,
+            fire_at_ms: 1_800_000_000_000,
+            snippet: "记得去掉鸿蒙的配置".into(),
+            is_done: false,
+            is_todo: true,
+        };
+        assert_eq!(
+            format_notification_content(&base),
+            ("Quiet 项目周报 [TODO]".to_string(), "记得去掉鸿蒙的配置".to_string())
+        );
+
+        let plain = ReminderItem {
+            is_todo: false,
+            ..base
+        };
+        assert_eq!(
+            format_notification_content(&plain),
+            ("Quiet 项目周报".to_string(), "记得去掉鸿蒙的配置".to_string())
         );
     }
 

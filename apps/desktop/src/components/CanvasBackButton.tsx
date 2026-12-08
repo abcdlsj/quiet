@@ -1,4 +1,4 @@
-import { ArrowLeft } from "lucide-react";
+import { ArrowLeft } from "@quiet/editor-canvas/icons";
 import { ICON_SM, ICON_STROKE } from "../ui/icons";
 import { useT } from "../i18n";
 

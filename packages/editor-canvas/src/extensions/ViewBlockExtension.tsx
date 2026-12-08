@@ -6,7 +6,7 @@ import {
   type NodeViewProps,
 } from "@tiptap/react";
 import yaml from "js-yaml";
-import { Check, Copy, Database, Table2 } from "lucide-react";
+import { Check, Copy, Database, Table2 } from "../icons";
 import type {
   ViewBadgeColor,
   ViewBadgeValue,

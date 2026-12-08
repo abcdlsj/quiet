@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from "react";
 import { createPortal } from "react-dom";
-import { Check, ChevronDown } from "lucide-react";
+import { Check, ChevronDown } from "@quiet/editor-canvas/icons";
 import { ICON_SM, ICON_STROKE } from "../ui/icons";
 
 export interface CustomSelectOption {

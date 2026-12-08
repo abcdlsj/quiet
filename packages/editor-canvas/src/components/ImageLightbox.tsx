@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
-import { RotateCcw, X } from "lucide-react";
+import { RotateCcw, X } from "../icons";
 import { getEditorMessages, type EditorLocale } from "../i18n";
 
 interface ImageLightboxProps {

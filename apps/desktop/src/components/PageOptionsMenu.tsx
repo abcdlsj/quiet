@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Ellipsis, History, Trash2 } from "lucide-react";
+import { Ellipsis, History, Trash2 } from "@quiet/editor-canvas/icons";
 import { ICON, ICON_SM, ICON_STROKE } from "../ui/icons";
 import { usePresence } from "../state/usePresence";
 import { useFocusOnOpen } from "../state/useFocusOnOpen";

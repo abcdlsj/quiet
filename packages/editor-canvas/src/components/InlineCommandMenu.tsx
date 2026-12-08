@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import type { Editor } from "@tiptap/core";
-import { Bell, Calendar, Clock, FileText, Hash, Search } from "lucide-react";
+import { Bell, Calendar, Clock, FileText, Hash, Search } from "../icons";
 import {
   detectInlineTrigger,
   filterMentionPages,

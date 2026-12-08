@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { EditorCanvas } from "@quiet/editor-canvas";
-import { History, RotateCcw, X } from "lucide-react";
+import { History, RotateCcw, X } from "@quiet/editor-canvas/icons";
 import { api } from "../api";
 import { MODAL_EXIT_MS } from "../state/motion";
 import { usePresence } from "../state/usePresence";

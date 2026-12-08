@@ -11,8 +11,8 @@ import {
   Tags,
   ToggleLeft,
   Type,
-  type LucideIcon,
-} from "lucide-react";
+  type QuietIcon,
+} from "@quiet/editor-canvas/icons";
 import type { DocumentRecord } from "../types";
 import { ICON_SM, ICON_STROKE } from "../ui/icons";
 import { formatWithPattern, parseWithPattern, useDateFormat } from "../settings/dateFormat";
@@ -28,7 +28,7 @@ import { useT } from "../i18n";
 /** Rows shown before the "more properties" toggle keeps the header compact (DESIGN.md §6.1). */
 export const PROPERTIES_PREVIEW_COUNT = 5;
 
-const CORE_ICONS: Record<string, LucideIcon> = {
+const CORE_ICONS: Record<string, QuietIcon> = {
   created: CalendarPlus,
   updated: History,
   tags: Tags,
@@ -37,7 +37,7 @@ const CORE_ICONS: Record<string, LucideIcon> = {
   path: FolderOpen,
 };
 
-function iconFor(prop: PageProperty): LucideIcon {
+function iconFor(prop: PageProperty): QuietIcon {
   if (!prop.custom) return CORE_ICONS[prop.key] ?? AlignLeft;
   switch (prop.value.type) {
     case "number":

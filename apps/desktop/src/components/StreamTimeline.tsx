@@ -17,7 +17,7 @@ import {
   SlidersHorizontal,
   Trash2,
   X,
-} from "lucide-react";
+} from "@quiet/editor-canvas/icons";
 import { api } from "../api";
 import {
   openWorkspaceAttachment,

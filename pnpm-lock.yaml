@@ -28,9 +28,9 @@ importers:
       '@tauri-apps/plugin-opener':
         specifier: ^2.7.3
         version: 2.7.3
-      lucide-react:
-        specifier: ^0.511.0
-        version: 0.511.0(react@19.3.1)
+      kubai-icons:
+        specifier: ^0.21.1
+        version: 0.21.1
       react:
         specifier: ^19.1.0
         version: 19.3.1
@@ -112,12 +112,12 @@ importers:
       js-yaml:
         specifier: ^4.1.0
         version: 4.3.2
+      kubai-icons:
+        specifier: ^0.21.1
+        version: 0.21.1
       lowlight:
         specifier: ^3.3.0
         version: 3.3.0
-      lucide-react:
-        specifier: ^0.511.0
-        version: 0.511.0(react@19.3.1)
     devDependencies:
       '@testing-library/react':
         specifier: ^16.3.0
@@ -1126,6 +1126,9 @@ packages:
     engines: {node: '>=6'}
     hasBin: true
 
+  kubai-icons@0.21.1:
+    resolution: {integrity: sha512-9fMhA888RTsp64e0gZPADjKGCOnlK9yQRfUFi1zkMJrc9Puf7b+aCwtxdSPfhAWDPRxySo4HHRyBq8zC3s7BJg==}
+
   linkifyjs@4.4.0:
     resolution: {integrity: sha512-InTexvtbai+2c+dEVGcc6O6P2DMVIiwD9a/i4zFroazOIYLOS6FSVmAJ7kFeumnCMx6/gQqNAkbUvgMubV4+MA==}
 
@@ -1137,11 +1140,6 @@ packages:
 
   lru-cache@5.1.1:
     resolution: {integrity: sha512-KpNARQA3Iwv+jTA0utUVVbrh+Jlrr1Fv0e56GGzAFOXN7dk/FviaDW8LHmK52DlcH4WP2n6gI8vN1aesBFgo9w==}
-
-  lucide-react@0.511.0:
-    resolution: {integrity: sha512-VK5a2ydJ7xm8GvBeKLS9mu1pVK6ucef9780JVUjw6bAjJL/QXnd4Y0p7SPeOUMC27YhzNCZvm5d/QX0Tp3rc0w==}
-    peerDependencies:
-      react: ^16.5.1 || ^17.0.0 || ^18.0.0 || ^19.0.0
 
   lz-string@1.5.0:
     resolution: {integrity: sha512-h5bgJWpxJNswbU7qCrV0tIKQCaS3blPDrqKWx+QxzuzL1zGUzij9XCWLrSLsJPu5t+eWA/ycetzYAO5IOMcWAQ==}
@@ -2231,6 +2229,8 @@ snapshots:
 
   json5@2.2.3: {}
 
+  kubai-icons@0.21.1: {}
+
   linkifyjs@4.4.0: {}
 
   loupe@3.2.1: {}
@@ -2244,10 +2244,6 @@ snapshots:
   lru-cache@5.1.1:
     dependencies:
       yallist: 3.1.1
-
-  lucide-react@0.511.0(react@19.3.1):
-    dependencies:
-      react: 19.3.1
 
   lz-string@1.5.0: {}
 

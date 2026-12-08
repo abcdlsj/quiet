@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react";
 import { flushSync } from "react-dom";
-import { PanelLeftOpen, Star } from "lucide-react";
+import { PanelLeftOpen, Star } from "@quiet/editor-canvas/icons";
 import type { CreatedSubpageResult, MentionPageItem } from "@quiet/editor-canvas";
 import { api } from "./api";
 import { CanvasBackButton } from "./components/CanvasBackButton";

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type CSSProperties } from "react";
 import { EditorCanvas } from "@quiet/editor-canvas";
-import { Eye } from "lucide-react";
+import { Eye } from "@quiet/editor-canvas/icons";
 import { api } from "../api";
 import { openLink } from "../utils/links";
 import type { ExternalDocument } from "../types";

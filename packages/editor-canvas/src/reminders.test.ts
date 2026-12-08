@@ -30,6 +30,18 @@ describe("reminders helpers", () => {
       time: "16:30",
       reminder: true,
     });
+    expect(parseMentionDateToken("@(2026-12-05 !x)")).toEqual({
+      date: "2026-12-05",
+      time: null,
+      reminder: true,
+      dismissed: true,
+    });
+    expect(parseMentionDateToken("@(2026-12-05 16:30 !x)")).toEqual({
+      date: "2026-12-05",
+      time: "16:30",
+      reminder: true,
+      dismissed: true,
+    });
 
     // Invalid calendar dates or times
     expect(parseMentionDateToken("@(2026-02-30)")).toBeNull();
@@ -48,6 +60,12 @@ describe("reminders helpers", () => {
     expect(formatMentionDateToken({ date: "2026-12-05", time: null, reminder: true })).toBe(
       "@(2026-12-05 !)"
     );
+    expect(
+      formatMentionDateToken({ date: "2026-12-05", time: "09:15", reminder: true, dismissed: true })
+    ).toBe("@(2026-12-05 09:15 !x)");
+    expect(
+      formatMentionDateToken({ date: "2026-12-05", time: null, reminder: true, dismissed: true })
+    ).toBe("@(2026-12-05 !x)");
   });
 
   it("formats labels strictly using the user's configured dateFormat", () => {

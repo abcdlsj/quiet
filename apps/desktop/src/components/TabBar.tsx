@@ -1,4 +1,4 @@
-import { Clock, FileSymlink, FileText, X } from "lucide-react";
+import { Clock, FileSymlink, FileText, X } from "@quiet/editor-canvas/icons";
 import type { WorkspaceTab } from "../state/tabs";
 import { ICON_STROKE } from "../ui/icons";
 import { useT } from "../i18n";

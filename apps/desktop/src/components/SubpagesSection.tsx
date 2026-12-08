@@ -1,5 +1,5 @@
 import { useMemo, useState, type RefObject } from "react";
-import { FileText, Plus } from "lucide-react";
+import { FileText, Plus } from "@quiet/editor-canvas/icons";
 import type { PageTreeNode } from "../types";
 import { ICON, ICON_SM, ICON_STROKE } from "../ui/icons";
 import { formatCount } from "../utils/format";

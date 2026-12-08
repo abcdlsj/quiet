@@ -13,6 +13,8 @@ export interface MentionDateAttrs {
   time: string | null;
   /** Whether a system reminder notification is enabled (`!` marker in Markdown). */
   reminder: boolean;
+  /** Whether a standalone reminder was manually marked done/dismissed (`!x` in Markdown). */
+  dismissed?: boolean;
 }
 
 export type DateShortcutItem =
@@ -31,7 +33,7 @@ export type DateShortcutItem =
       text: string;
     };
 
-const TOKEN_RE = /^@\((\d{4})-(\d{2})-(\d{2})(?: (\d{2}):(\d{2}))?( !)?\)$/;
+const TOKEN_RE = /^@\((\d{4})-(\d{2})-(\d{2})(?: (\d{2}):(\d{2}))?( !(x)?)?\)$/;
 
 function pad2(n: number): string {
   return String(n).padStart(2, "0");
@@ -76,21 +78,31 @@ export function parseMentionDateToken(token: string): MentionDateAttrs | null {
     time = `${m[4]}:${m[5]}`;
   }
 
-  return {
-    date: `${m[1]}-${m[2]}-${m[3]}`,
-    time,
-    reminder: Boolean(m[6]),
-  };
+  const reminder = Boolean(m[6]);
+  const dismissed = Boolean(m[7]);
+  return dismissed
+    ? {
+        date: `${m[1]}-${m[2]}-${m[3]}`,
+        time,
+        reminder,
+        dismissed: true,
+      }
+    : {
+        date: `${m[1]}-${m[2]}-${m[3]}`,
+        time,
+        reminder,
+      };
 }
 
 /**
  * Serializes `MentionDateAttrs` back into canonical Markdown syntax:
- * `@(YYYY-MM-DD)`, `@(YYYY-MM-DD HH:mm)`, `@(YYYY-MM-DD !)`, or `@(YYYY-MM-DD HH:mm !)`.
+ * `@(YYYY-MM-DD)`, `@(YYYY-MM-DD HH:mm)`, `@(YYYY-MM-DD !)`, `@(YYYY-MM-DD HH:mm !)`,
+ * `@(YYYY-MM-DD !x)`, or `@(YYYY-MM-DD HH:mm !x)`.
  */
 export function formatMentionDateToken(attrs: MentionDateAttrs): string {
   const parts = [attrs.date];
   if (attrs.time) parts.push(attrs.time);
-  if (attrs.reminder) parts.push("!");
+  if (attrs.reminder) parts.push(attrs.dismissed ? "!x" : "!");
   return `@(${parts.join(" ")})`;
 }
 
