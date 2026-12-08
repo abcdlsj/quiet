@@ -33,3 +33,7 @@ bench-workspace/
 .vscode/
 .idea/
 *.log
+
+# Python bytecode (scripts/)
+__pycache__/
+*.pyc
