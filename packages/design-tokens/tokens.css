@@ -50,11 +50,17 @@
   --ink-primary: #37352f;
   --ink-secondary: #787774;
   --ink-muted: #9b9a97;
-  --hairline-subtle: #e9e9e7;
+  --hairline-subtle: rgba(55, 53, 47, 0.09);
+
+  /* Motion & Surface Rim */
+  --rim-top: inset 0 1px 0 rgba(255, 255, 255, 0.72);
+  --ease-out-quint: cubic-bezier(0.22, 1, 0.36, 1);
+  --dur-fast: 150ms;
+  --dur-ui: 180ms;
 
   /* Shadows & Overlays */
-  --shadow-popover: 0 4px 16px rgba(0, 0, 0, 0.08), 0 0 0 1px var(--hairline-subtle);
-  --shadow-modal: 0 16px 48px rgba(0, 0, 0, 0.14), 0 0 0 1px var(--hairline-subtle);
+  --shadow-popover: var(--rim-top), 0 4px 16px rgba(0, 0, 0, 0.08), 0 0 0 1px var(--hairline-subtle);
+  --shadow-modal: var(--rim-top), 0 16px 48px rgba(0, 0, 0, 0.14), 0 0 0 1px var(--hairline-subtle);
   --backdrop-scrim: rgba(15, 15, 15, 0.24);
   --highlight-bg: #fef3c7;
   --highlight-ink: #37352f;
@@ -180,11 +186,12 @@
   --ink-primary: #d4d4d4;
   --ink-secondary: #9b9a97;
   --ink-muted: #6e6e6e;
-  --hairline-subtle: #2c2c2c;
+  --hairline-subtle: rgba(255, 255, 255, 0.08);
+  --rim-top: inset 0 1px 0 rgba(255, 255, 255, 0.06);
 
   /* Shadows & Overlays */
-  --shadow-popover: 0 8px 24px rgba(0, 0, 0, 0.42), 0 0 0 1px var(--hairline-subtle);
-  --shadow-modal: 0 20px 56px rgba(0, 0, 0, 0.56), 0 0 0 1px var(--hairline-subtle);
+  --shadow-popover: var(--rim-top), 0 8px 24px rgba(0, 0, 0, 0.42), 0 0 0 1px var(--hairline-subtle);
+  --shadow-modal: var(--rim-top), 0 20px 56px rgba(0, 0, 0, 0.56), 0 0 0 1px var(--hairline-subtle);
   --backdrop-scrim: rgba(0, 0, 0, 0.55);
   --highlight-bg: rgba(217, 115, 13, 0.28);
   --highlight-ink: #f3e8d8;
@@ -254,10 +261,11 @@
     --ink-primary: #d4d4d4;
     --ink-secondary: #9b9a97;
     --ink-muted: #6e6e6e;
-    --hairline-subtle: #2c2c2c;
+    --hairline-subtle: rgba(255, 255, 255, 0.08);
+    --rim-top: inset 0 1px 0 rgba(255, 255, 255, 0.06);
 
-    --shadow-popover: 0 8px 24px rgba(0, 0, 0, 0.42), 0 0 0 1px var(--hairline-subtle);
-    --shadow-modal: 0 20px 56px rgba(0, 0, 0, 0.56), 0 0 0 1px var(--hairline-subtle);
+    --shadow-popover: var(--rim-top), 0 8px 24px rgba(0, 0, 0, 0.42), 0 0 0 1px var(--hairline-subtle);
+    --shadow-modal: var(--rim-top), 0 20px 56px rgba(0, 0, 0, 0.56), 0 0 0 1px var(--hairline-subtle);
     --backdrop-scrim: rgba(0, 0, 0, 0.55);
     --highlight-bg: rgba(217, 115, 13, 0.28);
     --highlight-ink: #f3e8d8;

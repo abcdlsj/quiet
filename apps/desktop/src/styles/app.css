@@ -30,6 +30,18 @@ select {
   color: inherit;
 }
 
+button {
+  transition-timing-function: var(--ease-out-quint);
+}
+
+button:active:not(:disabled) {
+  transform: scale(0.98);
+}
+
+h1, h2, h3 {
+  letter-spacing: -0.02em;
+}
+
 ::selection {
   background: var(--selection-bg);
 }
