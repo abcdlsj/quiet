@@ -131,7 +131,6 @@ def read_default_min_os() -> str:
 
 
 def main() -> int:
-    default_min_os = read_default_min_os()
     parser = argparse.ArgumentParser(description="Generate signed latest.json manifest")
     parser.add_argument("--app", required=True, help="App slug (e.g. quiet)")
     parser.add_argument("--repo", required=True, help="GitHub repo (e.g. abcdlsj/quiet)")
@@ -141,8 +140,8 @@ def main() -> int:
     parser.add_argument("--bundle-name", required=True, help="macOS .app name (e.g. Quiet.app)")
     parser.add_argument(
         "--min-os",
-        default=default_min_os,
-        help="Minimum macOS version (default: %(default)s, from apps/desktop/src-tauri/tauri.conf.json)",
+        default=None,
+        help="Minimum macOS version (default: bundle.macOS.minimumSystemVersion in apps/desktop/src-tauri/tauri.conf.json)",
     )
     parser.add_argument("--notes-file", default="", help="Optional path to release notes")
     parser.add_argument("--out-dir", required=True, help="Output directory for latest.json + .sig")
@@ -158,6 +157,9 @@ def main() -> int:
     if not key_pem:
         print("UPDATE_SIGNING_KEY not set; skipping signed update manifest generation.", file=sys.stderr)
         return 0
+
+    if args.min_os is None:
+        args.min_os = read_default_min_os()
 
     version = args.version.lstrip("v")
     out_dir = pathlib.Path(args.out_dir)
