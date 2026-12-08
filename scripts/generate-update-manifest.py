@@ -107,7 +107,31 @@ def infer_format(filename: str) -> str:
     return "binary"
 
 
+def read_default_min_os() -> str:
+    conf_path = (
+        pathlib.Path(__file__).resolve().parents[1]
+        / "apps/desktop/src-tauri/tauri.conf.json"
+    )
+    if not conf_path.is_file():
+        raise SystemExit(
+            f"tauri.conf.json not found at {conf_path}; cannot determine default --min-os"
+        )
+    try:
+        data = json.loads(conf_path.read_text(encoding="utf-8"))
+        min_os = data["bundle"]["macOS"]["minimumSystemVersion"]
+    except (OSError, json.JSONDecodeError, KeyError, TypeError) as exc:
+        raise SystemExit(
+            f"failed to read bundle.macOS.minimumSystemVersion from {conf_path}: {exc}"
+        ) from exc
+    if not isinstance(min_os, str) or not min_os.strip():
+        raise SystemExit(
+            f"bundle.macOS.minimumSystemVersion must be a non-empty string in {conf_path}"
+        )
+    return min_os.strip()
+
+
 def main() -> int:
+    default_min_os = read_default_min_os()
     parser = argparse.ArgumentParser(description="Generate signed latest.json manifest")
     parser.add_argument("--app", required=True, help="App slug (e.g. quiet)")
     parser.add_argument("--repo", required=True, help="GitHub repo (e.g. abcdlsj/quiet)")
@@ -115,7 +139,11 @@ def main() -> int:
     parser.add_argument("--version", required=True, help="SemVer version (e.g. 0.5.2)")
     parser.add_argument("--bundle-id", required=True, help="Bundle identifier")
     parser.add_argument("--bundle-name", required=True, help="macOS .app name (e.g. Quiet.app)")
-    parser.add_argument("--min-os", default="13.0", help="Minimum macOS version")
+    parser.add_argument(
+        "--min-os",
+        default=default_min_os,
+        help="Minimum macOS version (default: %(default)s, from apps/desktop/src-tauri/tauri.conf.json)",
+    )
     parser.add_argument("--notes-file", default="", help="Optional path to release notes")
     parser.add_argument("--out-dir", required=True, help="Output directory for latest.json + .sig")
     parser.add_argument(

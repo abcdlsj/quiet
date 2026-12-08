@@ -284,7 +284,6 @@ jobs:
             --version "${VERSION}" \
             --bundle-id app.quiet.desktop \
             --bundle-name Quiet.app \
-            --min-os 13.0 \
             --notes-file release-notes.md \
             --out-dir dist-artifacts \
             --asset "darwin-aarch64=dist-artifacts/Quiet_${TAG}_macos_arm64.app.zip" \
