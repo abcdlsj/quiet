@@ -7,6 +7,18 @@ matching the tag and uses it both as the GitHub Release body and as the in-app u
 (`latest.json` → `notes`). Keep the first ~500 characters user-facing and self-contained — that is
 what the update prompt shows.
 
+## [0.8.4] - 2026-12-08
+
+Quiet 0.8.4 is a maintenance release: the in-app update prompt now shows the actual highlights instead of being filled up by the fixed trailing sections, the Homebrew cask no longer refuses macOS 11 / 12 (it now matches the app's own 11.0 minimum), and the UI picks up softer translucent hairlines, a 1px top rim highlight on popovers and modals, and smoother button motion.
+
+### Fixed
+- In-app update notes (`latest.json` -> `notes`) are no longer cut off by the fixed trailing `Assets` / `Install` / `First run` sections: the release workflow strips those sections before applying the 500-character limit, so the updater prompt shows the changelog itself. Sections are only stripped when such a heading is present — otherwise the behaviour is unchanged.
+- The published update manifest no longer overstates the minimum macOS version: `min_os` is now read from `bundle.macOS.minimumSystemVersion` in `tauri.conf.json` (11.0) instead of a hard-coded `13.0`. The lookup is deferred until after the `UPDATE_SIGNING_KEY` early exit, so when `tauri.conf.json` is not at the expected path (sparse checkout, vendored copy, a fork that drops `apps/desktop`) a key-less run and `--help` no longer fail hard.
+
+### Changed
+- Homebrew: the cask declares the same minimum macOS version as the app (`depends_on :macos`), so macOS 11 and 12 users are no longer rejected when installing via Homebrew.
+- UI polish: translucent hairline borders, a 1px top rim highlight on popovers and modals, tighter heading letter-spacing, and a quintic ease-out curve with a subtle press scale on buttons.
+
 ## [0.8.3] - 2026-12-08
 
 Quiet 0.8.3 switches the desktop app and editor icon set to kubai-icons, fixes overdue reminder states so completed tasks and manually dismissed reminders (`!x`) no longer stay active or trigger alerts, and delivers due reminders on macOS via native UNUserNotificationCenter banners with Quiet branding and `Quiet <Page> [TODO]` titles.
