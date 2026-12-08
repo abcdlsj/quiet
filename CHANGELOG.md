@@ -7,6 +7,20 @@ matching the tag and uses it both as the GitHub Release body and as the in-app u
 (`latest.json` → `notes`). Keep the first ~500 characters user-facing and self-contained — that is
 what the update prompt shows.
 
+## [0.8.3] - 2026-12-08
+
+Quiet 0.8.3 switches the desktop app and editor icon set to kubai-icons, fixes overdue reminder states so completed tasks and manually dismissed reminders (`!x`) no longer stay active or trigger alerts, and delivers due reminders on macOS via native UNUserNotificationCenter banners with Quiet branding and `Quiet <Page> [TODO]` titles.
+
+### Added
+- Manual reminder dismissal (`@(YYYY-MM-DD [HH:mm] !x)`): click a reminder pill to mark it done/dismissed (or restore it) independently of Markdown task checkboxes, persisted cleanly in Markdown and synced with the core SQLite index.
+- Native macOS `UNUserNotificationCenter` delivery for due reminders in bundled `.app` builds, displaying the Quiet app icon, foreground banners, and `Quiet <Page>` / `Quiet <Page> [TODO]` titles with the cleaned line snippet.
+
+### Changed
+- Migrated UI icons across `@quiet/desktop` and `@quiet/editor-canvas` from `lucide-react` to `kubai-icons` for a consistent icon style.
+
+### Fixed
+- Overdue reminder pills inside checked Markdown task items (`- [x] ...`) now reflect the completed state in the editor instead of staying styled as overdue, and completed or `!x`-dismissed reminders are excluded from firing alerts.
+
 ## [0.8.2] - 2026-12-07
 
 Quiet 0.8.2 makes Obsidian-style wiki links work: typing `[[Page name]]` in the editor now renders as a clickable internal link that jumps to that page, and `[[Page|Alias]]` lets you show a different label. Your Markdown files keep the plain `[[...]]` syntax, so the same vault stays readable in Obsidian and other editors.
