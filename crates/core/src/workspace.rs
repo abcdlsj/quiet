@@ -14,7 +14,8 @@ use crate::frontmatter::{
     upsert_view_block, ParsedDocument, RESERVED_FRONTMATTER_KEYS,
 };
 use crate::fs_atomic::{
-    atomic_write_bytes, blake3_hex, normalize_rel_path, resolve_safe_path, SelfWriteGuard,
+    atomic_write_bytes, blake3_hex, canonicalize_clean, normalize_rel_path, resolve_safe_path,
+    strip_windows_verbatim_prefix, SelfWriteGuard,
 };
 use crate::index::{IndexDb, IndexDocumentInput};
 use crate::model::{
@@ -97,7 +98,8 @@ pub fn resolve_workspace_state_dir(canonical_root: &Path) -> PathBuf {
     }
 
     // Isolate temp/test workspaces inside system temp dir so tests never pollute user app data.
-    let temp_root = fs::canonicalize(std::env::temp_dir()).unwrap_or_else(|_| std::env::temp_dir());
+    let temp_root = canonicalize_clean(&std::env::temp_dir())
+        .unwrap_or_else(|_| strip_windows_verbatim_prefix(&std::env::temp_dir()));
     if canonical_root.starts_with(&temp_root) || canonical_root.starts_with(std::env::temp_dir()) {
         return temp_root.join(".quiet-state").join(key);
     }
@@ -133,7 +135,8 @@ impl Workspace {
     pub fn open(root: impl AsRef<Path>) -> Result<Self> {
         let root = root.as_ref().to_path_buf();
         ensure_workspace_dirs(&root)?;
-        let canonical_root = fs::canonicalize(&root).unwrap_or(root);
+        let canonical_root =
+            canonicalize_clean(&root).unwrap_or_else(|_| strip_windows_verbatim_prefix(&root));
         let state_dir = resolve_workspace_state_dir(&canonical_root);
         Self::open_with_state_dir(canonical_root, state_dir)
     }
@@ -146,11 +149,13 @@ impl Workspace {
         let root = root.as_ref().to_path_buf();
         ensure_workspace_dirs(&root)?;
 
-        let canonical_root = fs::canonicalize(&root).unwrap_or(root);
+        let canonical_root =
+            canonicalize_clean(&root).unwrap_or_else(|_| strip_windows_verbatim_prefix(&root));
         let state_dir = state_dir.as_ref().to_path_buf();
         fs::create_dir_all(state_dir.join("sync").join("base"))?;
         migrate_legacy_internal_state(&canonical_root, &state_dir);
         migrate_orphaned_ios_container_state(&canonical_root, &state_dir);
+        migrate_legacy_windows_verbatim_state(&canonical_root, &state_dir);
 
         let db_path = state_dir.join("index.db");
         let db = IndexDb::open(&db_path)?;
@@ -1681,6 +1686,42 @@ fn migrate_orphaned_ios_container_state(canonical_root: &Path, state_dir: &Path)
         return;
     };
 
+    copy_state_dir_files(&legacy_dir, state_dir);
+}
+
+/// One-time non-destructive migration for Windows installs upgraded from <= v0.8.4
+/// whose `state_dir` key hashed the `\\?\` verbatim path returned by `fs::canonicalize`.
+fn migrate_legacy_windows_verbatim_state(canonical_root: &Path, state_dir: &Path) {
+    let raw = canonical_root.to_string_lossy();
+    let bytes = raw.as_bytes();
+    let legacy_raw = if bytes.len() >= 3
+        && bytes[0].is_ascii_alphabetic()
+        && bytes[1] == b':'
+        && (bytes[2] == b'\\' || bytes[2] == b'/')
+    {
+        format!(r"\\?\{raw}")
+    } else if let Some(rest) = raw.strip_prefix(r"\\") {
+        if rest.starts_with(r"?\") {
+            return;
+        }
+        format!(r"\\?\UNC\{rest}")
+    } else {
+        return;
+    };
+
+    let Some(parent) = state_dir.parent() else {
+        return;
+    };
+    let legacy_hash = blake3_hex(legacy_raw.as_bytes());
+    let legacy_dir = parent.join(&legacy_hash[..16]);
+    if legacy_dir == state_dir || !legacy_dir.is_dir() {
+        return;
+    }
+
+    copy_state_dir_files(&legacy_dir, state_dir);
+}
+
+fn copy_state_dir_files(legacy_dir: &Path, state_dir: &Path) {
     let legacy_sync = legacy_dir.join("sync");
     let dst_sync = state_dir.join("sync");
     for file in ["config.json", "state.json"] {
@@ -1984,4 +2025,48 @@ fn validate_extra_fields(fields: &serde_json::Map<String, serde_json::Value>) ->
         }
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod windows_state_migration_tests {
+    use super::*;
+    use tempfile::tempdir;
+
+    #[test]
+    fn migrates_legacy_windows_verbatim_state_dir() {
+        let parent = tempdir().unwrap();
+        let clean_root = Path::new(r"C:\Users\Alice\Documents\Quiet");
+        let legacy_verbatim = r"\\?\C:\Users\Alice\Documents\Quiet";
+
+        let legacy_key = &blake3_hex(legacy_verbatim.as_bytes())[..16];
+        let clean_key = &blake3_hex(clean_root.to_string_lossy().as_bytes())[..16];
+        assert_ne!(legacy_key, clean_key);
+
+        let legacy_dir = parent.path().join(legacy_key);
+        let state_dir = parent.path().join(clean_key);
+        fs::create_dir_all(legacy_dir.join("sync").join("base")).unwrap();
+        fs::create_dir_all(state_dir.join("sync").join("base")).unwrap();
+        fs::write(legacy_dir.join("recent.json"), r#"[{"key":"1"}]"#).unwrap();
+        fs::write(legacy_dir.join("followed.json"), r#"[{"path":"C:\\a.md"}]"#).unwrap();
+        fs::write(
+            legacy_dir.join("sync").join("config.json"),
+            r#"{"endpoint":"https://example.com"}"#,
+        )
+        .unwrap();
+
+        migrate_legacy_windows_verbatim_state(clean_root, &state_dir);
+
+        assert_eq!(
+            fs::read_to_string(state_dir.join("recent.json")).unwrap(),
+            r#"[{"key":"1"}]"#
+        );
+        assert_eq!(
+            fs::read_to_string(state_dir.join("followed.json")).unwrap(),
+            r#"[{"path":"C:\\a.md"}]"#
+        );
+        assert_eq!(
+            fs::read_to_string(state_dir.join("sync").join("config.json")).unwrap(),
+            r#"{"endpoint":"https://example.com"}"#
+        );
+    }
 }

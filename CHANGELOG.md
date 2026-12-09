@@ -7,6 +7,15 @@ matching the tag and uses it both as the GitHub Release body and as the in-app u
 (`latest.json` → `notes`). Keep the first ~500 characters user-facing and self-contained — that is
 what the update prompt shows.
 
+## [0.8.5] - 2026-12-09
+
+Quiet 0.8.5 fixes Windows path handling across the app: the sidebar, recent history, and external file tabs now show clean folder and file names instead of raw `\\?\C:\...` verbatim paths, Cmd+K path completion recognizes Windows drive letters and backslashes, and saving external Markdown files on Windows no longer hits file-locking errors.
+
+### Fixed
+- Windows verbatim path prefixes (`\\?\C:\...`, `\\?\UNC\...`) produced by `fs::canonicalize` are now stripped at the core layer, preventing raw `\\?\` paths from leaking into the sidebar workspace label, tooltips, recent history, followed files, and `explorer.exe` / `cmd` attachment launchers, while automatically migrating existing Windows workspace state (`sync/`, `recent.json`, `followed.json`) from legacy verbatim-hashed state directories.
+- Cross-platform path splitting across the sidebar workspace switcher, recent history popover, external file tabs, and Cmd+K path palette: backslash separators (`\`), drive-letter paths (`C:\...`), and UNC paths (`\\server\share`) are now handled consistently alongside POSIX paths.
+- Saving external Markdown files on Windows (`save_external_document`) now closes the temporary file handle before `fs::rename`, avoiding `ERROR_SHARING_VIOLATION` failures.
+
 ## [0.8.4] - 2026-12-08
 
 Quiet 0.8.4 is a maintenance release: the in-app update prompt now shows the actual highlights instead of being filled up by the fixed trailing sections, the Homebrew cask no longer refuses macOS 11 / 12 (it now matches the app's own 11.0 minimum), and the UI picks up softer translucent hairlines, a 1px top rim highlight on popovers and modals, and smoother button motion.

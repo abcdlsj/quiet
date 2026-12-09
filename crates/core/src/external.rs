@@ -20,7 +20,7 @@ use ulid::Ulid;
 
 use crate::error::{QuietError, Result};
 use crate::frontmatter::{parse_document, split_frontmatter};
-use crate::fs_atomic::{blake3_hex, normalize_rel_path};
+use crate::fs_atomic::{blake3_hex, canonicalize_clean, normalize_rel_path};
 use crate::model::DocumentRecord;
 use crate::workspace::{classify_rel_path, Workspace};
 
@@ -82,7 +82,7 @@ pub fn validate_markdown_file(input: &str, base: &Path) -> Result<PathBuf> {
         return Err(QuietError::InvalidInput("no file path given".to_string()));
     }
     let expanded = expand_user_path(input, base);
-    let canonical = fs::canonicalize(&expanded)
+    let canonical = canonicalize_clean(&expanded)
         .map_err(|_| QuietError::InvalidInput(format!("file not found: {}", expanded.display())))?;
     let meta = fs::metadata(&canonical)?;
     if !meta.is_file() {
@@ -219,9 +219,11 @@ pub fn save_external_document(
         w.note_content_hash(&blake3_hex(next.as_bytes()));
     }
     let write_result = (|| -> std::io::Result<()> {
-        let mut file = File::create(&tmp_path)?;
-        file.write_all(next.as_bytes())?;
-        file.sync_all()?;
+        {
+            let mut file = File::create(&tmp_path)?;
+            file.write_all(next.as_bytes())?;
+            file.sync_all()?;
+        }
         fs::set_permissions(&tmp_path, permissions)?;
         fs::rename(&tmp_path, path)
     })();
@@ -264,7 +266,7 @@ pub fn complete_markdown_path(input: &str, base: &Path, limit: usize) -> PathCom
     let (dir_display, prefix) = if typed == "~" {
         ("~/".to_string(), "")
     } else {
-        match typed.rfind('/') {
+        match typed.rfind(['/', '\\']) {
             Some(idx) => (typed[..=idx].to_string(), &typed[idx + 1..]),
             None => (String::new(), typed),
         }
@@ -306,11 +308,16 @@ pub fn complete_markdown_path(input: &str, base: &Path, limit: usize) -> PathCom
             .then_with(|| a.1.to_lowercase().cmp(&b.1.to_lowercase()))
     });
 
+    let dir_sep = if dir_display.ends_with('\\') {
+        "\\"
+    } else {
+        "/"
+    };
     let entries = found
         .into_iter()
         .take(limit)
         .map(|(is_dir, name)| {
-            let suffix = if is_dir { "/" } else { "" };
+            let suffix = if is_dir { dir_sep } else { "" };
             PathCompletion {
                 display: format!("{dir_display}{name}{suffix}"),
                 path: dir.join(&name).to_string_lossy().into_owned(),
@@ -434,7 +441,7 @@ mod tests {
         fs::write(dir.path().join("Upper.MARKDOWN"), "x").unwrap();
 
         let got = validate_markdown_file("sub/../note.md", dir.path()).unwrap();
-        assert_eq!(got, fs::canonicalize(dir.path().join("note.md")).unwrap());
+        assert_eq!(got, canonicalize_clean(&dir.path().join("note.md")).unwrap());
         assert!(validate_markdown_file("Upper.MARKDOWN", dir.path()).is_ok());
     }
 
@@ -600,7 +607,7 @@ mod tests {
     #[test]
     fn watcher_reports_external_edits_but_not_own_writes() {
         let dir = tempdir().unwrap();
-        let path = fs::canonicalize(dir.path()).unwrap().join("w.md");
+        let path = canonicalize_clean(dir.path()).unwrap().join("w.md");
         fs::write(&path, "one\n").unwrap();
         let initial = read_external_document(&path).unwrap().content_hash;
 

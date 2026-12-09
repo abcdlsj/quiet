@@ -150,7 +150,7 @@ export function SearchModal({
 
   const items = useMemo<PaletteItem[]>(() => {
     const out: PaletteItem[] = [];
-    if (pathMode && completion && !debouncedTrimmed.endsWith("/")) {
+    if (pathMode && completion && !/[\\/]$/.test(debouncedTrimmed)) {
       // Shown once the path is a real Markdown file, or when the user typed an
       // explicit `.md` name (Enter then reports why it can't be opened).
       if (completion.is_markdown_file || endsWithMarkdownExt(debouncedTrimmed)) {

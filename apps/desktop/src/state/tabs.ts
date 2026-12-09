@@ -1,4 +1,5 @@
 import type { ActiveRoute, DocumentDetail, PageTreeNode } from "../types";
+import { baseName } from "../utils/pathQuery";
 
 export interface WorkspaceTab {
   key: string;
@@ -36,7 +37,7 @@ export function defaultTitleForRoute(
     return feedName;
   }
   if (route.view === "external") {
-    const file = route.path.split("/").filter(Boolean).pop() ?? route.path;
+    const file = baseName(route.path) || route.path;
     return file.replace(/\.(md|markdown)$/i, "") || file;
   }
   if (activeDoc && activeDoc.record.id === route.id) {

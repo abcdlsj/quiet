@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { baseName, looksLikeFilePath, matchPagePaths } from "./pathQuery";
+import {
+  baseName,
+  looksLikeFilePath,
+  matchPagePaths,
+  splitPathSegments,
+  stripWindowsVerbatimPrefix,
+} from "./pathQuery";
 import type { PageTreeNode } from "../types";
 
 const node = (rel_path: string, children: PageTreeNode[] = []): PageTreeNode => ({
@@ -19,13 +25,51 @@ const tree = [
 ];
 
 describe("looksLikeFilePath", () => {
-  it("detects absolute, home, relative and .md queries", () => {
-    for (const q of ["/Users/a", "~", "~/notes", "./a", "../b", "draft.md", "x.MARKDOWN"]) {
+  it("detects absolute, home, relative, Windows and .md queries", () => {
+    for (const q of [
+      "/Users/a",
+      "~",
+      "~/notes",
+      "~\\notes",
+      "./a",
+      "../b",
+      ".\\a",
+      "..\\b",
+      "C:\\Users\\Alice\\Quiet",
+      "D:/notes/inbox",
+      "\\\\nas\\share\\notes",
+      "draft.md",
+      "x.MARKDOWN",
+    ]) {
       expect(looksLikeFilePath(q)).toBe(true);
     }
     for (const q of ["rszy", "日食", "pages/foo", ".hidden", "md"]) {
       expect(looksLikeFilePath(q)).toBe(false);
     }
+  });
+});
+
+describe("Windows path normalization", () => {
+  it("strips verbatim prefixes and extracts baseName/segments cleanly", () => {
+    expect(stripWindowsVerbatimPrefix("\\\\?\\C:\\Users\\Alice\\Quiet")).toBe(
+      "C:\\Users\\Alice\\Quiet"
+    );
+    expect(stripWindowsVerbatimPrefix("\\\\?\\UNC\\nas\\share\\Quiet")).toBe(
+      "\\\\nas\\share\\Quiet"
+    );
+    expect(stripWindowsVerbatimPrefix("/Users/alice/Quiet")).toBe("/Users/alice/Quiet");
+
+    expect(baseName("\\\\?\\C:\\Users\\Alice\\Documents\\Quiet")).toBe("Quiet");
+    expect(baseName("C:\\Users\\Alice\\Documents\\Quiet\\")).toBe("Quiet");
+    expect(baseName("/Users/alice/Documents/Quiet/")).toBe("Quiet");
+
+    expect(splitPathSegments("\\\\?\\C:\\Users\\Alice\\Desktop\\note.md")).toEqual([
+      "C:",
+      "Users",
+      "Alice",
+      "Desktop",
+      "note.md",
+    ]);
   });
 });
 

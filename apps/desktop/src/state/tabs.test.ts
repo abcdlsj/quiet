@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   closeTabInList,
+  defaultTitleForRoute,
   openRouteInTabs,
   removeDeletedDocTabs,
   syncTabTitles,
@@ -81,5 +82,22 @@ describe("multi-tab state helpers", () => {
     ];
     const synced = syncTabTitles(cleaned.tabs, "Thread", tree);
     expect(synced.map((t) => t.title)).toEqual(["Thread", "New Title"]);
+  });
+
+  it("extracts external tab title cleanly from Windows and verbatim paths", () => {
+    expect(
+      defaultTitleForRoute(
+        { view: "external", path: "\\\\?\\C:\\Users\\Alice\\Desktop\\meeting-notes.md" },
+        "Thread",
+        []
+      )
+    ).toBe("meeting-notes");
+    expect(
+      defaultTitleForRoute(
+        { view: "external", path: "C:\\Users\\Alice\\Desktop\\spec.markdown" },
+        "Thread",
+        []
+      )
+    ).toBe("spec");
   });
 });

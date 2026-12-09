@@ -19,7 +19,7 @@ use ulid::Ulid;
 use crate::error::{QuietError, Result};
 use crate::external::{read_external_document, validate_markdown_file};
 use crate::frontmatter::{parse_document, render_document};
-use crate::fs_atomic::atomic_write_bytes;
+use crate::fs_atomic::{atomic_write_bytes, strip_windows_verbatim_prefix};
 use crate::model::{DocumentRecord, Frontmatter};
 use crate::workspace::{pick_unique_md_filename, sanitize_filename_stem, Workspace};
 
@@ -79,9 +79,12 @@ impl Workspace {
 
     /// Removes an external file from `.internal/followed.json`.
     pub fn unfollow_external_file(&self, path: &str) -> Result<Vec<FollowedExternalFile>> {
+        let normalized = strip_windows_verbatim_prefix(Path::new(path))
+            .to_string_lossy()
+            .into_owned();
         let _guard = self.lock_internal_state();
         let mut entries = self.load_followed_unlocked();
-        entries.retain(|e| e.path != path);
+        entries.retain(|e| e.path != normalized);
         self.save_followed_unlocked(&entries)?;
         Ok(entries)
     }
@@ -202,7 +205,16 @@ impl Workspace {
         let Ok(text) = fs::read_to_string(abs) else {
             return Vec::new();
         };
-        serde_json::from_str::<Vec<FollowedExternalFile>>(&text).unwrap_or_default()
+        serde_json::from_str::<Vec<FollowedExternalFile>>(&text)
+            .unwrap_or_default()
+            .into_iter()
+            .map(|mut e| {
+                e.path = strip_windows_verbatim_prefix(Path::new(&e.path))
+                    .to_string_lossy()
+                    .into_owned();
+                e
+            })
+            .collect()
     }
 
     fn save_followed_unlocked(&self, entries: &[FollowedExternalFile]) -> Result<()> {
@@ -223,7 +235,7 @@ mod tests {
         let ws = Workspace::open(dir.path().join("ws")).unwrap();
         let ext = dir.path().join("notes.md");
         fs::write(&ext, "---\ntitle: Reading Notes\n---\n\nHello.\n").unwrap();
-        let canonical = fs::canonicalize(&ext).unwrap();
+        let canonical = crate::fs_atomic::canonicalize_clean(&ext).unwrap();
 
         let followed = ws.follow_external_file(&ext).unwrap();
         assert_eq!(followed.len(), 1);
@@ -255,7 +267,7 @@ mod tests {
         let original =
             "---\ntitle: Field Report\ntags: [field]\n---\n\nObservations from the ridge.\n";
         fs::write(&ext, original).unwrap();
-        let canonical = fs::canonicalize(&ext).unwrap();
+        let canonical = crate::fs_atomic::canonicalize_clean(&ext).unwrap();
 
         // Pin first, then import to verify pinned link is deduplicated.
         ws.follow_external_file(&ext).unwrap();

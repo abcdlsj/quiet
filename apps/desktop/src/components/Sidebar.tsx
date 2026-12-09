@@ -27,6 +27,7 @@ import {
 import { usePresence } from "../state/usePresence";
 import type { ActiveRoute, FollowedExternalFile, PageTreeNode, ThemeMode } from "../types";
 import { formatCount } from "../utils/format";
+import { baseName, stripWindowsVerbatimPrefix } from "../utils/pathQuery";
 import { ICON, ICON_SM, ICON_STROKE } from "../ui/icons";
 import { useFeedName } from "../settings/feedName";
 import { useT } from "../i18n";
@@ -300,7 +301,8 @@ export function Sidebar({
   const ThemeIcon = theme === "dark" ? Moon : theme === "light" ? Sun : Monitor;
   const themeLabel = t.theme[theme];
 
-  const workspaceName = workspacePath.split("/").filter(Boolean).pop() ?? "";
+  const displayWorkspacePath = stripWindowsVerbatimPrefix(workspacePath);
+  const workspaceName = baseName(displayWorkspacePath);
   const inboxNode = pageTree.find((node) => node.rel_path === INBOX_PAGE_REL_PATH) ?? null;
   const regularPages = inboxNode
     ? pageTree.filter((node) => node.id !== inboxNode.id)
@@ -649,28 +651,28 @@ export function Sidebar({
               if (workspaceMenuOpen) {
                 closeWorkspaceMenu();
               } else {
-                setPathDraft(workspacePath);
+                setPathDraft(displayWorkspacePath);
                 setWorkspaceMenuOpen(true);
               }
             }}
             aria-haspopup="dialog"
             aria-expanded={workspaceMenuOpen}
-            aria-label={t.sidebar.workspaceAria(workspacePath)}
+            aria-label={t.sidebar.workspaceAria(displayWorkspacePath)}
           >
             <FolderOpen size={ICON_SM} strokeWidth={ICON_STROKE} />
             <span className="sidebar-workspace-name">
-              {workspaceName || workspacePath}
+              {workspaceName || displayWorkspacePath}
             </span>
           </button>
-          {!workspaceMenuOpen && workspacePath && (
+          {!workspaceMenuOpen && displayWorkspacePath && (
             <div className="sidebar-workspace-tooltip" role="tooltip">
-              {workspacePath}
+              {displayWorkspacePath}
             </div>
           )}
           {workspaceMenuOpen && (
             <div className="workspace-popover" role="dialog" aria-label={t.sidebar.workspaceDialog}>
               <div className="workspace-popover-label">{t.sidebar.currentWorkspace}</div>
-              <div className="workspace-popover-path">{workspacePath}</div>
+              <div className="workspace-popover-path">{displayWorkspacePath}</div>
               {switching ? (
                 <form className="workspace-form" onSubmit={handleWorkspaceSubmit}>
                   <input

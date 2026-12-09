@@ -3,6 +3,7 @@ import { Clock, FileSymlink, FileText, History } from "@quiet/editor-canvas/icon
 import type { ActiveRoute, RecentViewEntry } from "../types";
 import { ICON_SM, ICON_STROKE } from "../ui/icons";
 import { formatRelativeTime } from "../utils/format";
+import { baseName, splitPathSegments, stripWindowsVerbatimPrefix } from "../utils/pathQuery";
 import { usePresence } from "../state/usePresence";
 import { useI18n, type Messages } from "../i18n";
 
@@ -18,12 +19,13 @@ interface RecentHistoryMenuProps {
 }
 
 function shortWorkspaceName(path: string): string {
-  return path.split("/").filter(Boolean).pop() ?? path;
+  const clean = stripWindowsVerbatimPrefix(path);
+  return baseName(clean) || clean;
 }
 
 function formatEntryPath(entry: RecentViewEntry, t: Messages): string {
   if (entry.kind === "external") {
-    const parts = entry.path.split("/").filter(Boolean);
+    const parts = splitPathSegments(entry.path);
     const parent = parts.length >= 2 ? parts[parts.length - 2] : "";
     return parent ? t.recent.temporaryWithParent(parent) : t.recent.temporary;
   }
@@ -103,7 +105,10 @@ export function RecentHistoryMenu({
             <div className="recent-popover-title-group">
               <span className="recent-popover-title">{t.recent.title}</span>
               {workspaceLabel && (
-                <span className="recent-popover-workspace" title={workspacePath}>
+                <span
+                  className="recent-popover-workspace"
+                  title={stripWindowsVerbatimPrefix(workspacePath)}
+                >
                   {workspaceLabel}
                 </span>
               )}
@@ -143,7 +148,7 @@ export function RecentHistoryMenu({
                       onSelectEntry(entry, evt.altKey && entry.kind !== "external");
                       setOpen(false);
                     }}
-                    title={entry.path}
+                    title={stripWindowsVerbatimPrefix(entry.path)}
                   >
                     <Icon size={ICON_SM} strokeWidth={ICON_STROKE} className="recent-row-icon" />
                     <div className="recent-row-body">

@@ -10,7 +10,7 @@ use chrono::Utc;
 use serde::{Deserialize, Serialize};
 
 use crate::error::Result;
-use crate::fs_atomic::atomic_write_bytes;
+use crate::fs_atomic::{atomic_write_bytes, strip_windows_verbatim_prefix};
 use crate::workspace::Workspace;
 
 const RECENT_VIEWS_FILE: &str = "recent.json";
@@ -106,7 +106,24 @@ impl Workspace {
         let Ok(text) = fs::read_to_string(abs) else {
             return Vec::new();
         };
-        serde_json::from_str::<Vec<RecentViewEntry>>(&text).unwrap_or_default()
+        serde_json::from_str::<Vec<RecentViewEntry>>(&text)
+            .unwrap_or_default()
+            .into_iter()
+            .map(|mut e| {
+                e.workspace_path = strip_windows_verbatim_prefix(Path::new(&e.workspace_path))
+                    .to_string_lossy()
+                    .into_owned();
+                if e.kind == RecentViewKind::External {
+                    e.key = strip_windows_verbatim_prefix(Path::new(&e.key))
+                        .to_string_lossy()
+                        .into_owned();
+                    e.path = strip_windows_verbatim_prefix(Path::new(&e.path))
+                        .to_string_lossy()
+                        .into_owned();
+                }
+                e
+            })
+            .collect()
     }
 
     fn save_recent_views_unlocked(&self, entries: &[RecentViewEntry]) -> Result<()> {
@@ -161,7 +178,7 @@ mod tests {
 
         let ext = dir.path().join("scratch.md");
         fs::write(&ext, "# Scratch\n").unwrap();
-        let ext_canonical = fs::canonicalize(&ext).unwrap();
+        let ext_canonical = crate::fs_atomic::canonicalize_clean(&ext).unwrap();
 
         ws.record_recent_view(RecordRecentViewInput {
             key: p1.id.clone(),

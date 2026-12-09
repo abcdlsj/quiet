@@ -1691,7 +1691,7 @@ mod tests {
         assert!(resolved.is_absolute());
         assert_eq!(
             resolved,
-            std::fs::canonicalize(dir.path().join("ok.md")).unwrap()
+            quiet_core::fs_atomic::canonicalize_clean(&dir.path().join("ok.md")).unwrap()
         );
     }
 
