@@ -1,3 +1,5 @@
+import { ArrowDown, ArrowUp, LoaderCircle, RefreshCw, TriangleAlert } from "@quiet/editor-canvas/icons";
+import type { ReactNode } from "react";
 import type { UpdateStatus } from "../types";
 import { useT } from "../i18n";
 
@@ -31,35 +33,42 @@ export function UpdatePill({ status, onActivate, compact = false }: UpdatePillPr
     status.state === "installing";
 
   const versionLabel = status.latest ?? "";
-  let label: string;
+  let icon: ReactNode;
+  let text: string;
   let title: string;
 
   switch (status.state) {
     case "downloading": {
       const pct = Math.max(0, Math.min(99, status.progress || 0));
-      label = `↓ ${pct}%`;
+      icon = <ArrowDown size={12} strokeWidth={2} aria-hidden="true" />;
+      text = `${pct}%`;
       title = t.updatePill.downloading(versionLabel, pct);
       break;
     }
     case "verifying":
-      label = "↓ 99%";
+      icon = <ArrowDown size={12} strokeWidth={2} aria-hidden="true" />;
+      text = "99%";
       title = t.updatePill.verifying(versionLabel);
       break;
     case "ready_to_restart":
-      label = `↻ ${versionLabel}`;
+      icon = <RefreshCw size={12} strokeWidth={2} aria-hidden="true" />;
+      text = versionLabel;
       title = t.updatePill.ready(versionLabel);
       break;
     case "flushing":
     case "installing":
-      label = "↻ …";
+      icon = <LoaderCircle size={12} strokeWidth={2} className="update-pill-spin" aria-hidden="true" />;
+      text = "…";
       title = t.updatePill.restarting(versionLabel);
       break;
     case "error":
-      label = `↑ ${versionLabel} !`;
+      icon = <TriangleAlert size={12} strokeWidth={2} aria-hidden="true" />;
+      text = versionLabel;
       title = status.error ? t.updatePill.failedWithErr(status.error) : t.updatePill.failed;
       break;
     default:
-      label = `↑ ${versionLabel}`;
+      icon = <ArrowUp size={12} strokeWidth={2} aria-hidden="true" />;
+      text = versionLabel;
       title = status.can_apply
         ? t.updatePill.canApply(versionLabel)
         : t.updatePill.availableGithub(versionLabel);
@@ -85,7 +94,8 @@ export function UpdatePill({ status, onActivate, compact = false }: UpdatePillPr
       title={title}
       onClick={onActivate}
     >
-      {label}
+      {icon}
+      <span>{text}</span>
     </button>
   );
 }

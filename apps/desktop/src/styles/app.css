@@ -4426,6 +4426,7 @@ button.doc-crumb:hover:not(:disabled) {
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  gap: 4px;
   height: 22px;
   padding: 0 7px;
   border: 1px solid var(--border-subtle, rgba(127, 127, 127, 0.22));
@@ -4463,6 +4464,20 @@ button.doc-crumb:hover:not(:disabled) {
 .update-pill--compact {
   height: 20px;
   padding: 0 6px;
+}
+
+.update-pill svg {
+  flex-shrink: 0;
+}
+
+.update-pill-spin {
+  animation: update-pill-spin 0.9s linear infinite;
+}
+
+@keyframes update-pill-spin {
+  to {
+    transform: rotate(360deg);
+  }
 }
 
 .settings-about-actions {

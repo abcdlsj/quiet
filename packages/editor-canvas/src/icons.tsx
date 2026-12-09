@@ -16,7 +16,9 @@ import {
 
 import ActivityData from "kubai-icons/line/icons/activity";
 import AlignLeftData from "kubai-icons/line/icons/align-left";
+import ArrowDownData from "kubai-icons/line/icons/arrow-down";
 import ArrowLeftData from "kubai-icons/line/icons/arrow-left";
+import ArrowUpData from "kubai-icons/line/icons/arrow-up";
 import ArrowUpRightData from "kubai-icons/line/icons/arrow-up-right";
 import BellData from "kubai-icons/line/icons/bell";
 import BellCheckData from "kubai-icons/line/icons/bell-check";
@@ -70,6 +72,7 @@ import Link2Data from "kubai-icons/line/icons/link-2";
 import ListData from "kubai-icons/line/icons/list";
 import ListOrderedData from "kubai-icons/line/icons/list-ordered";
 import ListTodoData from "kubai-icons/line/icons/list-todo";
+import LoaderCircleData from "kubai-icons/line/icons/loader-circle";
 import MaximizeData from "kubai-icons/line/icons/maximize";
 import MessageSquareWarningData from "kubai-icons/line/icons/message-square-warning";
 import MinusData from "kubai-icons/line/icons/minus";
@@ -199,7 +202,9 @@ function createKubaiIcon(icon: KubaiIconData, displayName: string): QuietIcon {
 
 export const Activity = createKubaiIcon(ActivityData, "Activity");
 export const AlignLeft = createKubaiIcon(AlignLeftData, "AlignLeft");
+export const ArrowDown = createKubaiIcon(ArrowDownData, "ArrowDown");
 export const ArrowLeft = createKubaiIcon(ArrowLeftData, "ArrowLeft");
+export const ArrowUp = createKubaiIcon(ArrowUpData, "ArrowUp");
 export const ArrowUpRight = createKubaiIcon(ArrowUpRightData, "ArrowUpRight");
 export const Bell = createKubaiIcon(BellData, "Bell");
 export const BellCheck = createKubaiIcon(BellCheckData, "BellCheck");
@@ -253,6 +258,7 @@ export const Link2 = createKubaiIcon(Link2Data, "Link2");
 export const List = createKubaiIcon(ListData, "List");
 export const ListOrdered = createKubaiIcon(ListOrderedData, "ListOrdered");
 export const ListTodo = createKubaiIcon(ListTodoData, "ListTodo");
+export const LoaderCircle = createKubaiIcon(LoaderCircleData, "LoaderCircle");
 export const Maximize2 = createKubaiIcon(MaximizeData, "Maximize2");
 export const MessageSquareWarning = createKubaiIcon(
   MessageSquareWarningData,
