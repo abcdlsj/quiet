@@ -171,8 +171,8 @@ def main() -> int:
 
     key_pem = os.environ.get("UPDATE_SIGNING_KEY", "").strip()
     if not key_pem:
-        print("UPDATE_SIGNING_KEY not set; skipping signed update manifest generation.", file=sys.stderr)
-        return 0
+        print("UPDATE_SIGNING_KEY not set; cannot generate signed update manifest.", file=sys.stderr)
+        return 1
 
     if args.min_os is None:
         args.min_os = read_default_min_os()
