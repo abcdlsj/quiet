@@ -593,15 +593,19 @@ struct SettingsSheetView: View {
     }
 
     private func statRow(_ label: String, _ value: String) -> some View {
-        HStack {
+        HStack(spacing: 8) {
             Text(label)
                 .font(.system(size: 14))
                 .foregroundStyle(QuietPalette.inkSecondary)
-            Spacer()
+                .lineLimit(1)
+                .fixedSize(horizontal: true, vertical: false)
+            Spacer(minLength: 8)
             Text(value)
                 .font(.system(size: 13.5))
                 .monospacedDigit()
                 .foregroundStyle(QuietPalette.inkPrimary)
+                .lineLimit(1)
+                .truncationMode(.middle)
         }
     }
 }

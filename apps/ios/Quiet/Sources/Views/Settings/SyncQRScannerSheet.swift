@@ -61,9 +61,11 @@ struct SyncQRScannerSheet: View {
                         Text("Point at the QR code in Quiet Desktop → Settings → Sync")
                             .font(.system(size: 13.5, weight: .medium))
                             .foregroundStyle(.white)
+                            .multilineTextAlignment(.center)
                             .padding(.horizontal, 16)
                             .padding(.vertical, 10)
                             .background(.ultraThinMaterial, in: Capsule())
+                            .padding(.horizontal, 20)
                             .padding(.bottom, 32)
                     }
                 }

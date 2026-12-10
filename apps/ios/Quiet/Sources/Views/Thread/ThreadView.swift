@@ -169,11 +169,15 @@ struct ThreadView: View {
                     .font(.system(size: 30, weight: .bold))
                     .tracking(-0.5)
                     .foregroundStyle(QuietPalette.inkPrimary)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
 
                 Text(subtitleText)
                     .font(.system(size: 12.5))
                     .monospacedDigit()
                     .foregroundStyle(QuietPalette.inkSecondary)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.85)
             }
 
             Spacer(minLength: 8)

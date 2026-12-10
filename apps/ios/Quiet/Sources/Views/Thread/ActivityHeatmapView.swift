@@ -97,13 +97,15 @@ struct ActivityHeatmapView: View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(alignment: .top, spacing: 6) {
                 VStack(alignment: .trailing, spacing: cellGap) {
-                    Color.clear.frame(width: 22, height: 14)
+                    Color.clear.frame(width: 24, height: 14)
                     ForEach(0..<7, id: \.self) { row in
                         let label = row == 1 ? "Mon" : (row == 3 ? "Wed" : (row == 5 ? "Fri" : ""))
                         Text(label)
                             .font(.system(size: 9.5, weight: .regular))
                             .foregroundStyle(QuietPalette.inkMuted)
-                            .frame(width: 22, height: cellSize, alignment: .trailing)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.8)
+                            .frame(width: 24, height: cellSize, alignment: .trailing)
                     }
                 }
 
@@ -146,7 +148,7 @@ struct ActivityHeatmapView: View {
                                 .id(colIndex)
                             }
                         }
-                        .padding(.trailing, 4)
+                        .padding(.trailing, 14)
                     }
                     .frame(maxWidth: .infinity)
                     .clipped()
@@ -165,6 +167,7 @@ struct ActivityHeatmapView: View {
                         .monospacedDigit()
                         .foregroundStyle(QuietPalette.inkPrimary)
                         .lineLimit(1)
+                        .minimumScaleFactor(0.85)
                 } else {
                     Text(
                         heatmap.documentCount == 0
@@ -175,6 +178,7 @@ struct ActivityHeatmapView: View {
                     .monospacedDigit()
                     .foregroundStyle(QuietPalette.inkSecondary)
                     .lineLimit(1)
+                    .minimumScaleFactor(0.85)
                 }
 
                 Spacer(minLength: 6)
@@ -183,6 +187,7 @@ struct ActivityHeatmapView: View {
                     Text("Less")
                         .font(.system(size: 10))
                         .foregroundStyle(QuietPalette.inkMuted)
+                        .lineLimit(1)
                     ForEach(0..<5, id: \.self) { level in
                         RoundedRectangle(cornerRadius: 2, style: .continuous)
                             .fill(QuietPalette.heatColor(level: level))
@@ -191,7 +196,10 @@ struct ActivityHeatmapView: View {
                     Text("More")
                         .font(.system(size: 10))
                         .foregroundStyle(QuietPalette.inkMuted)
+                        .lineLimit(1)
                 }
+                .fixedSize(horizontal: true, vertical: false)
+                .layoutPriority(1)
             }
         }
         .padding(.vertical, 10)

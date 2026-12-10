@@ -140,6 +140,7 @@ struct PagesTabView: View {
                     .font(.system(size: 30, weight: .bold))
                     .tracking(-0.5)
                     .foregroundStyle(QuietPalette.inkPrimary)
+                    .lineLimit(1)
 
                 let totalPages = store.stats?.pageCount ?? store.pagesById.count
                 let totalChars = store.stats?.totalChars ?? 0
@@ -147,6 +148,8 @@ struct PagesTabView: View {
                     .font(.system(size: 12.5))
                     .monospacedDigit()
                     .foregroundStyle(QuietPalette.inkSecondary)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.85)
             }
 
             Spacer(minLength: 8)
@@ -487,12 +490,16 @@ private struct PageRowView: View {
                             .font(.system(size: 11.5, weight: .medium))
                             .monospacedDigit()
                             .foregroundStyle(QuietPalette.inkSecondary)
+                            .lineLimit(1)
                     }
                     Text(QuietFormatting.count(node.totalCharCount))
                         .font(.system(size: 11.5))
                         .monospacedDigit()
                         .foregroundStyle(QuietPalette.inkMuted)
+                        .lineLimit(1)
                 }
+                .fixedSize(horizontal: true, vertical: false)
+                .layoutPriority(1)
 
                 Image(systemName: "chevron.right")
                     .font(.system(size: 11.5, weight: .semibold))

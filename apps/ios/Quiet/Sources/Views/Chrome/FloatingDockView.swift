@@ -121,6 +121,8 @@ struct QuietToastBanner: View {
         Text(message)
             .font(.system(size: 13, weight: .medium))
             .foregroundStyle(QuietPalette.fabInk)
+            .multilineTextAlignment(.center)
+            .lineLimit(2)
             .padding(.horizontal, 14)
             .padding(.vertical, 8)
             .background(
@@ -128,6 +130,7 @@ struct QuietToastBanner: View {
                     .fill(QuietPalette.fabBg)
                     .shadow(color: .black.opacity(0.16), radius: 12, y: 4)
             )
+            .padding(.horizontal, 20)
             .allowsHitTesting(false)
     }
 }

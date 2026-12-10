@@ -80,6 +80,8 @@ struct SearchSheetView: View {
                             Text(item == .stream ? store.settings.effectiveFeedName : item.rawValue)
                                 .font(.system(size: 12.5, weight: active ? .semibold : .medium))
                                 .foregroundStyle(active ? QuietPalette.inkPrimary : QuietPalette.inkSecondary)
+                                .lineLimit(1)
+                                .fixedSize(horizontal: true, vertical: false)
                                 .padding(.horizontal, 10)
                                 .padding(.vertical, 5)
                                 .background(
@@ -90,13 +92,15 @@ struct SearchSheetView: View {
                         .buttonStyle(.plain)
                     }
 
-                    Spacer()
+                    Spacer(minLength: 6)
 
                     if !query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, let elapsedMs {
                         Text("\(filteredResults.count) hits · \(String(format: "%.2f", elapsedMs)) ms")
                             .font(.system(size: 11.5))
                             .monospacedDigit()
                             .foregroundStyle(QuietPalette.inkMuted)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.85)
                     }
                 }
                 .padding(.horizontal, 16)
@@ -138,6 +142,7 @@ struct SearchSheetView: View {
                                                 .font(.system(size: 15, weight: .medium))
                                                 .foregroundStyle(QuietPalette.inkPrimary)
                                                 .lineLimit(1)
+                                                .layoutPriority(1)
 
                                             Spacer(minLength: 6)
 
@@ -146,6 +151,7 @@ struct SearchSheetView: View {
                                                 .monospacedDigit()
                                                 .foregroundStyle(QuietPalette.inkMuted)
                                                 .lineLimit(1)
+                                                .truncationMode(.middle)
                                         }
 
                                         if !hit.snippet.isEmpty {
@@ -228,11 +234,13 @@ struct SearchSheetView: View {
                                 .font(.system(size: 15))
                                 .foregroundStyle(QuietPalette.inkPrimary)
                                 .lineLimit(1)
-                            Spacer()
+                                .layoutPriority(1)
+                            Spacer(minLength: 6)
                             Text(entry.path)
                                 .font(.system(size: 11.5))
                                 .foregroundStyle(QuietPalette.inkMuted)
                                 .lineLimit(1)
+                                .truncationMode(.middle)
                         }
                         .padding(.horizontal, 16)
                         .padding(.vertical, 11)

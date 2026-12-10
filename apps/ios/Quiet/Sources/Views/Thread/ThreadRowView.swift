@@ -20,6 +20,8 @@ struct ThreadRowView: View {
                     .monospacedDigit()
                     .foregroundStyle(QuietPalette.inkSecondary)
                     .lineLimit(1)
+                    .fixedSize(horizontal: true, vertical: false)
+                    .layoutPriority(1)
 
                 if !record.tags.isEmpty {
                     HStack(spacing: 4) {
@@ -41,6 +43,9 @@ struct ThreadRowView: View {
                     .font(.system(size: 11.5))
                     .monospacedDigit()
                     .foregroundStyle(QuietPalette.inkMuted)
+                    .lineLimit(1)
+                    .fixedSize(horizontal: true, vertical: false)
+                    .layoutPriority(1)
             }
 
             if !record.title.isEmpty {

@@ -127,7 +127,8 @@ struct QuickCaptureSheet: View {
                                     }
                                 }
                             }
-                            .padding(.vertical, 4)
+                            .padding(.vertical, 6)
+                            .padding(.trailing, 6)
                         }
                     }
 

@@ -124,11 +124,14 @@ private struct ThreadGridCard: View {
                     .font(.system(size: 10.5))
                     .monospacedDigit()
                     .foregroundStyle(QuietPalette.inkMuted)
+                    .lineLimit(1)
                 Spacer(minLength: 4)
                 Text("\(QuietFormatting.count(record.charCount))")
                     .font(.system(size: 10.5))
                     .monospacedDigit()
                     .foregroundStyle(QuietPalette.inkMuted)
+                    .lineLimit(1)
+                    .fixedSize(horizontal: true, vertical: false)
             }
             .padding(.top, 2)
         }
