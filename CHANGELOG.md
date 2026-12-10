@@ -7,6 +7,18 @@ matching the tag and uses it both as the GitHub Release body and as the in-app u
 (`latest.json` → `notes`). Keep the first ~500 characters user-facing and self-contained — that is
 what the update prompt shows.
 
+## [0.8.6] - 2026-12-11
+
+Quiet 0.8.6 polishes desktop popovers and floating menus with tighter spacing, crisper alignment, and unified kubai-icons in the update pill, fixes iOS SwiftUI text squishing and edge clipping across the timeline, month scrubber, search, and sheets, and hardens the desktop self-updater and release checks.
+
+### Changed
+- Desktop popovers & floating menus (`PageOptionsMenu`, `FollowExternalMenu`, `RecentHistoryMenu`, `StreamMetadataPopover`, `ContextMenu`, and the selection toolbar): refined padding, alignment, typography, and visual hierarchy for a cleaner, more compact feel.
+- Replaced Unicode symbols in `UpdatePill` with matching `kubai-icons` SVGs.
+
+### Fixed
+- iOS SwiftUI layout: prevented text squishing and edge clipping across `MonthScrubberView`, timeline rows/cards, activity heatmap, search sheet, quick capture, settings, and floating dock.
+- Desktop self-updater & release pipeline: preserved `apply.sh` update logs on failure, gated debug updater environment overrides behind debug builds, and verified `Cargo.toml` version alignment during releases.
+
 ## [0.8.5] - 2026-12-09
 
 Quiet 0.8.5 fixes Windows path handling across the app: the sidebar, recent history, and external file tabs now show clean folder and file names instead of raw `\\?\C:\...` verbatim paths, Cmd+K path completion recognizes Windows drive letters and backslashes, and saving external Markdown files on Windows no longer hits file-locking errors.
