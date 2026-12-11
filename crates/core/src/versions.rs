@@ -279,7 +279,11 @@ impl Workspace {
         let abs = crate::fs_atomic::resolve_safe_path(self.root(), &rec.rel_path)?;
         let current_raw = fs::read_to_string(&abs)?;
 
-        let _ = self.snapshot_before_write(&rec.id, &current_raw, Some(&snap.body_markdown), true);
+        if let Err(err) =
+            self.snapshot_before_write(&rec.id, &current_raw, Some(&snap.body_markdown), true)
+        {
+            eprintln!("[quiet] snapshot_before_write failed for {}: {err}", rec.id);
+        }
         self.save_document_body_without_snapshot(&rec.id, &snap.body_markdown, None)
     }
 

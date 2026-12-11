@@ -1666,8 +1666,41 @@ pub fn run() {
         })
         .filter(|p| p.is_dir());
     let workspace_dir = handoff_workspace.unwrap_or_else(|| resolve_workspace_dir(None));
-    let workspace =
-        Arc::new(Workspace::open(&workspace_dir).expect("failed to initialize quiet workspace"));
+    let workspace = match Workspace::open(&workspace_dir) {
+        Ok(ws) => Arc::new(ws),
+        Err(primary_err) => {
+            eprintln!(
+                "[quiet] failed to open workspace {}: {primary_err}; falling back to default",
+                workspace_dir.display()
+            );
+            let default_dir = resolve_workspace_dir(None);
+            let fallback = if default_dir != workspace_dir {
+                Workspace::open(&default_dir)
+            } else {
+                Err(primary_err)
+            };
+            match fallback {
+                Ok(ws) => Arc::new(ws),
+                Err(default_err) => {
+                    let recovery_dir = std::env::temp_dir().join("quiet-recovery-workspace");
+                    eprintln!(
+                        "[quiet] failed to open default workspace: {default_err}; using recovery dir {}",
+                        recovery_dir.display()
+                    );
+                    match Workspace::open(&recovery_dir) {
+                        Ok(ws) => Arc::new(ws),
+                        Err(recovery_err) => {
+                            eprintln!(
+                                "[quiet] fatal: unable to open recovery workspace {}: {recovery_err}",
+                                recovery_dir.display()
+                            );
+                            return;
+                        }
+                    }
+                }
+            }
+        }
+    };
 
     tauri::Builder::default()
         // Cmd/Ctrl+click on editor links; `capabilities/default.json` limits

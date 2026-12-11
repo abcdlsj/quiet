@@ -693,7 +693,9 @@ impl Workspace {
         let abs = resolve_safe_path(&self.root, &rec.rel_path)?;
         let raw = fs::read_to_string(&abs)?;
         if record_snapshot {
-            let _ = self.snapshot_before_write(&rec.id, &raw, Some(body_markdown), false);
+            if let Err(err) = self.snapshot_before_write(&rec.id, &raw, Some(body_markdown), false) {
+            eprintln!("[quiet] snapshot_before_write failed for {}: {err}", rec.id);
+        }
         }
         let parsed = parse_document(&raw);
         let mut fm = parsed.frontmatter;
@@ -736,7 +738,9 @@ impl Workspace {
         let abs = resolve_safe_path(&self.root, &rec.rel_path)?;
         let raw = fs::read_to_string(&abs)?;
         if let Some(incoming_body) = opts.body.as_deref() {
-            let _ = self.snapshot_before_write(&rec.id, &raw, Some(incoming_body), false);
+            if let Err(err) = self.snapshot_before_write(&rec.id, &raw, Some(incoming_body), false) {
+            eprintln!("[quiet] snapshot_before_write failed for {}: {err}", rec.id);
+        }
         }
         let parsed = parse_document(&raw);
 
@@ -1731,33 +1735,37 @@ fn copy_state_dir_files(legacy_dir: &Path, state_dir: &Path) {
             let _ = fs::copy(&src, &dst);
         }
     }
-    let legacy_base = legacy_sync.join("base");
-    let dst_base = dst_sync.join("base");
-    if legacy_base.is_dir() {
-        for entry in WalkDir::new(&legacy_base)
-            .follow_links(false)
-            .into_iter()
-            .flatten()
-        {
-            if !entry.file_type().is_file() {
-                continue;
-            }
-            if let Ok(rel) = entry.path().strip_prefix(&legacy_base) {
-                let target = dst_base.join(rel);
-                if !target.exists() {
-                    if let Some(p) = target.parent() {
-                        let _ = fs::create_dir_all(p);
-                    }
-                    let _ = fs::copy(entry.path(), &target);
-                }
-            }
-        }
-    }
-    for file in ["recent.json", "followed.json"] {
+    copy_tree_missing_only(&legacy_sync.join("base"), &dst_sync.join("base"));
+    copy_tree_missing_only(&legacy_dir.join("versions"), &state_dir.join("versions"));
+    for file in ["recent.json", "followed.json", "fired_reminders.json"] {
         let src = legacy_dir.join(file);
         let dst = state_dir.join(file);
         if src.is_file() && !dst.exists() {
             let _ = fs::copy(&src, &dst);
+        }
+    }
+}
+
+fn copy_tree_missing_only(src_root: &Path, dst_root: &Path) {
+    if !src_root.is_dir() {
+        return;
+    }
+    for entry in WalkDir::new(src_root)
+        .follow_links(false)
+        .into_iter()
+        .flatten()
+    {
+        if !entry.file_type().is_file() {
+            continue;
+        }
+        if let Ok(rel) = entry.path().strip_prefix(src_root) {
+            let target = dst_root.join(rel);
+            if !target.exists() {
+                if let Some(p) = target.parent() {
+                    let _ = fs::create_dir_all(p);
+                }
+                let _ = fs::copy(entry.path(), &target);
+            }
         }
     }
 }

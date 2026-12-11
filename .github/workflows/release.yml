@@ -101,9 +101,6 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
-      - name: Install Tauri CLI
-        run: cargo install tauri-cli --version "^2" --locked
-
       - name: Resolve version tag
         id: meta
         run: |
@@ -118,7 +115,7 @@ jobs:
           # `brew install` leaves no quarantine attribute, so the app still launches.
           APPLE_SIGNING_IDENTITY: "-"
         run: |
-          (cd apps/desktop/src-tauri && cargo tauri build --target ${{ matrix.target }} --bundles dmg,app)
+          pnpm --filter @quiet/desktop tauri build --target ${{ matrix.target }} --bundles dmg,app
 
       - name: Build quiet CLI (${{ matrix.arch }})
         run: cargo build --release --package quiet-cli --target ${{ matrix.target }}

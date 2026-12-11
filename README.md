@@ -21,7 +21,7 @@
   <a href="https://github.com/abcdlsj/quiet/releases">
     <img src="https://img.shields.io/github/downloads/abcdlsj/quiet/total?style=flat-square&color=141416&labelColor=27272a" alt="Downloads">
   </a>
-  <img src="https://img.shields.io/badge/macOS%2013%2B-Windows%2010%2B%20%C2%B7%20iOS%2018%2B-141416?style=flat-square&logo=apple&logoColor=white&labelColor=27272a" alt="macOS 13+, Windows 10+, and iOS 18+">
+  <img src="https://img.shields.io/badge/macOS%2011%2B-Windows%2010%2B%20%C2%B7%20iOS%2018%2B-141416?style=flat-square&logo=apple&logoColor=white&labelColor=27272a" alt="macOS 11+, Windows 10+, and iOS 18+">
   <img src="https://img.shields.io/badge/Rust-Tauri%20v2%20%C2%B7%20SwiftUI-141416?style=flat-square&logo=rust&logoColor=white&labelColor=27272a" alt="Rust, Tauri v2, and SwiftUI">
   <a href="https://github.com/abcdlsj/quiet/actions/workflows/ci.yml">
     <img src="https://img.shields.io/github/actions/workflow/status/abcdlsj/quiet/ci.yml?branch=main&style=flat-square&label=CI&labelColor=27272a" alt="CI">
@@ -291,7 +291,7 @@ quiet notes/draft.md # Open any external .md file in temporary read-only view
 
 ## Development & Architecture
 
-Requires **macOS 13+** or **Windows 10/11** (with WebView2 + Visual Studio C++ Build Tools), **Rust (stable)**, **Node.js 20+**, **pnpm 10+**, and **Xcode + XcodeGen** (for iOS).
+Requires **macOS 11+** or **Windows 10/11** (with WebView2 + Visual Studio C++ Build Tools), **Rust (stable)**, **Node.js 20+**, **pnpm 10+**, and **Xcode + XcodeGen** (for iOS).
 
 ```sh
 pnpm install

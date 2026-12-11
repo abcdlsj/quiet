@@ -120,7 +120,18 @@ def manifest_notes(raw: str) -> str:
     """
     boiler = re.search(r"^##\s+(?:Assets|Install|First run)\b", raw, re.M | re.I)
     head = (raw[: boiler.start()] if boiler else raw).strip()
-    return (head or raw)[:500]
+    text = head or raw.strip()
+    if len(text) <= 500:
+        return text
+    # Snap truncation to a clean paragraph, sentence, or word boundary <= 500 chars
+    # (leaving 1 char for ellipsis when truncated mid-sentence).
+    window = text[:499]
+    for sep in ("\n\n", "\n", ". ", "。", " "):
+        idx = window.rfind(sep)
+        if idx >= 200:
+            trimmed = window[: idx + (len(sep) if sep in (". ", "。") else 0)].rstrip()
+            return trimmed if sep in ("\n\n", ". ", "。") else f"{trimmed}…"
+    return f"{window.rstrip()}…"
 
 
 def read_default_min_os() -> str:

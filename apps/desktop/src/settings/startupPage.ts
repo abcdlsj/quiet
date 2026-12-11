@@ -62,7 +62,17 @@ export function loadStartupPage(
     if (!map || typeof map !== "object" || Array.isArray(map)) {
       return DEFAULT_STARTUP_PAGE;
     }
-    return sanitizeStartupPage(map[workspacePath]);
+    if (workspacePath in map) {
+      return sanitizeStartupPage(map[workspacePath]);
+    }
+    // Fallback for legacy Windows extended-length verbatim path keys (`\\?\C:\...`).
+    const legacyKey = workspacePath.startsWith("\\\\?\\")
+      ? workspacePath.slice(4)
+      : `\\\\?\\${workspacePath}`;
+    if (legacyKey in map) {
+      return sanitizeStartupPage(map[legacyKey]);
+    }
+    return DEFAULT_STARTUP_PAGE;
   } catch {
     return DEFAULT_STARTUP_PAGE;
   }
