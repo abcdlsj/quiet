@@ -34,9 +34,10 @@ use crate::workspace::{classify_rel_path, is_hidden_or_temp, resolve_doc_id, Wor
 
 const INLINE_TEXT_LIMIT: usize = 64 * 1024; // 64 KiB
 const SYNC_CONCURRENCY: usize = 6;
-/// Assets larger than this threshold (e.g. screen recordings / short videos) are fetched
-/// on-demand even on Desktop/CLI eager sync so background sync stays fast and disk-light.
-const DESKTOP_EAGER_ASSET_MAX_BYTES: u64 = 10 * 1024 * 1024; // 10 MiB
+/// Assets larger than this threshold (e.g. large photos / screen recordings / short videos)
+/// are fetched on-demand even on Desktop/CLI eager sync so multi-device sync stays fast
+/// and disk-light while compact compressed images still open instantaneously.
+const DESKTOP_EAGER_ASSET_MAX_BYTES: u64 = 2 * 1024 * 1024; // 2 MiB
 const COMPACT_OP_THRESHOLD: usize = 150;
 const COMPACT_KEEP_RECENT_OPS: usize = 10;
 const TRASH_RETENTION_SECS: u64 = 30 * 24 * 3600;

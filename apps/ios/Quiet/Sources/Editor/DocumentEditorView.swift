@@ -15,7 +15,7 @@ struct DocumentEditorView: View {
     @State private var showMoveSheet = false
     @State private var showDeleteConfirm = false
     @State private var showPhotoPicker = false
-    @State private var selectedPhotoItem: PhotosPickerItem?
+    @State private var selectedPhotoItems: [PhotosPickerItem] = []
 
     private var breadcrumbTitle: String {
         guard let detail else { return "" }
@@ -113,12 +113,20 @@ struct DocumentEditorView: View {
                 }
             }
         }
-        .photosPicker(isPresented: $showPhotoPicker, selection: $selectedPhotoItem, matching: .any(of: [.images, .videos]))
-        .onChange(of: selectedPhotoItem) { _, item in
-            guard let item else { return }
+        .photosPicker(
+            isPresented: $showPhotoPicker,
+            selection: $selectedPhotoItems,
+            maxSelectionCount: 20,
+            matching: .any(of: [.images, .videos])
+        )
+        .onChange(of: selectedPhotoItems) { _, items in
+            guard !items.isEmpty else { return }
+            let picked = items
+            selectedPhotoItems = []
             Task {
-                await handlePickedPhoto(item)
-                selectedPhotoItem = nil
+                for item in picked {
+                    await handlePickedPhoto(item)
+                }
             }
         }
         .sheet(isPresented: $showPropertiesSheet) {
@@ -286,8 +294,9 @@ struct DocumentEditorView: View {
             return
         }
         guard let rawData = try? await item.loadTransferable(type: Data.self) else { return }
-        let ext = item.supportedContentTypes.first?.preferredFilenameExtension ?? "jpg"
-        if let uploaded = await store.saveImageAsset(data: rawData, ext: ext) {
+        let origExt = item.supportedContentTypes.first?.preferredFilenameExtension ?? "jpg"
+        let (finalData, finalExt) = ImageCompressor.compress(data: rawData, originalExt: origExt)
+        if let uploaded = await store.saveImageAsset(data: finalData, ext: finalExt) {
             EditorWebViewPool.shared.insertImage(canonicalSrc: uploaded.relPath)
             QuietHaptics.success()
         }

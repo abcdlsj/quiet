@@ -24,7 +24,7 @@ struct QuickCaptureSheet: View {
     @State private var showTagInput = false
     @State private var pendingTag = ""
     @State private var attachments: [AttachedCaptureImage] = []
-    @State private var selectedPhoto: PhotosPickerItem?
+    @State private var selectedPhotos: [PhotosPickerItem] = []
     @State private var isSaving = false
 
     @FocusState private var isBodyFocused: Bool
@@ -217,7 +217,11 @@ struct QuickCaptureSheet: View {
                 }
                 .accessibilityLabel("Add tags")
 
-                PhotosPicker(selection: $selectedPhoto, matching: .any(of: [.images, .videos])) {
+                PhotosPicker(
+                    selection: $selectedPhotos,
+                    maxSelectionCount: 20,
+                    matching: .any(of: [.images, .videos])
+                ) {
                     Image(systemName: "photo")
                         .font(.system(size: 15, weight: .medium))
                         .foregroundStyle(QuietPalette.inkSecondary)
@@ -244,11 +248,14 @@ struct QuickCaptureSheet: View {
                 isBodyFocused = true
             }
         }
-        .onChange(of: selectedPhoto) { _, item in
-            guard let item else { return }
+        .onChange(of: selectedPhotos) { _, items in
+            guard !items.isEmpty else { return }
+            let picked = items
+            selectedPhotos = []
             Task {
-                await attachPhoto(item)
-                selectedPhoto = nil
+                for item in picked {
+                    await attachPhoto(item)
+                }
             }
         }
     }
@@ -293,8 +300,9 @@ struct QuickCaptureSheet: View {
         guard let rawData = try? await item.loadTransferable(type: Data.self),
               let uiImage = UIImage(data: rawData)
         else { return }
-        let ext = item.supportedContentTypes.first?.preferredFilenameExtension ?? "jpg"
-        if let uploaded = await store.saveImageAsset(data: rawData, ext: ext) {
+        let origExt = item.supportedContentTypes.first?.preferredFilenameExtension ?? "jpg"
+        let (finalData, finalExt) = ImageCompressor.compress(data: rawData, originalExt: origExt)
+        if let uploaded = await store.saveImageAsset(data: finalData, ext: finalExt) {
             attachments.append(AttachedCaptureImage(relPath: uploaded.relPath, thumbnail: uiImage))
             QuietHaptics.lightImpact()
         }

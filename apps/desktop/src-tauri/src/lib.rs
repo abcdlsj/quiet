@@ -474,7 +474,9 @@ async fn upload_image_asset(
 
     let ws = state.current_workspace();
     tauri::async_runtime::spawn_blocking(move || {
-        ws.save_binary_asset(&bytes, &ext)
+        let (final_bytes, final_ext) =
+            maybe_compress_image_bytes(&bytes, &ext).unwrap_or((bytes, ext));
+        ws.save_binary_asset(&final_bytes, &final_ext)
             .map_err(|e| e.to_string())
     })
     .await
@@ -623,6 +625,17 @@ async fn paste_clipboard_files(
             let (bytes, ext, final_name) =
                 maybe_compress_video_file(&path, &orig_ext, &name).unwrap_or_else(|| {
                     let raw = fs::read(&path).unwrap_or_default();
+                    if is_image_extension(&orig_ext) {
+                        if let Some((compressed, new_ext)) =
+                            maybe_compress_image_bytes(&raw, &orig_ext)
+                        {
+                            let stem = Path::new(&name)
+                                .file_stem()
+                                .and_then(|s| s.to_str())
+                                .unwrap_or("image");
+                            return (compressed, new_ext.clone(), format!("{stem}.{new_ext}"));
+                        }
+                    }
                     (raw, orig_ext.clone(), name.clone())
                 });
             if bytes.is_empty() {
@@ -1759,11 +1772,71 @@ fn build_asset_response(abs: &Path, range_header: Option<&str>) -> Response<Vec<
     }
 }
 
-/// On macOS, transparently transcodes large pasted videos (e.g. Apple `.mov` screen recordings > 4 MB)
-/// to compact H.264 `.mp4` via built-in `avconvert` so notes stay lightweight and cross-platform.
+/// On macOS, transparently compresses large raster images (> 256 KiB, excluding GIF/SVG)
+/// to max 1600px JPEG (quality 65) via built-in `sips` so multi-device sync stays lightweight.
+#[cfg(target_os = "macos")]
+fn maybe_compress_image_bytes(bytes: &[u8], ext: &str) -> Option<(Vec<u8>, String)> {
+    const MIN_COMPRESS_BYTES: usize = 256 * 1024;
+    let lower = ext.to_ascii_lowercase();
+    if bytes.len() < MIN_COMPRESS_BYTES
+        || !matches!(lower.as_str(), "png" | "jpg" | "jpeg" | "heic" | "bmp" | "tif" | "tiff" | "webp")
+    {
+        return None;
+    }
+    let stamp = format!(
+        "{}-{}",
+        std::process::id(),
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_nanos())
+            .unwrap_or(0)
+    );
+    let tmp_in = std::env::temp_dir().join(format!("quiet-img-in-{stamp}.{lower}"));
+    let tmp_out = std::env::temp_dir().join(format!("quiet-img-out-{stamp}.jpg"));
+    fs::write(&tmp_in, bytes).ok()?;
+    let status = std::process::Command::new("/usr/bin/sips")
+        .args([
+            "-Z",
+            "1600",
+            "-s",
+            "format",
+            "jpeg",
+            "-s",
+            "formatOptions",
+            "65",
+        ])
+        .arg(&tmp_in)
+        .arg("--out")
+        .arg(&tmp_out)
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .status()
+        .ok()?;
+    let compressed = if status.success() {
+        fs::read(&tmp_out).ok()
+    } else {
+        None
+    };
+    let _ = fs::remove_file(&tmp_in);
+    let _ = fs::remove_file(&tmp_out);
+    let out = compressed?;
+    if out.is_empty() || out.len() >= bytes.len() {
+        return None;
+    }
+    Some((out, "jpg".to_string()))
+}
+
+#[cfg(not(target_os = "macos"))]
+fn maybe_compress_image_bytes(_bytes: &[u8], _ext: &str) -> Option<(Vec<u8>, String)> {
+    None
+}
+
+/// On macOS, transparently transcodes large pasted videos (e.g. Apple `.mov` screen recordings or
+/// `.mp4` > 1.5 MiB) to compact H.264 `.mp4` (540p) via built-in `avconvert` so notes stay
+/// lightweight across multi-device sync.
 #[cfg(target_os = "macos")]
 fn maybe_compress_video_file(path: &Path, ext: &str, orig_name: &str) -> Option<(Vec<u8>, String, String)> {
-    const COMPRESS_THRESHOLD: u64 = 4 * 1024 * 1024;
+    const COMPRESS_THRESHOLD: u64 = 1_500_000;
     if !matches!(ext, "mov" | "mp4" | "m4v") {
         return None;
     }
@@ -1780,7 +1853,7 @@ fn maybe_compress_video_file(path: &Path, ext: &str, orig_name: &str) -> Option<
             .unwrap_or(0)
     ));
     let status = std::process::Command::new("/usr/bin/avconvert")
-        .args(["--preset", "Preset1280x720", "--source"])
+        .args(["--preset", "Preset960x540", "--source"])
         .arg(path)
         .arg("--output")
         .arg(&tmp_out)

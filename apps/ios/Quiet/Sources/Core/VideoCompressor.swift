@@ -48,7 +48,7 @@ enum VideoCompressor {
     }
 
     /// Transcodes an iPhone camera / screen-recording video (`.mov`/HEVC) into a compact,
-    /// fast-start H.264 `.mp4` (720p) suitable for cross-platform playback and lightweight sync.
+    /// fast-start H.264 `.mp4` (540p) suitable for cross-platform playback and lightweight multi-device sync.
     static func compressToMP4(sourceURL: URL, preferredName: String = "recording") async throws -> CompressedVideo {
         let asset = AVURLAsset(url: sourceURL)
         let thumbnail = generateThumbnail(for: asset)
@@ -96,11 +96,14 @@ enum VideoCompressor {
 
     private static func choosePreset(for asset: AVAsset) async -> String {
         let compatible = AVAssetExportSession.exportPresets(compatibleWith: asset)
-        if compatible.contains(AVAssetExportPreset1280x720) {
-            return AVAssetExportPreset1280x720
+        if compatible.contains(AVAssetExportPreset960x540) {
+            return AVAssetExportPreset960x540
         }
         if compatible.contains(AVAssetExportPresetMediumQuality) {
             return AVAssetExportPresetMediumQuality
+        }
+        if compatible.contains(AVAssetExportPreset640x480) {
+            return AVAssetExportPreset640x480
         }
         return AVAssetExportPresetPassthrough
     }
@@ -113,5 +116,43 @@ enum VideoCompressor {
             return UIImage(cgImage: cgImage)
         }
         return nil
+    }
+}
+
+enum ImageCompressor {
+    private static let maxDimension: CGFloat = 1600
+    private static let jpegQuality: CGFloat = 0.65
+    private static let minBytesToCompress = 200 * 1024 // 200 KB
+
+    /// Resizes large photos to at most 1600px on the long edge and re-encodes as compact JPEG
+    /// for lightweight multi-device sync. Preserves animated GIFs, SVGs, and already-tiny assets.
+    static func compress(data: Data, originalExt: String) -> (data: Data, ext: String) {
+        let ext = originalExt.lowercased()
+        if ext == "gif" || ext == "svg" || data.count < minBytesToCompress {
+            return (data, ext)
+        }
+        guard let image = UIImage(data: data) else {
+            return (data, ext)
+        }
+        let targetImage: UIImage
+        let size = image.size
+        let longest = max(size.width, size.height)
+        if longest > maxDimension, longest > 0 {
+            let scale = maxDimension / longest
+            let newSize = CGSize(width: floor(size.width * scale), height: floor(size.height * scale))
+            let format = UIGraphicsImageRendererFormat()
+            format.scale = 1.0
+            let renderer = UIGraphicsImageRenderer(size: newSize, format: format)
+            targetImage = renderer.image { _ in
+                image.draw(in: CGRect(origin: .zero, size: newSize))
+            }
+        } else {
+            targetImage = image
+        }
+        guard let jpeg = targetImage.jpegData(compressionQuality: jpegQuality),
+              jpeg.count < data.count else {
+            return (data, ext)
+        }
+        return (jpeg, "jpg")
     }
 }
