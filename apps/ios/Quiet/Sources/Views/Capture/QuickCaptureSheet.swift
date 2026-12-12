@@ -5,6 +5,9 @@ private struct AttachedCaptureImage: Identifiable {
     let id = UUID()
     let relPath: String
     let thumbnail: UIImage
+    var isVideo: Bool = false
+    var displayName: String = ""
+    var sizeLabel: String = ""
 }
 
 /// Native iOS half-sheet Quick Capture (`docs/DESIGN.md` §7.4).
@@ -214,12 +217,12 @@ struct QuickCaptureSheet: View {
                 }
                 .accessibilityLabel("Add tags")
 
-                PhotosPicker(selection: $selectedPhoto, matching: .images) {
+                PhotosPicker(selection: $selectedPhoto, matching: .any(of: [.images, .videos])) {
                     Image(systemName: "photo")
                         .font(.system(size: 15, weight: .medium))
                         .foregroundStyle(QuietPalette.inkSecondary)
                 }
-                .accessibilityLabel("Attach photo")
+                .accessibilityLabel("Attach photo or video")
 
                 Spacer()
 
@@ -260,6 +263,33 @@ struct QuickCaptureSheet: View {
     }
 
     private func attachPhoto(_ item: PhotosPickerItem) async {
+        let isVideo = item.supportedContentTypes.contains {
+            $0.conforms(to: .movie) || $0.conforms(to: .video)
+        }
+        if isVideo {
+            store.showToast("Compressing video…")
+            do {
+                guard let picked = try await item.loadTransferable(type: PickedMovieFile.self) else { return }
+                defer { try? FileManager.default.removeItem(at: picked.url) }
+                let compressed = try await VideoCompressor.compressToMP4(sourceURL: picked.url)
+                if let uploaded = await store.saveImageAsset(data: compressed.data, ext: "mp4") {
+                    let thumb = compressed.thumbnail ?? UIImage(systemName: "video.fill") ?? UIImage()
+                    attachments.append(
+                        AttachedCaptureImage(
+                            relPath: uploaded.relPath,
+                            thumbnail: thumb,
+                            isVideo: true,
+                            displayName: compressed.filename,
+                            sizeLabel: VideoCompressor.formatByteSize(compressed.byteSize)
+                        )
+                    )
+                    QuietHaptics.lightImpact()
+                }
+            } catch {
+                store.showToast(error.localizedDescription)
+            }
+            return
+        }
         guard let rawData = try? await item.loadTransferable(type: Data.self),
               let uiImage = UIImage(data: rawData)
         else { return }
@@ -274,8 +304,15 @@ struct QuickCaptureSheet: View {
         commitPendingTag()
         var finalBody = bodyText.trimmingCharacters(in: .whitespacesAndNewlines)
         if !attachments.isEmpty {
-            let mdImages = attachments.map { "![](\($0.relPath))" }.joined(separator: "\n\n")
-            finalBody = finalBody.isEmpty ? mdImages : "\(finalBody)\n\n\(mdImages)"
+            let mdMedia = attachments.map { item -> String in
+                if item.isVideo {
+                    let titlePart = item.sizeLabel.isEmpty ? "" : " \"\(item.sizeLabel)\""
+                    let name = item.displayName.isEmpty ? "recording.mp4" : item.displayName
+                    return "[\(name)](\(item.relPath)\(titlePart))"
+                }
+                return "![](\(item.relPath))"
+            }.joined(separator: "\n\n")
+            finalBody = finalBody.isEmpty ? mdMedia : "\(finalBody)\n\n\(mdMedia)"
         }
         guard !finalBody.isEmpty else { return }
 

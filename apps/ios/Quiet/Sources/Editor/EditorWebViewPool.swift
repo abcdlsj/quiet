@@ -153,7 +153,37 @@ private final class WorkspaceAssetSchemeHandler: NSObject, WKURLSchemeHandler {
         case "ico": "image/x-icon"
         case "tif", "tiff": "image/tiff"
         case "pdf": "application/pdf"
+        case "mp4": "video/mp4"
+        case "mov": "video/quicktime"
+        case "m4v": "video/x-m4v"
+        case "webm": "video/webm"
+        case "mp3": "audio/mpeg"
+        case "wav": "audio/wav"
         default: "application/octet-stream"
+        }
+
+        let total = data.count
+        if let rangeHeader = task.request.value(forHTTPHeaderField: "Range"),
+           let (start, end) = Self.parseSingleByteRange(rangeHeader, totalLength: total)
+        {
+            let slice = data.subdata(in: start..<(end + 1))
+            let response = HTTPURLResponse(
+                url: url,
+                statusCode: 206,
+                httpVersion: "HTTP/1.1",
+                headerFields: [
+                    "Content-Type": mime,
+                    "Accept-Ranges": "bytes",
+                    "Content-Range": "bytes \(start)-\(end)/\(total)",
+                    "Content-Length": "\(slice.count)",
+                    "Cache-Control": "public, max-age=31536000, immutable",
+                    "Access-Control-Allow-Origin": "*",
+                ]
+            )!
+            task.didReceive(response)
+            task.didReceive(slice)
+            task.didFinish()
+            return
         }
 
         let response = HTTPURLResponse(
@@ -162,7 +192,8 @@ private final class WorkspaceAssetSchemeHandler: NSObject, WKURLSchemeHandler {
             httpVersion: "HTTP/1.1",
             headerFields: [
                 "Content-Type": mime,
-                "Content-Length": "\(data.count)",
+                "Accept-Ranges": "bytes",
+                "Content-Length": "\(total)",
                 "Cache-Control": "public, max-age=31536000, immutable",
                 "Access-Control-Allow-Origin": "*",
             ]
@@ -170,6 +201,32 @@ private final class WorkspaceAssetSchemeHandler: NSObject, WKURLSchemeHandler {
         task.didReceive(response)
         task.didReceive(data)
         task.didFinish()
+    }
+
+    private static func parseSingleByteRange(_ header: String, totalLength: Int) -> (Int, Int)? {
+        guard totalLength > 0 else { return nil }
+        let trimmed = header.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard trimmed.hasPrefix("bytes=") else { return nil }
+        let spec = String(trimmed.dropFirst("bytes=".count))
+        guard let first = spec.split(separator: ",").first else { return nil }
+        let parts = first.split(separator: "-", maxSplits: 1, omittingEmptySubsequences: false)
+        guard parts.count == 2 else { return nil }
+        let startStr = parts[0].trimmingCharacters(in: .whitespaces)
+        let endStr = parts[1].trimmingCharacters(in: .whitespaces)
+        if startStr.isEmpty {
+            guard let suffix = Int(endStr), suffix > 0 else { return nil }
+            let start = max(0, totalLength - suffix)
+            return (start, totalLength - 1)
+        }
+        guard let start = Int(startStr), start >= 0, start < totalLength else { return nil }
+        let end: Int
+        if endStr.isEmpty {
+            end = totalLength - 1
+        } else {
+            guard let parsed = Int(endStr), parsed >= start else { return nil }
+            end = min(parsed, totalLength - 1)
+        }
+        return (start, end)
     }
 }
 
@@ -205,6 +262,7 @@ final class EditorWebViewPool: NSObject, WKScriptMessageHandler, WKNavigationDel
         config.allowsInlineMediaPlayback = true
         config.setURLSchemeHandler(BundleSchemeHandler(), forURLScheme: "quiet-app")
         config.setURLSchemeHandler(assetHandler, forURLScheme: "quiet-asset")
+        config.allowsInlineMediaPlayback = true
 
         let ucc = WKUserContentController()
         config.userContentController = ucc
@@ -315,6 +373,13 @@ final class EditorWebViewPool: NSObject, WKScriptMessageHandler, WKNavigationDel
 
     func insertImage(canonicalSrc: String, alt: String = "") {
         execCommand("insertImage", arg: ["canonicalSrc": canonicalSrc, "alt": alt])
+    }
+
+    func insertAttachment(canonicalSrc: String, name: String, size: String = "", ext: String = "mp4") {
+        execCommand(
+            "insertAttachment",
+            arg: ["canonicalSrc": canonicalSrc, "name": name, "size": size, "ext": ext]
+        )
     }
 
     func flushSave() {

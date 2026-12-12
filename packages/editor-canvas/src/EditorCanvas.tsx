@@ -554,6 +554,7 @@ export function EditorCanvas({
       QuietImageExtension,
       AttachmentExtension.configure({
         onOpenAttachment: (src, reveal) => onOpenAttachmentRef.current?.(src, reveal),
+        resolveAssetUrl: (src) => resolveAssetUrl(src),
       }),
       ViewBlockExtension.configure({
         onQueryView,

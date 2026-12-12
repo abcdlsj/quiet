@@ -19,6 +19,13 @@ import {
 
 export interface AttachmentOptions {
   onOpenAttachment?: (canonicalSrc: string, reveal?: boolean) => void;
+  resolveAssetUrl?: (canonicalSrc: string) => string;
+}
+
+const INLINE_VIDEO_EXTS = new Set(["mp4", "mov", "m4v", "webm"]);
+
+export function isInlineVideoExt(ext: string): boolean {
+  return INLINE_VIDEO_EXTS.has(ext.toLowerCase());
 }
 
 type AttachmentTone = "gray" | "blue" | "green" | "amber" | "purple" | "rose";
@@ -105,13 +112,79 @@ function AttachmentNodeView({ node, selected, extension, editor }: NodeViewProps
   const size = String(node.attrs.size ?? "").trim();
   const ext = String(node.attrs.ext ?? "").trim() || inferAttachmentExt(name, src);
   const { Icon, tone, badge } = classifyAttachment(ext);
-  const onOpen = (extension.options as AttachmentOptions).onOpenAttachment;
+  const opts = extension.options as AttachmentOptions;
+  const onOpen = opts.onOpenAttachment;
+  const resolvedSrc = src ? (opts.resolveAssetUrl?.(src) ?? src) : "";
+  const isVideo = isInlineVideoExt(ext) && Boolean(resolvedSrc);
   const isReadOnly = !editor.isEditable;
 
   const openFile = (reveal = false) => {
     if (!src || !onOpen) return;
     onOpen(src, reveal);
   };
+
+  if (isVideo) {
+    return (
+      <NodeViewWrapper
+        className={`quiet-attachment-wrap quiet-video-wrap ${selected ? "is-selected" : ""}`}
+        contentEditable={false}
+      >
+        <div className="quiet-video-card" role="group" aria-label={`Video ${name}`}>
+          <video
+            className="quiet-video-player"
+            src={resolvedSrc}
+            controls
+            playsInline
+            preload="metadata"
+          />
+          <div className="quiet-video-footer">
+            <div className="quiet-video-meta">
+              <FileVideo size={14} strokeWidth={1.75} className="quiet-video-icon" aria-hidden="true" />
+              <span className="quiet-video-name" title={name}>
+                {name}
+              </span>
+              <span className="quiet-attachment-dot" aria-hidden="true">·</span>
+              <span className="quiet-attachment-ext">{badge}</span>
+              {size && (
+                <>
+                  <span className="quiet-attachment-dot" aria-hidden="true">·</span>
+                  <span className="tabular-nums">{size}</span>
+                </>
+              )}
+            </div>
+            {onOpen && (
+              <div className="quiet-attachment-actions quiet-video-actions">
+                <button
+                  type="button"
+                  className="quiet-attachment-btn"
+                  title="Reveal in Finder"
+                  aria-label={`Reveal ${name} in Finder`}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    openFile(true);
+                  }}
+                >
+                  <FolderOpen size={14} strokeWidth={1.75} />
+                </button>
+                <button
+                  type="button"
+                  className="quiet-attachment-btn"
+                  title="Open in default player"
+                  aria-label={`Open ${name}`}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    openFile(false);
+                  }}
+                >
+                  <ArrowUpRight size={14} strokeWidth={1.75} />
+                </button>
+              </div>
+            )}
+          </div>
+        </div>
+      </NodeViewWrapper>
+    );
+  }
 
   return (
     <NodeViewWrapper
@@ -201,6 +274,7 @@ export const AttachmentExtension = Node.create<AttachmentOptions>({
   addOptions() {
     return {
       onOpenAttachment: undefined,
+      resolveAssetUrl: undefined,
     };
   },
 

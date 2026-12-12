@@ -34,6 +34,9 @@ use crate::workspace::{classify_rel_path, is_hidden_or_temp, resolve_doc_id, Wor
 
 const INLINE_TEXT_LIMIT: usize = 64 * 1024; // 64 KiB
 const SYNC_CONCURRENCY: usize = 6;
+/// Assets larger than this threshold (e.g. screen recordings / short videos) are fetched
+/// on-demand even on Desktop/CLI eager sync so background sync stays fast and disk-light.
+const DESKTOP_EAGER_ASSET_MAX_BYTES: u64 = 10 * 1024 * 1024; // 10 MiB
 const COMPACT_OP_THRESHOLD: usize = 150;
 const COMPACT_KEEP_RECENT_OPS: usize = 10;
 const TRASH_RETENTION_SECS: u64 = 30 * 24 * 3600;
@@ -886,7 +889,9 @@ fn execute_sync_phases(
                     .entry(rel_path.clone())
                     .or_insert_with(|| meta.clone());
             }
-            if cfg.media_policy == MediaSyncPolicy::Eager {
+            if cfg.media_policy == MediaSyncPolicy::Eager
+                && meta.size <= DESKTOP_EAGER_ASSET_MAX_BYTES
+            {
                 let local_abs = resolve_safe_path(ws.root(), &rel_path)?;
                 let already_cached = local_abs.is_file()
                     && fs::read(&local_abs)

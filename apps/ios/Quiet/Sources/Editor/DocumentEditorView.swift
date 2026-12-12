@@ -113,7 +113,7 @@ struct DocumentEditorView: View {
                 }
             }
         }
-        .photosPicker(isPresented: $showPhotoPicker, selection: $selectedPhotoItem, matching: .images)
+        .photosPicker(isPresented: $showPhotoPicker, selection: $selectedPhotoItem, matching: .any(of: [.images, .videos]))
         .onChange(of: selectedPhotoItem) { _, item in
             guard let item else { return }
             Task {
@@ -259,6 +259,32 @@ struct DocumentEditorView: View {
     }
 
     private func handlePickedPhoto(_ item: PhotosPickerItem) async {
+        let isVideo = item.supportedContentTypes.contains {
+            $0.conforms(to: .movie) || $0.conforms(to: .video)
+        }
+        if isVideo {
+            store.showToast("Compressing video…")
+            do {
+                guard let picked = try await item.loadTransferable(type: PickedMovieFile.self) else {
+                    store.showToast("Unable to read video")
+                    return
+                }
+                defer { try? FileManager.default.removeItem(at: picked.url) }
+                let compressed = try await VideoCompressor.compressToMP4(sourceURL: picked.url)
+                if let uploaded = await store.saveImageAsset(data: compressed.data, ext: "mp4") {
+                    EditorWebViewPool.shared.insertAttachment(
+                        canonicalSrc: uploaded.relPath,
+                        name: compressed.filename,
+                        size: VideoCompressor.formatByteSize(compressed.byteSize),
+                        ext: "mp4"
+                    )
+                    QuietHaptics.success()
+                }
+            } catch {
+                store.showToast(error.localizedDescription)
+            }
+            return
+        }
         guard let rawData = try? await item.loadTransferable(type: Data.self) else { return }
         let ext = item.supportedContentTypes.first?.preferredFilenameExtension ?? "jpg"
         if let uploaded = await store.saveImageAsset(data: rawData, ext: ext) {

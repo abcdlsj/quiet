@@ -413,6 +413,24 @@ export function MobileEditorApp() {
             }
             break;
           }
+          case "insertAttachment": {
+            const att = arg as { canonicalSrc?: string; name?: string; size?: string; ext?: string } | undefined;
+            if (att?.canonicalSrc) {
+              ed.chain()
+                .focus()
+                .insertContent({
+                  type: "attachment",
+                  attrs: {
+                    src: att.canonicalSrc,
+                    name: att.name ?? "video.mp4",
+                    size: att.size ?? "",
+                    ext: att.ext ?? "mp4",
+                  },
+                })
+                .run();
+            }
+            break;
+          }
           default:
             break;
         }

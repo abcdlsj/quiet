@@ -610,25 +610,30 @@ async fn paste_clipboard_files(
                     path.file_name().and_then(|n| n.to_str()).unwrap_or("file")
                 ));
             }
-            let Ok(bytes) = fs::read(&path) else {
-                continue;
-            };
             let name = path
                 .file_name()
                 .and_then(|n| n.to_str())
                 .unwrap_or("attachment")
                 .to_string();
-            let ext = path
+            let orig_ext = path
                 .extension()
                 .and_then(|e| e.to_str())
                 .unwrap_or("bin")
                 .to_ascii_lowercase();
+            let (bytes, ext, final_name) =
+                maybe_compress_video_file(&path, &orig_ext, &name).unwrap_or_else(|| {
+                    let raw = fs::read(&path).unwrap_or_default();
+                    (raw, orig_ext.clone(), name.clone())
+                });
+            if bytes.is_empty() {
+                continue;
+            }
             let uploaded = ws
                 .save_binary_asset(&bytes, &ext)
                 .map_err(|e| e.to_string())?;
             results.push(ClipboardFileAsset {
                 rel_path: uploaded.rel_path,
-                name,
+                name: final_name,
                 byte_size: uploaded.byte_size,
                 is_image: is_image_extension(&ext),
                 ext,
@@ -1644,8 +1649,164 @@ fn mime_for_path(path: &Path) -> &'static str {
         Some("mp3") => "audio/mpeg",
         Some("wav") => "audio/wav",
         Some("mp4") => "video/mp4",
+        Some("mov") => "video/quicktime",
+        Some("m4v") => "video/x-m4v",
+        Some("webm") => "video/webm",
+        Some("mkv") => "video/x-matroska",
         _ => "application/octet-stream",
     }
+}
+
+/// Parses a single HTTP `Range: bytes=start-end` header against `total_len`.
+/// Returns `Some((start, end_inclusive))` when valid, or `None` if malformed / unsatisfiable.
+fn parse_single_byte_range(range_header: &str, total_len: u64) -> Option<(u64, u64)> {
+    if total_len == 0 {
+        return None;
+    }
+    let spec = range_header.trim().strip_prefix("bytes=")?;
+    // Only single-range requests are needed for HTML5 media streaming.
+    let first = spec.split(',').next()?.trim();
+    let (start_str, end_str) = first.split_once('-')?;
+    if start_str.is_empty() {
+        // Suffix range: `bytes=-N`
+        let suffix: u64 = end_str.trim().parse().ok()?;
+        if suffix == 0 {
+            return None;
+        }
+        let start = total_len.saturating_sub(suffix);
+        return Some((start, total_len - 1));
+    }
+    let start: u64 = start_str.trim().parse().ok()?;
+    if start >= total_len {
+        return None;
+    }
+    let end = if end_str.trim().is_empty() {
+        total_len - 1
+    } else {
+        let parsed: u64 = end_str.trim().parse().ok()?;
+        parsed.min(total_len - 1)
+    };
+    if end < start {
+        return None;
+    }
+    Some((start, end))
+}
+
+/// Serves a local asset file with HTTP `Range` (`206 Partial Content`) support so
+/// `<video>` elements in WKWebView / WebView2 can stream and scrub cleanly.
+fn build_asset_response(abs: &Path, range_header: Option<&str>) -> Response<Vec<u8>> {
+    use std::io::{Read, Seek, SeekFrom};
+
+    let Ok(meta) = fs::metadata(abs) else {
+        return Response::builder()
+            .status(StatusCode::NOT_FOUND)
+            .body(Vec::new())
+            .unwrap_or_else(|_| Response::new(Vec::new()));
+    };
+    let total_len = meta.len();
+    let mime = mime_for_path(abs);
+
+    if let Some(range_str) = range_header {
+        let Some((start, end)) = parse_single_byte_range(range_str, total_len) else {
+            return Response::builder()
+                .status(StatusCode::RANGE_NOT_SATISFIABLE)
+                .header(header::CONTENT_RANGE, format!("bytes */{total_len}"))
+                .header(header::ACCEPT_RANGES, "bytes")
+                .body(Vec::new())
+                .unwrap_or_else(|_| Response::new(Vec::new()));
+        };
+        let chunk_len = (end - start + 1) as usize;
+        let mut buf = vec![0u8; chunk_len];
+        let read_ok = fs::File::open(abs)
+            .and_then(|mut f| {
+                f.seek(SeekFrom::Start(start))?;
+                f.read_exact(&mut buf)
+            })
+            .is_ok();
+        if !read_ok {
+            return Response::builder()
+                .status(StatusCode::INTERNAL_SERVER_ERROR)
+                .body(Vec::new())
+                .unwrap_or_else(|_| Response::new(Vec::new()));
+        }
+        return Response::builder()
+            .status(StatusCode::PARTIAL_CONTENT)
+            .header(header::CONTENT_TYPE, mime)
+            .header(header::ACCEPT_RANGES, "bytes")
+            .header(header::CONTENT_LENGTH, chunk_len.to_string())
+            .header(
+                header::CONTENT_RANGE,
+                format!("bytes {start}-{end}/{total_len}"),
+            )
+            .header(header::CACHE_CONTROL, "public, max-age=31536000, immutable")
+            .body(buf)
+            .unwrap_or_else(|_| Response::new(Vec::new()));
+    }
+
+    match fs::read(abs) {
+        Ok(bytes) => Response::builder()
+            .status(StatusCode::OK)
+            .header(header::CONTENT_TYPE, mime)
+            .header(header::ACCEPT_RANGES, "bytes")
+            .header(header::CONTENT_LENGTH, bytes.len().to_string())
+            .header(header::CACHE_CONTROL, "public, max-age=31536000, immutable")
+            .body(bytes)
+            .unwrap_or_else(|_| Response::new(Vec::new())),
+        Err(_) => Response::builder()
+            .status(StatusCode::NOT_FOUND)
+            .body(Vec::new())
+            .unwrap_or_else(|_| Response::new(Vec::new())),
+    }
+}
+
+/// On macOS, transparently transcodes large pasted videos (e.g. Apple `.mov` screen recordings > 4 MB)
+/// to compact H.264 `.mp4` via built-in `avconvert` so notes stay lightweight and cross-platform.
+#[cfg(target_os = "macos")]
+fn maybe_compress_video_file(path: &Path, ext: &str, orig_name: &str) -> Option<(Vec<u8>, String, String)> {
+    const COMPRESS_THRESHOLD: u64 = 4 * 1024 * 1024;
+    if !matches!(ext, "mov" | "mp4" | "m4v") {
+        return None;
+    }
+    let orig_len = fs::metadata(path).ok()?.len();
+    if orig_len < COMPRESS_THRESHOLD && ext == "mp4" {
+        return None;
+    }
+    let tmp_out = std::env::temp_dir().join(format!(
+        "quiet-video-{}-{}.mp4",
+        std::process::id(),
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_nanos())
+            .unwrap_or(0)
+    ));
+    let status = std::process::Command::new("/usr/bin/avconvert")
+        .args(["--preset", "Preset1280x720", "--source"])
+        .arg(path)
+        .arg("--output")
+        .arg(&tmp_out)
+        .arg("--replace")
+        .status()
+        .ok()?;
+    let compressed = if status.success() {
+        fs::read(&tmp_out).ok()
+    } else {
+        None
+    };
+    let _ = fs::remove_file(&tmp_out);
+    let bytes = compressed?;
+    if bytes.is_empty() || (ext == "mp4" && bytes.len() as u64 >= orig_len) {
+        return None;
+    }
+    let stem = Path::new(orig_name)
+        .file_stem()
+        .and_then(|s| s.to_str())
+        .unwrap_or("video");
+    Some((bytes, "mp4".to_string(), format!("{stem}.mp4")))
+}
+
+#[cfg(not(target_os = "macos"))]
+fn maybe_compress_video_file(_path: &Path, _ext: &str, _orig_name: &str) -> Option<(Vec<u8>, String, String)> {
+    None
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -1749,16 +1910,12 @@ pub fn run() {
             let state = ctx.app_handle().state::<AppState>();
             let ws = state.current_workspace();
             let req_path = request.uri().path();
-            match ws.ensure_asset_available(req_path).and_then(|abs| {
-                let bytes = fs::read(&abs)?;
-                Ok((abs, bytes))
-            }) {
-                Ok((abs, bytes)) => Response::builder()
-                    .status(StatusCode::OK)
-                    .header(header::CONTENT_TYPE, mime_for_path(&abs))
-                    .header(header::CACHE_CONTROL, "public, max-age=31536000, immutable")
-                    .body(bytes)
-                    .unwrap_or_else(|_| Response::new(Vec::new())),
+            let range_header = request
+                .headers()
+                .get(header::RANGE)
+                .and_then(|v| v.to_str().ok());
+            match ws.ensure_asset_available(req_path) {
+                Ok(abs) => build_asset_response(&abs, range_header),
                 Err(_) => Response::builder()
                     .status(StatusCode::NOT_FOUND)
                     .body(Vec::new())
