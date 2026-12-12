@@ -10,7 +10,10 @@ TARGET="/Applications/${APP_NAME}.app"
 KEYCHAIN="${HOME}/Library/Keychains/login.keychain-db"
 
 [[ "$(uname -s)" == "Darwin" ]] || { echo "install-macos.sh only runs on macOS" >&2; exit 1; }
-command -v cargo-tauri >/dev/null || { echo "missing tauri CLI: cargo install tauri-cli --version '^2'" >&2; exit 1; }
+# Use the CLI pinned by the project (@tauri-apps/cli) instead of whatever
+# `cargo tauri` happens to be installed: an older cargo CLI rejects newer
+# tauri.conf.json fields such as bundle.windows.nsis.displayLanguageSelector.
+command -v pnpm >/dev/null || { echo "missing pnpm: corepack enable" >&2; exit 1; }
 
 # Resolve a local code-signing identity without committing any identity name.
 # Order: <APP>_SIGN_IDENTITY -> MACOS_SIGN_IDENTITY -> APPLE_SIGNING_IDENTITY ->
@@ -37,7 +40,7 @@ cd "$ROOT_DIR"
 pnpm install --frozen-lockfile
 
 # Bundle with an ad-hoc signature; the final signature is applied explicitly below.
-(cd apps/desktop/src-tauri && APPLE_SIGNING_IDENTITY="-" cargo tauri build --bundles app)
+APPLE_SIGNING_IDENTITY="-" pnpm --filter @quiet/desktop tauri build --bundles app
 
 BUILT="${ROOT_DIR}/target/release/bundle/macos/${APP_NAME}.app"
 [[ -d "$BUILT" ]] || BUILT="${ROOT_DIR}/apps/desktop/src-tauri/target/release/bundle/macos/${APP_NAME}.app"
