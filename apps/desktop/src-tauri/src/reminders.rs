@@ -236,7 +236,18 @@ mod macos_notifications {
                 // Keep the delegate alive for the lifetime of the app (UNUserNotificationCenter holds a weak ref).
                 std::mem::forget(delegate);
 
-                let auth_block = RcBlock::new(|_granted: Bool, _err: *mut AnyObject| {});
+                let auth_block = RcBlock::new(|granted: Bool, err: *mut AnyObject| {
+                    if !err.is_null() {
+                        let desc: Option<Retained<NSString>> =
+                            msg_send![err, localizedDescription];
+                        let msg = desc
+                            .map(|s| s.to_string())
+                            .unwrap_or_else(|| "unknown error".to_string());
+                        eprintln!("[quiet] macOS notification authorization error: {msg}");
+                    } else if !granted.as_bool() {
+                        eprintln!("[quiet] macOS notification authorization not granted");
+                    }
+                });
                 let _: () = msg_send![
                     center,
                     requestAuthorizationWithOptions: AUTH_OPTIONS,
@@ -298,10 +309,20 @@ mod macos_notifications {
                 return false;
             }
 
+            let delivery_block = RcBlock::new(|err: *mut AnyObject| {
+                if !err.is_null() {
+                    let desc: Option<Retained<NSString>> =
+                        msg_send![err, localizedDescription];
+                    let msg = desc
+                        .map(|s| s.to_string())
+                        .unwrap_or_else(|| "unknown error".to_string());
+                    eprintln!("[quiet] macOS notification delivery failed: {msg}");
+                }
+            });
             let _: () = msg_send![
                 center,
                 addNotificationRequest: req,
-                withCompletionHandler: std::ptr::null::<AnyObject>()
+                withCompletionHandler: &*delivery_block
             ];
             true
         }
@@ -334,6 +355,11 @@ fn dispatch_system_notification(item: &ReminderItem) {
         .spawn();
 }
 
+/// Matches `tauri.conf.json` -> `identifier`, which the Windows NSIS installer
+/// also binds to Quiet's Start Menu shortcut as `System.AppUserModel.ID`.
+#[cfg_attr(not(target_os = "windows"), allow(dead_code))]
+const WINDOWS_AUMID: &str = "app.quiet.desktop";
+
 #[cfg_attr(not(target_os = "windows"), allow(dead_code))]
 fn escape_xml_text(s: &str) -> String {
     s.replace('&', "&amp;")
@@ -344,32 +370,44 @@ fn escape_xml_text(s: &str) -> String {
         .replace(['\r', '\n'], " ")
 }
 
+#[cfg_attr(not(target_os = "windows"), allow(dead_code))]
+fn build_windows_toast_script(title: &str, body: &str) -> String {
+    let xml = format!(
+        "<toast><visual><binding template=\"ToastGeneric\"><text>{}</text><text>{}</text></binding></visual></toast>",
+        escape_xml_text(title),
+        escape_xml_text(body),
+    );
+    let ps_xml = xml.replace('\'', "''");
+    format!(
+        "$aumid = '{aumid}'; \
+         $regPath = \"HKCU:\\Software\\Classes\\AppUserModelId\\$aumid\"; \
+         if (-not (Test-Path $regPath)) {{ New-Item -Path $regPath -Force | Out-Null; Set-ItemProperty -Path $regPath -Name 'DisplayName' -Value 'Quiet' -Force }}; \
+         [Windows.UI.Notifications.ToastNotificationManager, Windows.UI.Notifications, ContentType = WindowsRuntime] > $null; \
+         [Windows.Data.Xml.Dom.XmlDocument, Windows.Data.Xml.Dom.XmlDocument, ContentType = WindowsRuntime] > $null; \
+         $xml = New-Object Windows.Data.Xml.Dom.XmlDocument; \
+         $xml.LoadXml('{ps_xml}'); \
+         $toast = [Windows.UI.Notifications.ToastNotification]::new($xml); \
+         [Windows.UI.Notifications.ToastNotificationManager]::CreateToastNotifier($aumid).Show($toast)",
+        aumid = WINDOWS_AUMID,
+        ps_xml = ps_xml,
+    )
+}
+
 #[cfg(target_os = "windows")]
 fn dispatch_system_notification(item: &ReminderItem) {
     use std::os::windows::process::CommandExt;
 
     const CREATE_NO_WINDOW: u32 = 0x0800_0000;
     let (title, body) = format_notification_content(item);
+    let script = build_windows_toast_script(&title, &body);
 
-    let xml = format!(
-        "<toast><visual><binding template=\"ToastGeneric\"><text>{}</text><text>{}</text></binding></visual></toast>",
-        escape_xml_text(&title),
-        escape_xml_text(&body),
-    );
-    let ps_xml = xml.replace('\'', "''");
-    let script = format!(
-        "[Windows.UI.Notifications.ToastNotificationManager, Windows.UI.Notifications, ContentType = WindowsRuntime] > $null; \
-         [Windows.Data.Xml.Dom.XmlDocument, Windows.Data.Xml.Dom.XmlDocument, ContentType = WindowsRuntime] > $null; \
-         $xml = New-Object Windows.Data.Xml.Dom.XmlDocument; \
-         $xml.LoadXml('{ps_xml}'); \
-         $toast = [Windows.UI.Notifications.ToastNotification]::new($xml); \
-         [Windows.UI.Notifications.ToastNotificationManager]::CreateToastNotifier('Quiet').Show($toast)"
-    );
-
-    let _ = std::process::Command::new("powershell")
+    if let Err(err) = std::process::Command::new("powershell")
         .args(["-NoProfile", "-NonInteractive", "-Command", &script])
         .creation_flags(CREATE_NO_WINDOW)
-        .spawn();
+        .spawn()
+    {
+        eprintln!("[quiet] failed to spawn Windows toast notification: {err}");
+    }
 }
 
 #[cfg(not(any(target_os = "macos", target_os = "windows")))]
@@ -430,6 +468,16 @@ mod tests {
             format_notification_content(&plain),
             ("Quiet 项目周报".to_string(), "记得去掉鸿蒙的配置".to_string())
         );
+    }
+
+    #[test]
+    fn windows_toast_script_uses_registered_aumid_and_escapes_payload() {
+        let script = build_windows_toast_script("Quiet A & B", "Check 'it' <now>");
+        assert!(script.contains("$aumid = 'app.quiet.desktop'"));
+        assert!(script.contains("AppUserModelId\\$aumid"));
+        assert!(script.contains("CreateToastNotifier($aumid).Show($toast)"));
+        assert!(script.contains("Quiet A &amp; B"));
+        assert!(script.contains("Check &apos;it&apos; &lt;now&gt;"));
     }
 
     #[cfg(target_os = "macos")]

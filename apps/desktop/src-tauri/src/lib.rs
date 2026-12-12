@@ -1312,14 +1312,22 @@ fn request_open_paths(app: &AppHandle, paths: Vec<String>) {
 }
 
 /// File paths passed on the command line (`Quiet /path/a.md`), made absolute
-/// against the launch cwd. Validation happens later in `resolve_open_path`.
+/// against the given working directory. Validation happens later in `resolve_open_path`.
+fn parse_launch_arg_paths<I, S>(args: I, cwd: &Path) -> Vec<String>
+where
+    I: IntoIterator<Item = S>,
+    S: AsRef<std::ffi::OsStr>,
+{
+    args.into_iter()
+        .skip(1)
+        .filter(|a| !a.as_ref().to_string_lossy().starts_with('-'))
+        .map(|a| cwd.join(a.as_ref()).to_string_lossy().into_owned())
+        .collect()
+}
+
 fn launch_arg_paths() -> Vec<String> {
     let cwd = std::env::current_dir().unwrap_or_default();
-    std::env::args_os()
-        .skip(1)
-        .filter(|a| !a.to_string_lossy().starts_with('-'))
-        .map(|a| cwd.join(a).to_string_lossy().into_owned())
-        .collect()
+    parse_launch_arg_paths(std::env::args_os(), &cwd)
 }
 
 fn expand_tilde(path: &str) -> PathBuf {
@@ -1702,7 +1710,26 @@ pub fn run() {
         }
     };
 
-    tauri::Builder::default()
+    let mut builder = tauri::Builder::default();
+    // Enforce single-instance on desktop so launching Quiet or opening a Markdown file
+    // from Explorer/CLI focuses the running window and forwards file paths instead of
+    // spawning a second process competing on SQLite and watchers. Skip in headless
+    // bench/verify runs so automated runs never collide with a user's live session.
+    if std::env::var_os("QUIET_BENCH_REPORT").is_none()
+        && std::env::var_os("QUIET_VERIFY_DIR").is_none()
+    {
+        builder = builder.plugin(tauri_plugin_single_instance::init(|app, args, cwd| {
+            let base = PathBuf::from(&cwd);
+            let paths = parse_launch_arg_paths(args, &base);
+            if !paths.is_empty() {
+                request_open_paths(app, paths);
+            } else {
+                bring_main_window_to_front(app);
+            }
+        }));
+    }
+
+    builder
         // Cmd/Ctrl+click on editor links; `capabilities/default.json` limits
         // the scope to http(s) and mailto URLs.
         .plugin(tauri_plugin_opener::init())
@@ -1918,7 +1945,9 @@ pub fn run() {
 
 #[cfg(test)]
 mod tests {
-    use super::encode_rgba_to_png;
+    use std::path::Path;
+
+    use super::{encode_rgba_to_png, parse_launch_arg_paths};
 
     #[test]
     fn encode_rgba_to_png_produces_valid_png_signature_and_rejects_bad_size() {
@@ -1928,5 +1957,18 @@ mod tests {
 
         assert!(encode_rgba_to_png(&[], 0, 1).is_err());
         assert!(encode_rgba_to_png(&[0u8; 3], 1, 1).is_err());
+    }
+
+    #[test]
+    fn parse_launch_arg_paths_skips_binary_and_flags_and_resolves_relative_paths() {
+        let args = ["quiet", "--debug", "notes/today.md", "-v", "/abs/doc.md"];
+        let paths = parse_launch_arg_paths(args, Path::new("/tmp/ws"));
+        assert_eq!(
+            paths,
+            vec![
+                "/tmp/ws/notes/today.md".to_string(),
+                "/abs/doc.md".to_string()
+            ]
+        );
     }
 }
