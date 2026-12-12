@@ -168,6 +168,7 @@ export function EditorCanvas({
   resolveAssetUrl = defaultResolveAssetUrl,
   onTypingActivity,
   onBlur,
+  onCompositionChange,
   onOpenLink,
   onOpenInternalLink,
   onSubmitShortcut,
@@ -209,10 +210,12 @@ export function EditorCanvas({
   const onChangeRef = useRef(onChange);
   const onSaveRef = useRef(onSave);
   const onBlurRef = useRef(onBlur);
+  const onCompositionChangeRef = useRef(onCompositionChange);
   if (lastSyncedDocIdRef.current === documentId) {
     onChangeRef.current = onChange;
     onSaveRef.current = onSave;
     onBlurRef.current = onBlur;
+    onCompositionChangeRef.current = onCompositionChange;
   }
   const onUploadImageRef = useRef(onUploadImage);
   onUploadImageRef.current = onUploadImage;
@@ -581,6 +584,7 @@ export function EditorCanvas({
       handleDOMEvents: {
         compositionstart: () => {
           imeController.onCompositionStart();
+          onCompositionChangeRef.current?.(true);
           return false;
         },
         compositionend: (view) => {
@@ -590,7 +594,9 @@ export function EditorCanvas({
             const ed = editorRef.current;
             if (!ed || ed.isDestroyed || lastSyncedDocIdRef.current !== originDocId) return;
             const latestMd = serializeFullMarkdown(ed);
+            onChangeRef.current?.(latestMd);
             imeController.onCompositionEnd(latestMd);
+            onCompositionChangeRef.current?.(false);
             void view;
           });
           return false;
@@ -831,6 +837,8 @@ export function EditorCanvas({
       onChangeRef.current = onChange;
       onSaveRef.current = onSave;
       onBlurRef.current = onBlur;
+      onCompositionChangeRef.current = onCompositionChange;
+      onCompositionChangeRef.current?.(false);
       lastSyncedMarkdownRef.current = markdown;
       lastSyncedHideLeadingHeadingRef.current = hideLeadingHeading;
 

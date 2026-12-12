@@ -26,6 +26,7 @@ import {
   uploadWorkspaceAsset,
 } from "../utils/clipboardImage";
 import { openLink } from "../utils/links";
+import { runAfterPointerUp } from "../utils/deferBlur";
 import type { DocumentRecord, MonthBucket, ReviewMode } from "../types";
 import {
   badgeColorForTag,
@@ -129,8 +130,12 @@ export function StreamTimeline({
   const captureExpandedRef = useRef(captureExpanded);
   captureExpandedRef.current = captureExpanded;
   const [captureSessionId, setCaptureSessionId] = useState(0);
+  const [initialInlineMarkdown, setInitialInlineMarkdown] = useState(
+    () => initialInlineDraft?.body ?? ""
+  );
   const [draft, setDraft] = useState(() => initialInlineDraft?.body ?? "");
   const draftRef = useRef(draft);
+  const [captureComposing, setCaptureComposing] = useState(false);
   const [titleDraft, setTitleDraft] = useState(() => initialInlineDraft?.title ?? "");
   const titleDraftRef = useRef(titleDraft);
   const [submitting, setSubmitting] = useState(false);
@@ -140,7 +145,9 @@ export function StreamTimeline({
     if (initialInlineDraft.expanded) setCaptureExpanded(true);
     if (initialInlineDraft.body) {
       draftRef.current = initialInlineDraft.body;
+      setInitialInlineMarkdown(initialInlineDraft.body);
       setDraft(initialInlineDraft.body);
+      setCaptureComposing(false);
       setCaptureSessionId((n) => n + 1);
     }
     if (initialInlineDraft.title) {
@@ -363,16 +370,25 @@ export function StreamTimeline({
   );
 
   const handleInlineSubmit = async (overrideMarkdown?: string) => {
-    const trimmed = (overrideMarkdown ?? draftRef.current).trim();
-    if (!trimmed || submitting) return;
+    if (submitting) return;
+    if (overrideMarkdown === undefined) {
+      // Allow blur-triggered IME compositionend microtask to commit into ProseMirror first.
+      await Promise.resolve();
+    }
+    const liveMd =
+      overrideMarkdown ?? inlineCaptureHandleRef.current?.getMarkdown() ?? draftRef.current;
+    const trimmed = liveMd.trim();
+    if (!trimmed) return;
     setSubmitting(true);
     try {
       const cleanTitle = titleDraftRef.current.trim() || undefined;
       await onAddEntry(trimmed, [], cleanTitle);
       draftRef.current = "";
       titleDraftRef.current = "";
+      setInitialInlineMarkdown("");
       setDraft("");
       setTitleDraft("");
+      setCaptureComposing(false);
       setCaptureSessionId((n) => n + 1);
       setCaptureExpanded(false);
       scrollRef.current?.scrollTo({ top: 0, behavior: "smooth" });
@@ -526,7 +542,7 @@ export function StreamTimeline({
                   <div className="inline-capture-editor">
                     <EditorCanvas
                       documentId={`inline-capture-${captureSessionId}`}
-                      markdown={draft}
+                      markdown={initialInlineMarkdown}
                       compact
                       autoFocus
                       dateFormat={dateFormat}
@@ -536,6 +552,7 @@ export function StreamTimeline({
                         draftRef.current = nextMd;
                         setDraft(nextMd);
                       }}
+                      onCompositionChange={setCaptureComposing}
                       onHandleReady={(h) => {
                         inlineCaptureHandleRef.current = h;
                       }}
@@ -587,7 +604,7 @@ export function StreamTimeline({
                       <button
                         type="button"
                         className="btn-primary"
-                        disabled={!draft.trim() || submitting}
+                        disabled={(!draft.trim() && !captureComposing) || submitting}
                         onClick={() => void handleInlineSubmit()}
                       >
                         {submitting ? t.common.saving : t.stream.captureShortcut}
@@ -691,15 +708,18 @@ export function StreamTimeline({
                             })
                           }
                           onBlur={() => {
-                            const nextMs = parseWithPattern(
-                              editingTime.draft,
-                              dateFormat,
-                              record.created_ms
-                            );
-                            setEditingTime(null);
-                            if (nextMs !== null && nextMs !== record.created_ms) {
-                              void onUpdateTimestamp(record.id, nextMs);
-                            }
+                            const draftSnapshot = editingTime.draft;
+                            runAfterPointerUp(() => {
+                              const nextMs = parseWithPattern(
+                                draftSnapshot,
+                                dateFormat,
+                                record.created_ms
+                              );
+                              setEditingTime(null);
+                              if (nextMs !== null && nextMs !== record.created_ms) {
+                                void onUpdateTimestamp(record.id, nextMs);
+                              }
+                            });
                           }}
                           onKeyDown={(e) => {
                             if (e.key === "Enter") {
@@ -835,7 +855,7 @@ export function StreamTimeline({
                           onReadClipboardFiles={readNativeClipboardFiles}
                           onOpenAttachment={openWorkspaceAttachment}
                           resolveAssetUrl={resolveDesktopAssetUrl}
-                          onBlur={() => setEditingId(null)}
+                          onBlur={() => runAfterPointerUp(() => setEditingId(null))}
                           onOpenLink={openLink}
                           onOpenInternalLink={
                             onOpenInternalLink

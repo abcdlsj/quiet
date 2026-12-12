@@ -56,6 +56,7 @@ export function QuickCaptureModal({
   const editorHandleRef = useRef<EditorCanvasHandle | null>(null);
   const dateFormat = useDateFormat();
   const [initialMarkdown, setInitialMarkdown] = useState("");
+  const [composing, setComposing] = useState(false);
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
@@ -67,6 +68,7 @@ export function QuickCaptureModal({
       setInitialMarkdown(restoredDraft.body);
       setTitle(restoredDraft.title);
       setTagsText(restoredDraft.tags);
+      setComposing(false);
       setSessionId((n) => n + 1);
       onConsumeRestoredDraft?.();
       return;
@@ -77,6 +79,7 @@ export function QuickCaptureModal({
     setInitialMarkdown("");
     setTitle("");
     setTagsText("");
+    setComposing(false);
     setSessionId((n) => n + 1);
   }, [onConsumeRestoredDraft, open, restoredDraft]);
 
@@ -111,8 +114,15 @@ export function QuickCaptureModal({
   if (presence === "unmounted") return null;
 
   const submit = async (overrideMarkdown?: string) => {
-    const trimmed = (overrideMarkdown ?? contentRef.current).trim();
-    if (!trimmed || saving) return;
+    if (saving) return;
+    if (overrideMarkdown === undefined) {
+      // Allow blur-triggered IME compositionend microtask to commit into ProseMirror first.
+      await Promise.resolve();
+    }
+    const liveMd =
+      overrideMarkdown ?? editorHandleRef.current?.getMarkdown() ?? contentRef.current;
+    const trimmed = liveMd.trim();
+    if (!trimmed) return;
     setSaving(true);
     try {
       const tags = tagsText
@@ -151,6 +161,7 @@ export function QuickCaptureModal({
               contentRef.current = nextMd;
               setContent(nextMd);
             }}
+            onCompositionChange={setComposing}
             onHandleReady={(h) => {
               editorHandleRef.current = h;
             }}
@@ -221,7 +232,7 @@ export function QuickCaptureModal({
             <button
               type="button"
               className="btn-primary"
-              disabled={!content.trim() || saving}
+              disabled={(!content.trim() && !composing) || saving}
               onClick={() => void submit()}
             >
               {saving ? t.common.saving : t.stream.captureShortcut}

@@ -135,6 +135,8 @@ export interface EditorCanvasProps {
   onTypingActivity?: () => void;
   /** Optional callback invoked when editor loses focus after flushing pending saves. */
   onBlur?: () => void;
+  /** Optional callback invoked when IME composition starts or ends. */
+  onCompositionChange?: (composing: boolean) => void;
   /**
    * Opens a link externally (system browser / mail client). Called on
    * Cmd+click (macOS) or Ctrl+click with an already-filtered http(s) or mailto

@@ -18,6 +18,7 @@ import { ICON_SM, ICON_STROKE } from "../ui/icons";
 import { formatWithPattern, parseWithPattern, useDateFormat } from "../settings/dateFormat";
 import { useMetadataVisibility } from "../settings/metadataVisibility";
 import { badgeColorForTag, formatCount, formatTimestamp } from "../utils/format";
+import { runAfterPointerUp } from "../utils/deferBlur";
 import {
   buildPageProperties,
   filterVisibleProperties,
@@ -105,7 +106,7 @@ function EditableDateValue({
           setDraft(e.target.value);
           if (invalid) setInvalid(false);
         }}
-        onBlur={() => tryCommit(false)}
+        onBlur={() => runAfterPointerUp(() => tryCommit(false))}
         onKeyDown={(e) => {
           if (e.key === "Enter") {
             e.preventDefault();
