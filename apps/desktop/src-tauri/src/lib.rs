@@ -2192,12 +2192,15 @@ mod tests {
     #[test]
     fn parse_launch_arg_paths_skips_binary_and_flags_and_resolves_relative_paths() {
         let args = ["quiet", "--debug", "notes/today.md", "-v", "/abs/doc.md"];
-        let paths = parse_launch_arg_paths(args, Path::new("/tmp/ws"));
+        let cwd = Path::new("/tmp/ws");
+        let paths = parse_launch_arg_paths(args, cwd);
+        // Compare as PathBufs: joining uses the platform separator, so a Windows
+        // run yields "\\tmp\\ws\\notes\\today.md" rather than a POSIX path.
         assert_eq!(
             paths,
             vec![
-                "/tmp/ws/notes/today.md".to_string(),
-                "/abs/doc.md".to_string()
+                cwd.join("notes/today.md").to_string_lossy().into_owned(),
+                Path::new("/abs/doc.md").to_string_lossy().into_owned()
             ]
         );
     }
