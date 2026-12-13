@@ -118,7 +118,18 @@ function AttachmentNodeView({ node, selected, extension, editor }: NodeViewProps
   const isVideo = isInlineVideoExt(ext) && Boolean(resolvedSrc);
   const isReadOnly = !editor.isEditable;
 
+  const blurEditor = () => {
+    if (editor.isFocused) {
+      editor.commands.blur();
+    }
+    const active = document.activeElement as HTMLElement | null;
+    if (active && active.isContentEditable) {
+      active.blur();
+    }
+  };
+
   const openFile = (reveal = false) => {
+    blurEditor();
     if (!src || !onOpen) return;
     onOpen(src, reveal);
   };
@@ -136,8 +147,11 @@ function AttachmentNodeView({ node, selected, extension, editor }: NodeViewProps
             controls
             playsInline
             preload="metadata"
+            onPointerDown={blurEditor}
+            onTouchStart={blurEditor}
+            onPlay={blurEditor}
           />
-          <div className="quiet-video-footer">
+          <div className="quiet-video-footer" onMouseDown={(e) => e.preventDefault()}>
             <div className="quiet-video-meta">
               <FileVideo size={14} strokeWidth={1.75} className="quiet-video-icon" aria-hidden="true" />
               <span className="quiet-video-name" title={name}>
@@ -159,6 +173,7 @@ function AttachmentNodeView({ node, selected, extension, editor }: NodeViewProps
                   className="quiet-attachment-btn"
                   title="Reveal in Finder"
                   aria-label={`Reveal ${name} in Finder`}
+                  onMouseDown={(e) => e.preventDefault()}
                   onClick={(e) => {
                     e.stopPropagation();
                     openFile(true);
@@ -171,6 +186,7 @@ function AttachmentNodeView({ node, selected, extension, editor }: NodeViewProps
                   className="quiet-attachment-btn"
                   title="Open in default player"
                   aria-label={`Open ${name}`}
+                  onMouseDown={(e) => e.preventDefault()}
                   onClick={(e) => {
                     e.stopPropagation();
                     openFile(false);
@@ -196,7 +212,9 @@ function AttachmentNodeView({ node, selected, extension, editor }: NodeViewProps
         data-tone={tone}
         role="group"
         aria-label={`Attachment ${name}`}
+        onMouseDown={(e) => e.preventDefault()}
         onClick={() => {
+          blurEditor();
           if (isReadOnly) openFile(false);
         }}
         onDoubleClick={() => openFile(false)}
@@ -312,6 +330,8 @@ export const AttachmentExtension = Node.create<AttachmentOptions>({
   },
 
   addNodeView() {
-    return ReactNodeViewRenderer(AttachmentNodeView);
+    return ReactNodeViewRenderer(AttachmentNodeView, {
+      stopEvent: () => true,
+    });
   },
 });

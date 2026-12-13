@@ -1,4 +1,5 @@
 import Foundation
+import Network
 import SwiftUI
 import UIKit
 
@@ -37,8 +38,16 @@ final class QuietStore {
     private var activeWorkspaceURL: URL?
     private var pendingSyncAfterCurrent = false
     private var pendingSyncBackgroundProtected = false
+    private var hasUnpushedLocalChanges = false
+    private var syncRetryAttempts = 0
+    private var syncRetryTask: Task<Void, Never>?
     private var debouncedSyncTask: Task<Void, Never>?
     private var foregroundPollTask: Task<Void, Never>?
+    private var backgroundTaskId: UIBackgroundTaskIdentifier = .invalid
+    private var pathMonitor: NWPathMonitor?
+    private let pathMonitorQueue = DispatchQueue(label: "quiet.ios.network-monitor", qos: .utility)
+    private var lastNetworkSatisfied: Bool?
+    private var lastSyncCompletedAt: Date = .distantPast
 
     // Stream (Thread) state
     private(set) var streamItems: [DocumentRecord] = []
@@ -146,6 +155,7 @@ final class QuietStore {
             await refreshSyncStatus()
 
             // Run a non-blocking incremental pull right after first paint when R2/S3 sync is configured.
+            startNetworkMonitorIfNeeded()
             Task { [weak self] in
                 await self?.syncIfConfigured(backgroundProtected: false, silent: true)
             }
@@ -170,8 +180,12 @@ final class QuietStore {
         let hadPendingDebouncedEdit = debouncedSyncTask != nil
         debouncedSyncTask?.cancel()
         debouncedSyncTask = nil
+        syncRetryTask?.cancel()
+        syncRetryTask = nil
         EditorWebViewPool.shared.flushSave()
-        // Always flush local changes to R2 under an iOS background task when leaving foreground.
+        // Acquire the iOS background task synchronously BEFORE returning from scene background
+        // so iOS never suspends the process while an upload is queued or in flight.
+        ensureBackgroundTask(named: "QuietBackgroundFlush")
         Task { [weak self] in
             if hadPendingDebouncedEdit {
                 // Give the WebView JS bridge a brief moment to deliver `flushSave` to disk first.
@@ -182,9 +196,10 @@ final class QuietStore {
     }
 
     func flushPendingSyncIfNeeded() {
-        guard debouncedSyncTask != nil else { return }
+        guard debouncedSyncTask != nil || hasUnpushedLocalChanges else { return }
         debouncedSyncTask?.cancel()
         debouncedSyncTask = nil
+        ensureBackgroundTask(named: "QuietFlushPendingSync")
         Task { [weak self] in
             try? await Task.sleep(for: .milliseconds(120))
             await self?.syncIfConfigured(backgroundProtected: true, silent: true)
@@ -196,11 +211,64 @@ final class QuietStore {
         await syncIfConfigured(backgroundProtected: false, silent: true)
     }
 
+    private func startNetworkMonitorIfNeeded() {
+        guard pathMonitor == nil else { return }
+        let monitor = NWPathMonitor()
+        monitor.pathUpdateHandler = { [weak self] path in
+            let satisfied = path.status == .satisfied
+            Task { @MainActor [weak self] in
+                guard let self else { return }
+                let previous = self.lastNetworkSatisfied
+                self.lastNetworkSatisfied = satisfied
+                if satisfied && (previous == false || self.hasUnpushedLocalChanges || Date().timeIntervalSince(self.lastSyncCompletedAt) > 15) {
+                    self.syncRetryTask?.cancel()
+                    self.syncRetryTask = nil
+                    self.syncRetryAttempts = 0
+                    await self.syncIfConfigured(backgroundProtected: self.hasUnpushedLocalChanges, silent: true)
+                }
+            }
+        }
+        monitor.start(queue: pathMonitorQueue)
+        pathMonitor = monitor
+    }
+
+    private func ensureBackgroundTask(named name: String) {
+        guard backgroundTaskId == .invalid else { return }
+        var id: UIBackgroundTaskIdentifier = .invalid
+        id = UIApplication.shared.beginBackgroundTask(withName: name) { [weak self] in
+            Task { @MainActor [weak self] in
+                self?.endBackgroundTaskIfNeeded()
+            }
+        }
+        backgroundTaskId = id
+    }
+
+    private func endBackgroundTaskIfNeeded() {
+        guard backgroundTaskId != .invalid else { return }
+        let id = backgroundTaskId
+        backgroundTaskId = .invalid
+        UIApplication.shared.endBackgroundTask(id)
+    }
+
+    private func scheduleRetryIfNeeded() {
+        guard hasUnpushedLocalChanges, syncRetryAttempts < 4 else { return }
+        let delays: [Double] = [2, 5, 15, 30]
+        let delay = delays[min(syncRetryAttempts, delays.count - 1)]
+        syncRetryAttempts += 1
+        syncRetryTask?.cancel()
+        syncRetryTask = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(delay))
+            guard !Task.isCancelled, let self else { return }
+            self.syncRetryTask = nil
+            await self.syncIfConfigured(backgroundProtected: true, silent: true)
+        }
+    }
+
     private func startForegroundSyncPolling() {
         foregroundPollTask?.cancel()
         foregroundPollTask = Task { [weak self] in
             while !Task.isCancelled {
-                let interval = await self?.resolvedPollIntervalSeconds() ?? 60
+                let interval = await self?.resolvedPollIntervalSeconds() ?? 15
                 try? await Task.sleep(for: .seconds(interval))
                 guard !Task.isCancelled, let self else { break }
                 await self.syncIfConfigured(backgroundProtected: false, silent: true)
@@ -214,14 +282,18 @@ final class QuietStore {
     }
 
     private func resolvedPollIntervalSeconds() async -> UInt64 {
+        // Active foreground polling stays crisp (15s default, down to 10s if configured)
+        // and stops completely on background to keep battery impact minimal.
         if let client, let cfg = try? await client.syncConfig() {
-            return min(600, max(30, cfg.pollIntervalSecs))
+            return min(15, max(10, cfg.pollIntervalSecs))
         }
-        return 60
+        return 15
     }
 
     /// Coalesces rapid editor autosaves (380ms debounce) into a single R2 upload after a brief pause.
-    func scheduleDebouncedSync(delaySeconds: Double = 2.5, backgroundProtected: Bool = true) {
+    func scheduleDebouncedSync(delaySeconds: Double = 1.5, backgroundProtected: Bool = true) {
+        hasUnpushedLocalChanges = true
+        syncRetryAttempts = 0
         debouncedSyncTask?.cancel()
         debouncedSyncTask = Task { [weak self] in
             try? await Task.sleep(for: .milliseconds(Int(delaySeconds * 1000)))
@@ -232,8 +304,15 @@ final class QuietStore {
     }
 
     private func triggerImmediateMutationSync() {
+        hasUnpushedLocalChanges = true
+        syncRetryAttempts = 0
+        syncRetryTask?.cancel()
+        syncRetryTask = nil
         debouncedSyncTask?.cancel()
         debouncedSyncTask = nil
+        // Acquire background protection synchronously so locking the phone right after
+        // tapping Save never suspends a queued or in-flight upload.
+        ensureBackgroundTask(named: "QuietQuickCaptureSync")
         Task { [weak self] in
             await self?.syncIfConfigured(backgroundProtected: true, silent: true)
         }
@@ -249,29 +328,28 @@ final class QuietStore {
     func syncNow(compact: Bool = false, forceRefresh: Bool = false) async {
         guard let client else { return }
         if isSyncing {
+            ensureBackgroundTask(named: "QuietSync")
             pendingSyncAfterCurrent = true
             pendingSyncBackgroundProtected = true
             return
         }
         isSyncing = true
         syncCycleCount += 1
-        defer { isSyncing = false }
-
-        var bgTaskId: UIBackgroundTaskIdentifier = .invalid
-        bgTaskId = UIApplication.shared.beginBackgroundTask(withName: "QuietSync") {
-            if bgTaskId != .invalid {
-                UIApplication.shared.endBackgroundTask(bgTaskId)
-                bgTaskId = .invalid
-            }
-        }
+        ensureBackgroundTask(named: "QuietSync")
         defer {
-            if bgTaskId != .invalid {
-                UIApplication.shared.endBackgroundTask(bgTaskId)
+            isSyncing = false
+            if !pendingSyncAfterCurrent {
+                endBackgroundTaskIfNeeded()
             }
         }
 
         do {
             let report = try await client.syncNow(dryRun: false, compact: compact)
+            lastSyncCompletedAt = Date()
+            syncRetryAttempts = 0
+            if !pendingSyncAfterCurrent {
+                hasUnpushedLocalChanges = false
+            }
             await refreshSyncStatus()
             if forceRefresh || report.pulledFiles > 0 || report.pulledDeletes > 0 || report.autoMerged > 0 || !report.conflicts.isEmpty {
                 await refreshAll()
@@ -303,16 +381,23 @@ final class QuietStore {
     func syncIfConfigured(backgroundProtected: Bool, silent: Bool) async {
         guard let client else { return }
         if isSyncing {
+            if backgroundProtected {
+                ensureBackgroundTask(named: "QuietQueuedSync")
+            }
             // Queue a follow-up sync instead of dropping edits made while a sync is already in flight.
             pendingSyncAfterCurrent = true
             pendingSyncBackgroundProtected = pendingSyncBackgroundProtected || backgroundProtected
             return
         }
         guard let status = try? await client.syncStatus(), status.configured, status.enabled else {
+            endBackgroundTaskIfNeeded()
             return
         }
         isSyncing = true
-        defer { isSyncing = false }
+        defer {
+            isSyncing = false
+            endBackgroundTaskIfNeeded()
+        }
 
         var nextProtected = backgroundProtected
         var firstPass = true
@@ -326,18 +411,17 @@ final class QuietStore {
             firstPass = false
             syncCycleCount += 1
 
-            var bgTaskId: UIBackgroundTaskIdentifier = .invalid
-            if nextProtected {
-                bgTaskId = UIApplication.shared.beginBackgroundTask(withName: "QuietQuickCaptureSync") {
-                    if bgTaskId != .invalid {
-                        UIApplication.shared.endBackgroundTask(bgTaskId)
-                        bgTaskId = .invalid
-                    }
-                }
+            if nextProtected || hasUnpushedLocalChanges {
+                ensureBackgroundTask(named: "QuietQuickCaptureSync")
             }
 
             do {
                 let report = try await client.syncNow(dryRun: false, compact: false)
+                lastSyncCompletedAt = Date()
+                syncRetryAttempts = 0
+                if !pendingSyncAfterCurrent {
+                    hasUnpushedLocalChanges = false
+                }
                 await refreshSyncStatus()
                 if report.pulledFiles > 0 || report.pulledDeletes > 0 || report.autoMerged > 0 || !report.conflicts.isEmpty {
                     await refreshAll()
@@ -352,17 +436,12 @@ final class QuietStore {
                 if !silent {
                     showToast("Sync error: \(error.localizedDescription)")
                 }
-                if bgTaskId != .invalid {
-                    UIApplication.shared.endBackgroundTask(bgTaskId)
-                }
-                // Stop retry loop on transport/network error so we don't tight-loop while offline.
+                // Stop tight-looping on transport/network error, but schedule exponential
+                // backoff retry if local changes still need to be uploaded.
                 pendingSyncAfterCurrent = false
                 pendingSyncBackgroundProtected = false
+                scheduleRetryIfNeeded()
                 break
-            }
-
-            if bgTaskId != .invalid {
-                UIApplication.shared.endBackgroundTask(bgTaskId)
             }
         }
     }

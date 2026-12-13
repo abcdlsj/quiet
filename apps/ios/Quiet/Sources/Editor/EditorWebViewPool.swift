@@ -148,6 +148,7 @@ private final class WorkspaceAssetSchemeHandler: NSObject, WKURLSchemeHandler {
         case "gif": "image/gif"
         case "svg": "image/svg+xml"
         case "heic": "image/heic"
+        case "heif": "image/heif"
         case "avif": "image/avif"
         case "bmp": "image/bmp"
         case "ico": "image/x-icon"

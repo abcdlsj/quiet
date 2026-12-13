@@ -465,6 +465,13 @@ async fn upload_image_asset(
         .unwrap_or("png")
         .to_string();
 
+    let preserve_original = request
+        .headers()
+        .get("x-quiet-original")
+        .and_then(|v| v.to_str().ok())
+        .map(|v| matches!(v.trim(), "1" | "true" | "TRUE"))
+        .unwrap_or(false);
+
     let bytes = match request.body() {
         InvokeBody::Raw(raw) => raw.clone(),
         InvokeBody::Json(_) => {
@@ -474,8 +481,11 @@ async fn upload_image_asset(
 
     let ws = state.current_workspace();
     tauri::async_runtime::spawn_blocking(move || {
-        let (final_bytes, final_ext) =
-            maybe_compress_image_bytes(&bytes, &ext).unwrap_or((bytes, ext));
+        let (final_bytes, final_ext) = if preserve_original {
+            (bytes, ext)
+        } else {
+            maybe_compress_image_bytes(&bytes, &ext).unwrap_or((bytes, ext))
+        };
         ws.save_binary_asset(&final_bytes, &final_ext)
             .map_err(|e| e.to_string())
     })
@@ -516,7 +526,7 @@ fn encode_rgba_to_png(rgba: &[u8], width: u32, height: u32) -> Result<Vec<u8>, S
 fn is_image_extension(ext: &str) -> bool {
     matches!(
         ext.to_ascii_lowercase().as_str(),
-        "png" | "jpg" | "jpeg" | "webp" | "gif" | "svg" | "avif" | "bmp" | "tif" | "tiff" | "ico"
+        "png" | "jpg" | "jpeg" | "webp" | "gif" | "svg" | "avif" | "heic" | "heif" | "bmp" | "tif" | "tiff" | "ico"
     )
 }
 
@@ -590,8 +600,10 @@ fn read_clipboard_file_paths() -> Vec<PathBuf> {
 #[tauri::command]
 async fn paste_clipboard_files(
     state: State<'_, AppState>,
+    preserve_original: Option<bool>,
 ) -> Result<Vec<ClipboardFileAsset>, String> {
     let ws = state.current_workspace();
+    let keep_original = preserve_original.unwrap_or(false);
     tauri::async_runtime::spawn_blocking(move || {
         #[cfg(target_os = "macos")]
         let paths = read_macos_clipboard_file_paths();
@@ -625,7 +637,7 @@ async fn paste_clipboard_files(
             let (bytes, ext, final_name) =
                 maybe_compress_video_file(&path, &orig_ext, &name).unwrap_or_else(|| {
                     let raw = fs::read(&path).unwrap_or_default();
-                    if is_image_extension(&orig_ext) {
+                    if !keep_original && is_image_extension(&orig_ext) {
                         if let Some((compressed, new_ext)) =
                             maybe_compress_image_bytes(&raw, &orig_ext)
                         {
@@ -1482,9 +1494,11 @@ async fn run_sync_now(
     options: Option<SyncOptions>,
 ) -> Result<SyncReport, String> {
     let ws = state.current_workspace();
+    let sync_busy = Arc::clone(&state.auto_sync_busy);
     let opts = options.unwrap_or_default();
     let emit_app = app.clone();
     let report = tauri::async_runtime::spawn_blocking(move || {
+        let _busy = sync_busy.lock().ok();
         let on_progress = |p: quiet_core::SyncProgress| {
             let _ = emit_app.emit("sync-progress", p);
         };
@@ -1651,6 +1665,8 @@ fn mime_for_path(path: &Path) -> &'static str {
         Some("gif") => "image/gif",
         Some("svg") => "image/svg+xml",
         Some("avif") => "image/avif",
+        Some("heic") => "image/heic",
+        Some("heif") => "image/heif",
         Some("bmp") => "image/bmp",
         Some("ico") => "image/x-icon",
         Some("tiff" | "tif") => "image/tiff",

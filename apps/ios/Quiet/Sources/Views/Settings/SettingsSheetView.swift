@@ -104,6 +104,18 @@ struct SettingsSheetView: View {
                         }
                     }
                     .tint(QuietPalette.toggleOn)
+
+                    Toggle(isOn: $settings.uploadOriginalImages) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("Upload Original Photos")
+                                .font(.system(size: 14, weight: .medium))
+                                .foregroundStyle(QuietPalette.inkPrimary)
+                            Text("Keep full resolution and quality when uploading photos instead of compressing.")
+                                .font(.system(size: 12))
+                                .foregroundStyle(QuietPalette.inkSecondary)
+                        }
+                    }
+                    .tint(QuietPalette.toggleOn)
                 } header: {
                     sectionHeader("Appearance")
                 }

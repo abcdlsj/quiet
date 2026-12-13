@@ -1,4 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
+import { loadUploadOriginalImages } from "./settings/uploadOriginal";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import { readText, writeText } from "@tauri-apps/plugin-clipboard-manager";
 import { openUrl } from "@tauri-apps/plugin-opener";
@@ -120,10 +121,14 @@ export const api = {
 
   uploadImageAsset(
     bytes: Uint8Array,
-    extension: string
+    extension: string,
+    preserveOriginal = loadUploadOriginalImages()
   ): Promise<AssetUploadResult> {
     return invoke<AssetUploadResult>("upload_image_asset", bytes, {
-      headers: { "x-quiet-ext": extension },
+      headers: {
+        "x-quiet-ext": extension,
+        "x-quiet-original": preserveOriginal ? "1" : "0",
+      },
     });
   },
 
@@ -133,8 +138,12 @@ export const api = {
   },
 
   /** Reads files copied in Finder/OS clipboard and saves them into `assets/`. */
-  pasteClipboardFiles(): Promise<ClipboardFileAsset[]> {
-    return invoke<ClipboardFileAsset[]>("paste_clipboard_files");
+  pasteClipboardFiles(
+    preserveOriginal = loadUploadOriginalImages()
+  ): Promise<ClipboardFileAsset[]> {
+    return invoke<ClipboardFileAsset[]>("paste_clipboard_files", {
+      preserveOriginal,
+    });
   },
 
   /** Opens a stored workspace attachment (`assets/...`) in the OS default app or reveals it in Finder. */

@@ -111,6 +111,10 @@ import {
   saveHideMarkdownTitle,
 } from "./settings/markdownTitle";
 import {
+  loadUploadOriginalImages,
+  saveUploadOriginalImages,
+} from "./settings/uploadOriginal";
+import {
   ShowSubpagesContext,
   loadShowSubpages,
   saveShowSubpages,
@@ -221,6 +225,9 @@ export function App() {
   );
   const [tabsEnabled, setTabsEnabled] = useState<boolean>(loadTabsEnabled);
   const [hideMarkdownTitle, setHideMarkdownTitle] = useState<boolean>(loadHideMarkdownTitle);
+  const [uploadOriginalImages, setUploadOriginalImages] = useState<boolean>(
+    loadUploadOriginalImages
+  );
   const [showSubpages, setShowSubpages] = useState<boolean>(loadShowSubpages);
   const [showLinkedReferences, setShowLinkedReferences] = useState<boolean>(
     loadShowLinkedReferences
@@ -418,6 +425,10 @@ export function App() {
   useEffect(() => {
     saveHideMarkdownTitle(hideMarkdownTitle);
   }, [hideMarkdownTitle]);
+
+  useEffect(() => {
+    saveUploadOriginalImages(uploadOriginalImages);
+  }, [uploadOriginalImages]);
 
   useEffect(() => {
     saveShowSubpages(showSubpages);
@@ -1332,45 +1343,113 @@ export function App() {
   }, [streamHasMore, streamItems.length]);
 
   const syncInFlightRef = useRef(false);
+  const syncPendingRef = useRef(false);
   const syncDebounceRef = useRef<number | null>(null);
+  const syncRetryTimerRef = useRef<number | null>(null);
+  const syncRetryAttemptsRef = useRef(0);
+  const lastSyncCompletedAtRef = useRef(0);
 
-  const triggerQuietSync = useCallback(async () => {
-    if (syncInFlightRef.current || typeof api.getSyncStatus !== "function") return;
+  const triggerQuietSync = useCallback(async (force = false) => {
+    if (typeof api.getSyncStatus !== "function") return;
+    if (!force && Date.now() - lastSyncCompletedAtRef.current < 2000) {
+      return;
+    }
+    if (syncInFlightRef.current) {
+      // Never drop a mutation push or focus pull while a sync is already in flight.
+      syncPendingRef.current = true;
+      return;
+    }
+    if (syncRetryTimerRef.current !== null) {
+      window.clearTimeout(syncRetryTimerRef.current);
+      syncRetryTimerRef.current = null;
+    }
+
     syncInFlightRef.current = true;
     try {
-      const st = await api.getSyncStatus();
-      if (!st.configured || !st.enabled) return;
-      await api.runSyncNow();
-    } catch {
-      // Quietly recorded in sync status (`last_error`); never interrupt writing flow.
+      let runAgain = true;
+      while (runAgain) {
+        runAgain = false;
+        const st = await api.getSyncStatus();
+        if (!st.configured || !st.enabled) {
+          syncPendingRef.current = false;
+          break;
+        }
+        try {
+          await api.runSyncNow();
+          lastSyncCompletedAtRef.current = Date.now();
+          syncRetryAttemptsRef.current = 0;
+        } catch {
+          // Transient network/lock error: retry with exponential backoff instead of dropping.
+          const attempt = syncRetryAttemptsRef.current;
+          if (attempt < 3) {
+            const backoffMs = [2000, 5000, 15000][attempt] ?? 15000;
+            syncRetryAttemptsRef.current = attempt + 1;
+            syncRetryTimerRef.current = window.setTimeout(() => {
+              syncRetryTimerRef.current = null;
+              void triggerQuietSync(true);
+            }, backoffMs);
+          }
+          syncPendingRef.current = false;
+          break;
+        }
+        if (syncPendingRef.current) {
+          syncPendingRef.current = false;
+          runAgain = true;
+        }
+      }
     } finally {
       syncInFlightRef.current = false;
     }
   }, []);
 
   const scheduleQuietSync = useCallback(
-    (delayMs = 2400) => {
+    (delayMs = 1500) => {
       if (syncDebounceRef.current !== null) {
         window.clearTimeout(syncDebounceRef.current);
       }
       syncDebounceRef.current = window.setTimeout(() => {
         syncDebounceRef.current = null;
-        void triggerQuietSync();
+        void triggerQuietSync(true);
       }, delayMs);
     },
     [triggerQuietSync]
   );
 
-  // Pull incremental sync changes smoothly whenever the desktop window regains focus.
+  // Event-driven sync (focus, visibility, online recovery) + active 15s foreground poll
+  // so captures from iOS appear promptly even when Desktop is already open on screen.
   useEffect(() => {
     const onFocus = () => {
-      void triggerQuietSync();
+      void triggerQuietSync(false);
+    };
+    const onVisibility = () => {
+      if (document.visibilityState === "visible") {
+        void triggerQuietSync(false);
+      }
+    };
+    const onOnline = () => {
+      syncRetryAttemptsRef.current = 0;
+      void triggerQuietSync(true);
     };
     window.addEventListener("focus", onFocus);
+    document.addEventListener("visibilitychange", onVisibility);
+    window.addEventListener("online", onOnline);
+
+    const activePollId = window.setInterval(() => {
+      if (document.visibilityState === "visible") {
+        void triggerQuietSync(false);
+      }
+    }, 15_000);
+
     return () => {
       window.removeEventListener("focus", onFocus);
+      document.removeEventListener("visibilitychange", onVisibility);
+      window.removeEventListener("online", onOnline);
+      window.clearInterval(activePollId);
       if (syncDebounceRef.current !== null) {
         window.clearTimeout(syncDebounceRef.current);
+      }
+      if (syncRetryTimerRef.current !== null) {
+        window.clearTimeout(syncRetryTimerRef.current);
       }
     };
   }, [triggerQuietSync]);
@@ -1382,7 +1461,7 @@ export function App() {
       setStreamTotal((t) => t + 1);
       const monthsRes = await api.getStreamMonths();
       setStreamMonths(monthsRes);
-      scheduleQuietSync(800);
+      scheduleQuietSync(300);
     },
     [scheduleQuietSync]
   );
@@ -2208,6 +2287,7 @@ export function App() {
           metadataVisibility={metadataVisibility}
           tabsEnabled={tabsEnabled}
           hideMarkdownTitle={hideMarkdownTitle}
+          uploadOriginalImages={uploadOriginalImages}
           showSubpages={showSubpages}
           showLinkedReferences={showLinkedReferences}
           startupPage={startupPage}
@@ -2220,6 +2300,7 @@ export function App() {
           onChangeMetadataVisibility={setMetadataVisibility}
           onChangeTabsEnabled={handleChangeTabsEnabled}
           onChangeHideMarkdownTitle={setHideMarkdownTitle}
+          onChangeUploadOriginalImages={setUploadOriginalImages}
           onChangeShowSubpages={setShowSubpages}
           onChangeShowLinkedReferences={setShowLinkedReferences}
           onChangeStartupPage={handleChangeStartupPage}

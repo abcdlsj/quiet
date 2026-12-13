@@ -147,6 +147,9 @@ export const EN = {
     hideMarkdownTitle: "Hide Markdown title",
     hideMarkdownTitleHint:
       "Hide the leading # heading in the body since the page title is shown above.",
+    uploadOriginalImages: "Upload original images",
+    uploadOriginalImagesHint:
+      "Keep full resolution and quality when pasting or dropping photos instead of compressing.",
     showSubpages: "Show subpages by default",
     showSubpagesHint:
       "Display the Subpages section at the bottom of pages. Per-page options override this setting.",

@@ -113,6 +113,7 @@ function ToggleBlockView({ node }: NodeViewProps) {
         type="button"
         className="quiet-toggle-btn"
         contentEditable={false}
+        onMouseDown={(e) => e.preventDefault()}
         onClick={() => setOpen((prev) => !prev)}
         aria-expanded={open}
         aria-label={open ? "Collapse toggle" : "Expand toggle"}
@@ -153,6 +154,9 @@ export const ToggleBlockExtension = Node.create({
   },
 
   addNodeView() {
-    return ReactNodeViewRenderer(ToggleBlockView);
+    return ReactNodeViewRenderer(ToggleBlockView, {
+      stopEvent: ({ event }) =>
+        event.target instanceof Element && Boolean(event.target.closest(".quiet-toggle-btn")),
+    });
   },
 });

@@ -15,6 +15,7 @@ struct DocumentEditorView: View {
     @State private var showMoveSheet = false
     @State private var showDeleteConfirm = false
     @State private var showPhotoPicker = false
+    @State private var pickOriginalForNextUpload = false
     @State private var selectedPhotoItems: [PhotosPickerItem] = []
 
     private var breadcrumbTitle: String {
@@ -66,6 +67,13 @@ struct DocumentEditorView: View {
                             showPropertiesSheet = true
                         } label: {
                             Label("Properties & Tags", systemImage: "tag")
+                        }
+
+                        Button {
+                            pickOriginalForNextUpload = true
+                            showPhotoPicker = true
+                        } label: {
+                            Label("Insert Original Photo…", systemImage: "photo.badge.plus")
                         }
 
                         if detail.record.kind == .page {
@@ -122,11 +130,18 @@ struct DocumentEditorView: View {
         .onChange(of: selectedPhotoItems) { _, items in
             guard !items.isEmpty else { return }
             let picked = items
+            let useOriginal = pickOriginalForNextUpload || store.settings.uploadOriginalImages
+            pickOriginalForNextUpload = false
             selectedPhotoItems = []
             Task {
                 for item in picked {
-                    await handlePickedPhoto(item)
+                    await handlePickedPhoto(item, preserveOriginal: useOriginal)
                 }
+            }
+        }
+        .onChange(of: showPhotoPicker) { _, presented in
+            if !presented && selectedPhotoItems.isEmpty {
+                pickOriginalForNextUpload = false
             }
         }
         .sheet(isPresented: $showPropertiesSheet) {
@@ -266,7 +281,7 @@ struct DocumentEditorView: View {
         store.openDocument(created.id, kind: .page)
     }
 
-    private func handlePickedPhoto(_ item: PhotosPickerItem) async {
+    private func handlePickedPhoto(_ item: PhotosPickerItem, preserveOriginal: Bool) async {
         let isVideo = item.supportedContentTypes.contains {
             $0.conforms(to: .movie) || $0.conforms(to: .video)
         }
@@ -294,8 +309,11 @@ struct DocumentEditorView: View {
             return
         }
         guard let rawData = try? await item.loadTransferable(type: Data.self) else { return }
-        let origExt = item.supportedContentTypes.first?.preferredFilenameExtension ?? "jpg"
-        let (finalData, finalExt) = ImageCompressor.compress(data: rawData, originalExt: origExt)
+        let rawExt = (item.supportedContentTypes.first?.preferredFilenameExtension ?? "jpg").lowercased()
+        let origExt = rawExt == "jpeg" ? "jpg" : rawExt
+        let (finalData, finalExt): (Data, String) = preserveOriginal
+            ? (rawData, origExt)
+            : ImageCompressor.compress(data: rawData, originalExt: origExt)
         if let uploaded = await store.saveImageAsset(data: finalData, ext: finalExt) {
             EditorWebViewPool.shared.insertImage(canonicalSrc: uploaded.relPath)
             QuietHaptics.success()

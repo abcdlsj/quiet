@@ -148,6 +148,9 @@ function MentionDateNodeView(props: NodeViewProps) {
       return;
     }
     if (pillRef.current) {
+      if (editor.isFocused) {
+        editor.commands.blur();
+      }
       setDraft(formatMentionDateLabel(attrs, dateFormat));
       setInvalid(false);
       setCoords(computePopoverCoords(pillRef.current));
@@ -207,6 +210,7 @@ function MentionDateNodeView(props: NodeViewProps) {
         data-mention-date={attrs.date}
         data-mention-reminder={attrs.reminder ? "true" : "false"}
         data-mention-state={isDone ? "done" : isOverdue ? "overdue" : isUpcoming ? "upcoming" : "plain"}
+        onMouseDown={(e) => e.preventDefault()}
         onClick={handleTogglePopover}
       >
         <span className="quiet-mention-date-icon" aria-hidden="true">
@@ -413,6 +417,8 @@ export const MentionDateExtension = Node.create({
   },
 
   addNodeView() {
-    return ReactNodeViewRenderer(MentionDateNodeView);
+    return ReactNodeViewRenderer(MentionDateNodeView, {
+      stopEvent: () => true,
+    });
   },
 });

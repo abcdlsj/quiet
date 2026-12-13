@@ -78,7 +78,7 @@ function linkAt(root: HTMLElement, target: EventTarget | null): HTMLAnchorElemen
   return link instanceof HTMLAnchorElement && root.contains(link) ? link : null;
 }
 
-const IMAGE_EXT_RE = /\.(png|jpe?g|webp|gif|svg|avif|bmp|tiff?|ico)$/i;
+const IMAGE_EXT_RE = /\.(png|jpe?g|webp|gif|svg|avif|heic|heif|bmp|tiff?|ico)$/i;
 
 function isImageFile(file: File): boolean {
   return file.type.startsWith("image/") || IMAGE_EXT_RE.test(file.name);
@@ -112,7 +112,7 @@ function extractPastedFiles(data: DataTransfer | null | undefined): File[] {
 
 function inferImageExt(file: File): string {
   const fromName = file.name.split(".").pop()?.toLowerCase();
-  if (fromName && /^(png|jpe?g|webp|gif|svg|avif|bmp|tiff?|ico)$/.test(fromName)) {
+  if (fromName && /^(png|jpe?g|webp|gif|svg|avif|heic|heif|bmp|tiff?|ico)$/.test(fromName)) {
     return fromName === "jpeg" ? "jpg" : fromName;
   }
   switch (file.type) {
@@ -638,8 +638,23 @@ export function EditorCanvas({
           return false;
         },
         mousedown: (view, evt) => {
-          // Keep the caret where it is on Cmd/Ctrl+click (or read-only click on internal links).
+          // Keep the caret where it is on Cmd/Ctrl+click, read-only/mobile link taps,
+          // image lightbox taps, and task-list checkbox toggles so iOS never raises
+          // the software keyboard or drops a stray cursor.
           if (evt.button !== 0) return false;
+          const target = evt.target as HTMLElement | null;
+          if (target instanceof HTMLImageElement && target.classList.contains("quiet-editor-image")) {
+            evt.preventDefault();
+            return true;
+          }
+          if (
+            target instanceof HTMLInputElement &&
+            target.type === "checkbox" &&
+            target.closest('ul[data-type="taskList"]')
+          ) {
+            evt.preventDefault();
+            return false;
+          }
           const link = linkAt(view.dom, evt.target);
           if (!link) return false;
           const rawHref = link.getAttribute("href");
@@ -647,7 +662,8 @@ export function EditorCanvas({
             isInternalMarkdownHref(rawHref) && Boolean(onOpenInternalLinkRef.current);
           const canOpenExternal = Boolean(toOpenableUrl(rawHref) && onOpenLinkRef.current);
           if (
-            (hasLinkModifier(evt) && (canOpenExternal || canOpenInternal)) ||
+            ((hasLinkModifier(evt) || openLinksOnTapRef.current) &&
+              (canOpenExternal || canOpenInternal)) ||
             (readOnlyRef.current && canOpenInternal)
           ) {
             evt.preventDefault();
@@ -666,6 +682,9 @@ export function EditorCanvas({
               const rawHref = link.getAttribute("href");
               const url = toOpenableUrl(rawHref);
               if (url && (hasLinkModifier(evt) || openLinksOnTapRef.current)) {
+                if (openLinksOnTapRef.current) {
+                  (view.dom as HTMLElement).blur();
+                }
                 onOpenLinkRef.current?.(url);
                 return true;
               }
@@ -676,6 +695,9 @@ export function EditorCanvas({
                 onOpenInternalLinkRef.current &&
                 (hasLinkModifier(evt) || readOnlyRef.current || openLinksOnTapRef.current)
               ) {
+                if (openLinksOnTapRef.current) {
+                  (view.dom as HTMLElement).blur();
+                }
                 onOpenInternalLinkRef.current(rawHref, evt.altKey);
                 return true;
               }
@@ -684,6 +706,8 @@ export function EditorCanvas({
           }
           const target = evt.target as HTMLElement | null;
           if (target instanceof HTMLImageElement && target.classList.contains("quiet-editor-image")) {
+            evt.preventDefault();
+            (view.dom as HTMLElement).blur();
             setLightbox({
               src: target.currentSrc || target.src,
               alt: target.alt || "",

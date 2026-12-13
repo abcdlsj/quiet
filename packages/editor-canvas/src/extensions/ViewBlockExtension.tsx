@@ -54,7 +54,9 @@ export const ViewBlockExtension = Node.create<ViewBlockOptions>({
   },
 
   addNodeView() {
-    return ReactNodeViewRenderer(ViewBlockRenderer);
+    return ReactNodeViewRenderer(ViewBlockRenderer, {
+      stopEvent: () => true,
+    });
   },
 });
 
@@ -229,6 +231,7 @@ function ViewBlockRenderer({ node, extension }: NodeViewProps) {
           <button
             type="button"
             className="quiet-view-action-btn"
+            onMouseDown={(e) => e.preventDefault()}
             onClick={() => void handleCopy("md")}
             title="Copy as Markdown table"
           >
@@ -238,6 +241,7 @@ function ViewBlockRenderer({ node, extension }: NodeViewProps) {
           <button
             type="button"
             className="quiet-view-action-btn"
+            onMouseDown={(e) => e.preventDefault()}
             onClick={() => void handleCopy("json")}
             title="Copy as JSON"
           >

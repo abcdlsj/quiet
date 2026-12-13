@@ -148,6 +148,8 @@ export const ZH: Messages = {
     dateFormatPreview: (sample: string) => `预览：${sample}`,
     hideMarkdownTitle: "隐藏正文首行标题",
     hideMarkdownTitleHint: "页面顶部已显示标题时，隐藏正文开头的 # 一级标题。",
+    uploadOriginalImages: "上传原图",
+    uploadOriginalImagesHint: "粘贴或拖入图片时保留原始分辨率与画质，不进行压缩。",
     showSubpages: "默认显示子页面",
     showSubpagesHint: "在页面底部显示子页面列表，单页选项优先级更高。",
     showLinkedReferences: "默认显示反向链接",

@@ -44,6 +44,7 @@ import {
 } from "../settings/startupPage";
 import { DEFAULT_TABS_ENABLED } from "../settings/tabs";
 import { DEFAULT_HIDE_MARKDOWN_TITLE } from "../settings/markdownTitle";
+import { DEFAULT_UPLOAD_ORIGINAL_IMAGES } from "../settings/uploadOriginal";
 import { DEFAULT_SHOW_SUBPAGES } from "../settings/showSubpages";
 import { DEFAULT_SHOW_LINKED_REFERENCES } from "../settings/showLinkedReferences";
 import { DEFAULT_LANGUAGE, type LanguagePreference } from "../settings/language";
@@ -71,6 +72,8 @@ interface SettingsModalProps {
   tabsEnabled?: boolean;
   /** Whether to hide a document's leading `# Title` heading from the body. */
   hideMarkdownTitle?: boolean;
+  /** Whether to preserve original image resolution/quality on upload. */
+  uploadOriginalImages?: boolean;
   /** Whether pages show the bottom Subpages section by default (per-page overrides win). */
   showSubpages?: boolean;
   /** Whether pages show the bottom Linked References section by default (per-page overrides win). */
@@ -86,6 +89,7 @@ interface SettingsModalProps {
   onChangeMetadataVisibility?: (next: MetadataVisibility) => void;
   onChangeTabsEnabled?: (enabled: boolean) => void;
   onChangeHideMarkdownTitle?: (hide: boolean) => void;
+  onChangeUploadOriginalImages?: (enabled: boolean) => void;
   onChangeShowSubpages?: (show: boolean) => void;
   onChangeShowLinkedReferences?: (show: boolean) => void;
   onChangeStartupPage?: (next: StartupPageSetting) => void;
@@ -115,6 +119,7 @@ export function SettingsModal({
   metadataVisibility = DEFAULT_METADATA_VISIBILITY,
   tabsEnabled = DEFAULT_TABS_ENABLED,
   hideMarkdownTitle = DEFAULT_HIDE_MARKDOWN_TITLE,
+  uploadOriginalImages = DEFAULT_UPLOAD_ORIGINAL_IMAGES,
   showSubpages = DEFAULT_SHOW_SUBPAGES,
   showLinkedReferences = DEFAULT_SHOW_LINKED_REFERENCES,
   startupPage = DEFAULT_STARTUP_PAGE,
@@ -127,6 +132,7 @@ export function SettingsModal({
   onChangeMetadataVisibility,
   onChangeTabsEnabled,
   onChangeHideMarkdownTitle,
+  onChangeUploadOriginalImages,
   onChangeShowSubpages,
   onChangeShowLinkedReferences,
   onChangeStartupPage,
@@ -160,6 +166,7 @@ export function SettingsModal({
     isDefaultMetadataVisibility(metadataVisibility) &&
     tabsEnabled === DEFAULT_TABS_ENABLED &&
     hideMarkdownTitle === DEFAULT_HIDE_MARKDOWN_TITLE &&
+    uploadOriginalImages === DEFAULT_UPLOAD_ORIGINAL_IMAGES &&
     showSubpages === DEFAULT_SHOW_SUBPAGES &&
     showLinkedReferences === DEFAULT_SHOW_LINKED_REFERENCES &&
     isDefaultStartupPage(startupPage);
@@ -259,7 +266,7 @@ export function SettingsModal({
               <DateFormatRow value={dateFormat} onChange={onChangeDateFormat} />
             )}
             {onChangeHideMarkdownTitle && (
-              <div className="settings-row settings-row--last">
+              <div className="settings-row">
                 <div className="settings-row-text">
                   <span className="settings-row-label" id="settings-hide-md-title-label">
                     {t.settings.hideMarkdownTitle}
@@ -275,6 +282,28 @@ export function SettingsModal({
                   aria-checked={hideMarkdownTitle}
                   className={`quiet-switch ${hideMarkdownTitle ? "quiet-switch--on" : ""}`}
                   onClick={() => onChangeHideMarkdownTitle(!hideMarkdownTitle)}
+                >
+                  <span className="quiet-switch-thumb" />
+                </button>
+              </div>
+            )}
+            {onChangeUploadOriginalImages && (
+              <div className="settings-row">
+                <div className="settings-row-text">
+                  <span className="settings-row-label" id="settings-upload-original-label">
+                    {t.settings.uploadOriginalImages}
+                  </span>
+                  <span className="settings-row-hint">
+                    {t.settings.uploadOriginalImagesHint}
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-labelledby="settings-upload-original-label"
+                  aria-checked={uploadOriginalImages}
+                  className={`quiet-switch ${uploadOriginalImages ? "quiet-switch--on" : ""}`}
+                  onClick={() => onChangeUploadOriginalImages(!uploadOriginalImages)}
                 >
                   <span className="quiet-switch-thumb" />
                 </button>
@@ -568,6 +597,7 @@ export function SettingsModal({
               onChangeMetadataVisibility?.({ ...DEFAULT_METADATA_VISIBILITY });
               onChangeTabsEnabled?.(DEFAULT_TABS_ENABLED);
               onChangeHideMarkdownTitle?.(DEFAULT_HIDE_MARKDOWN_TITLE);
+              onChangeUploadOriginalImages?.(DEFAULT_UPLOAD_ORIGINAL_IMAGES);
               onChangeShowSubpages?.(DEFAULT_SHOW_SUBPAGES);
               onChangeShowLinkedReferences?.(DEFAULT_SHOW_LINKED_REFERENCES);
               onChangeStartupPage?.({ ...DEFAULT_STARTUP_PAGE });

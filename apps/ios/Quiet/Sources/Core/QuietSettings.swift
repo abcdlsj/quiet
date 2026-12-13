@@ -120,6 +120,10 @@ final class QuietSettings {
         didSet { defaults.set(hideMarkdownTitle, forKey: "quiet.ios.hideMarkdownTitle") }
     }
 
+    var uploadOriginalImages: Bool {
+        didSet { defaults.set(uploadOriginalImages, forKey: "quiet.ios.uploadOriginalImages") }
+    }
+
     var workspaceBookmark: Data? {
         didSet { defaults.set(workspaceBookmark, forKey: "quiet.ios.workspaceBookmark") }
     }
@@ -154,6 +158,8 @@ final class QuietSettings {
         } else {
             self.hideMarkdownTitle = UserDefaults.standard.bool(forKey: "quiet.ios.hideMarkdownTitle")
         }
+
+        self.uploadOriginalImages = UserDefaults.standard.bool(forKey: "quiet.ios.uploadOriginalImages")
 
         self.workspaceBookmark = UserDefaults.standard.data(forKey: "quiet.ios.workspaceBookmark")
     }

@@ -25,6 +25,7 @@ struct QuickCaptureSheet: View {
     @State private var pendingTag = ""
     @State private var attachments: [AttachedCaptureImage] = []
     @State private var selectedPhotos: [PhotosPickerItem] = []
+    @State private var uploadOriginal = false
     @State private var isSaving = false
 
     @FocusState private var isBodyFocused: Bool
@@ -228,6 +229,28 @@ struct QuickCaptureSheet: View {
                 }
                 .accessibilityLabel("Attach photo or video")
 
+                Button {
+                    QuietHaptics.lightImpact()
+                    uploadOriginal.toggle()
+                } label: {
+                    Text("Original")
+                        .font(.system(size: 11.5, weight: uploadOriginal ? .semibold : .medium))
+                        .foregroundStyle(uploadOriginal ? QuietPalette.fabInk : QuietPalette.inkMuted)
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 3.5)
+                        .background(
+                            Capsule(style: .continuous)
+                                .fill(uploadOriginal ? QuietPalette.fabBg : QuietPalette.bgCanvas)
+                        )
+                        .overlay(
+                            Capsule(style: .continuous)
+                                .stroke(uploadOriginal ? Color.clear : QuietPalette.hairline, lineWidth: 0.75)
+                        )
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Upload original photo quality")
+                .accessibilityValue(uploadOriginal ? "On" : "Off")
+
                 Spacer()
 
                 Text("\(QuietFormatting.count(bodyText.count)) chars")
@@ -244,6 +267,7 @@ struct QuickCaptureSheet: View {
         .presentationDragIndicator(.visible)
         .presentationCornerRadius(20)
         .onAppear {
+            uploadOriginal = store.settings.uploadOriginalImages
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) {
                 isBodyFocused = true
             }
@@ -300,8 +324,11 @@ struct QuickCaptureSheet: View {
         guard let rawData = try? await item.loadTransferable(type: Data.self),
               let uiImage = UIImage(data: rawData)
         else { return }
-        let origExt = item.supportedContentTypes.first?.preferredFilenameExtension ?? "jpg"
-        let (finalData, finalExt) = ImageCompressor.compress(data: rawData, originalExt: origExt)
+        let rawExt = (item.supportedContentTypes.first?.preferredFilenameExtension ?? "jpg").lowercased()
+        let origExt = rawExt == "jpeg" ? "jpg" : rawExt
+        let (finalData, finalExt): (Data, String) = uploadOriginal
+            ? (rawData, origExt)
+            : ImageCompressor.compress(data: rawData, originalExt: origExt)
         if let uploaded = await store.saveImageAsset(data: finalData, ext: finalExt) {
             attachments.append(AttachedCaptureImage(relPath: uploaded.relPath, thumbnail: uiImage))
             QuietHaptics.lightImpact()
