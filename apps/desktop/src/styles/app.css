@@ -2888,7 +2888,8 @@ kbd {
 }
 
 .doc-prose code {
-  font-size: 0.88em;
+  font-family: var(--font-inline-code, var(--font-mono));
+  font-size: 1em;
   padding: 1px 5px;
   border-radius: 4px;
   background: var(--bg-sidebar);
@@ -2905,6 +2906,7 @@ kbd {
 }
 
 .doc-code-block code {
+  font-family: var(--font-mono);
   font-size: inherit;
   padding: 0;
   background: transparent;

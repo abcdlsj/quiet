@@ -12,6 +12,25 @@
  * `size-adjust: 108%` compensates Space Grotesk's small x-height (0.486em) against
  * PingFang SC (0.60em): without it Latin words and digits look shrunken next to
  * Chinese. It has no true italic, so browser-synthesised obliques are expected. */
+/* Inline code monospace alias — scales Latin monospace glyphs to 88% via
+ * size-adjust so inline `code` stays at font-size: 1em and CJK fallback glyphs
+ * remain full-sized alongside surrounding prose. */
+@font-face {
+  font-family: "Quiet Inline Mono";
+  font-style: normal;
+  font-weight: 400;
+  size-adjust: 88%;
+  src: local("JetBrains Mono"), local("SF Mono"), local("Menlo"), local("Cascadia Mono"), local("Consolas");
+}
+
+@font-face {
+  font-family: "Quiet Inline Mono";
+  font-style: normal;
+  font-weight: 600;
+  size-adjust: 88%;
+  src: local("JetBrains Mono SemiBold"), local("JetBrains Mono Bold"), local("SF Mono Semibold"), local("Menlo Bold"), local("Cascadia Mono SemiBold"), local("Consolas Bold");
+}
+
 @font-face {
   font-family: "Space Grotesk";
   font-style: normal;
@@ -130,6 +149,7 @@
   --font-serif: "New York", "Iowan Old Style", Georgia, "Songti SC", "STSong", "Noto Serif CJK SC", serif;
   --font-kbd: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", system-ui, sans-serif;
   --font-mono: "JetBrains Mono", "SF Mono", ui-monospace, SFMono-Regular, Menlo, "PingFang SC", monospace;
+  --font-inline-code: "Quiet Inline Mono", "PingFang SC", "Hiragino Sans GB", "Noto Sans CJK SC", "Microsoft YaHei", monospace;
   --font-ui: var(--font-sans);
   --font-content: var(--font-sans);
 
