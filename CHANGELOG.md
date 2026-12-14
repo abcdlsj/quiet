@@ -7,6 +7,13 @@ matching the tag and uses it both as the GitHub Release body and as the in-app u
 (`latest.json` → `notes`). Keep the first ~500 characters user-facing and self-contained — that is
 what the update prompt shows.
 
+## [0.8.9] - 2026-12-15
+
+Quiet 0.8.9 expands the standalone `quiet` CLI so you can inspect workspaces, list and read pages, atomically append notes, and filter full-text search results directly from the terminal or scripts with a global `--json` output mode.
+
+### Added
+- **Standalone `quiet` CLI upgrades:** added `quiet workspaces`, `quiet page list`, atomic `quiet page append`, structured `quiet search` filters, and a global `--json` flag for scripting and agent workflows without opening the desktop UI.
+
 ## [0.8.8] - 2026-12-14
 
 Quiet 0.8.8 adds compressed short-video uploads with inline playback, multi-photo and optional original-quality uploads on iOS, more resilient event-driven cross-device sync, and cleaner typography for keyboard shortcut badges and CJK text inside inline code.
