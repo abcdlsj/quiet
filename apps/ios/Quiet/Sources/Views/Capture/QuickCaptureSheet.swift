@@ -233,23 +233,19 @@ struct QuickCaptureSheet: View {
                     QuietHaptics.lightImpact()
                     uploadOriginal.toggle()
                 } label: {
-                    Text("Original")
-                        .font(.system(size: 11.5, weight: uploadOriginal ? .semibold : .medium))
-                        .foregroundStyle(uploadOriginal ? QuietPalette.fabInk : QuietPalette.inkMuted)
-                        .padding(.horizontal, 8)
-                        .padding(.vertical, 3.5)
-                        .background(
-                            Capsule(style: .continuous)
-                                .fill(uploadOriginal ? QuietPalette.fabBg : QuietPalette.bgCanvas)
-                        )
-                        .overlay(
-                            Capsule(style: .continuous)
-                                .stroke(uploadOriginal ? Color.clear : QuietPalette.hairline, lineWidth: 0.75)
-                        )
+                    HStack(spacing: 5) {
+                        Image(systemName: uploadOriginal ? "checkmark.square.fill" : "square")
+                            .font(.system(size: 13.5, weight: .medium))
+                            .foregroundStyle(uploadOriginal ? QuietPalette.inkPrimary : QuietPalette.inkMuted)
+                        Text("Original")
+                            .font(.system(size: 12.5, weight: uploadOriginal ? .medium : .regular))
+                            .foregroundStyle(uploadOriginal ? QuietPalette.inkPrimary : QuietPalette.inkSecondary)
+                    }
+                    .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel("Upload original photo quality")
-                .accessibilityValue(uploadOriginal ? "On" : "Off")
+                .accessibilityValue(uploadOriginal ? "Checked" : "Unchecked")
 
                 Spacer()
 
