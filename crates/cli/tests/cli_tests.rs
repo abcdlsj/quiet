@@ -808,8 +808,14 @@ fn cli_workspaces_lists_known_workspaces_without_mutating_disk() {
     assert_eq!(items[0]["exists"], false);
     assert_eq!(items[0]["indexed"], false);
 
-    let ws_a_canon = fs::canonicalize(&ws_a).unwrap().to_string_lossy().into_owned();
-    let ws_b_canon = fs::canonicalize(&ws_b).unwrap().to_string_lossy().into_owned();
+    let ws_a_canon = quiet_core::fs_atomic::canonicalize_clean(&ws_a)
+        .unwrap()
+        .to_string_lossy()
+        .into_owned();
+    let ws_b_canon = quiet_core::fs_atomic::canonicalize_clean(&ws_b)
+        .unwrap()
+        .to_string_lossy()
+        .into_owned();
 
     let item_a = items
         .iter()

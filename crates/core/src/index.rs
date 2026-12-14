@@ -38,13 +38,13 @@ impl IndexDb {
         }
 
         let conn = Connection::open(db_path)?;
+        conn.busy_timeout(std::time::Duration::from_millis(10_000))?;
         conn.execute_batch(
             "PRAGMA journal_mode = WAL;
              PRAGMA synchronous = NORMAL;
              PRAGMA foreign_keys = ON;
              PRAGMA temp_store = MEMORY;
-             PRAGMA cache_size = -16000;
-             PRAGMA busy_timeout = 5000;",
+             PRAGMA cache_size = -16000;",
         )?;
 
         register_simple_tokenizer(&conn)?;
