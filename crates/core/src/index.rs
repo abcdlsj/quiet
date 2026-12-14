@@ -2,7 +2,7 @@ use std::collections::{HashMap, HashSet};
 use std::path::Path;
 
 use chrono::{Datelike, TimeZone, Utc};
-use rusqlite::{params, Connection, OptionalExtension};
+use rusqlite::{params, Connection, OpenFlags, OptionalExtension};
 
 use crate::error::Result;
 use crate::fts_simple::{build_fts_query, register_simple_tokenizer};
@@ -59,6 +59,32 @@ impl IndexDb {
         self.conn
             .execute_batch("PRAGMA wal_checkpoint(TRUNCATE);")?;
         Ok(())
+    }
+
+    /// Reads `(stream_count, page_count)` from an existing `index.db` in strict read-only mode
+    /// without creating files or mutating desktop state.
+    pub fn open_read_only_counts(db_path: &Path) -> Option<(usize, usize)> {
+        if !db_path.is_file() {
+            return None;
+        }
+        let flags = OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX;
+        let conn = Connection::open_with_flags(db_path, flags).ok()?;
+        let _ = conn.busy_timeout(std::time::Duration::from_millis(2000));
+        let stream_count: i64 = conn
+            .query_row(
+                "SELECT COUNT(*) FROM documents WHERE kind = 'stream'",
+                [],
+                |row| row.get(0),
+            )
+            .ok()?;
+        let page_count: i64 = conn
+            .query_row(
+                "SELECT COUNT(*) FROM documents WHERE kind = 'page'",
+                [],
+                |row| row.get(0),
+            )
+            .ok()?;
+        Some((stream_count.max(0) as usize, page_count.max(0) as usize))
     }
 
     fn ensure_schema(&self) -> Result<()> {
@@ -618,6 +644,60 @@ impl IndexDb {
             rows.collect::<std::result::Result<Vec<_>, _>>()
                 .map_err(Into::into)
         }
+    }
+
+    /// Lists structured pages in deterministic sidebar order with optional parent, tag, and limit filters.
+    pub fn list_pages(
+        &self,
+        parent_id: Option<&str>,
+        tag: Option<&str>,
+        limit: Option<usize>,
+    ) -> Result<Vec<DocumentRecord>> {
+        let pages: Vec<DocumentRecord> = if let Some(pid) = parent_id {
+            let mut stmt = self.conn.prepare(
+                "SELECT id, rel_path, kind, parent_id, sort_order, title, excerpt,
+                        is_truncated, char_count, tags_json, agent_processed,
+                        meta_json, content_hash, created_ms, updated_ms, images_json
+                 FROM documents
+                 WHERE kind = 'page' AND parent_id = ?1
+                 ORDER BY sort_order ASC, LOWER(title) ASC, rel_path ASC",
+            )?;
+            let rows = stmt.query_map(params![pid], row_to_document)?;
+            rows.collect::<std::result::Result<Vec<_>, _>>()?
+        } else {
+            let mut stmt = self.conn.prepare(
+                "SELECT id, rel_path, kind, parent_id, sort_order, title, excerpt,
+                        is_truncated, char_count, tags_json, agent_processed,
+                        meta_json, content_hash, created_ms, updated_ms, images_json
+                 FROM documents
+                 WHERE kind = 'page'
+                 ORDER BY sort_order ASC, LOWER(title) ASC, rel_path ASC",
+            )?;
+            let rows = stmt.query_map([], row_to_document)?;
+            rows.collect::<std::result::Result<Vec<_>, _>>()?
+        };
+
+        let tag_filter = tag
+            .map(|t| t.trim().trim_start_matches('#').to_lowercase())
+            .filter(|t| !t.is_empty());
+
+        let mut filtered: Vec<DocumentRecord> = if let Some(needle) = tag_filter {
+            pages
+                .into_iter()
+                .filter(|p| {
+                    p.tags
+                        .iter()
+                        .any(|t| t.trim().trim_start_matches('#').eq_ignore_ascii_case(&needle))
+                })
+                .collect()
+        } else {
+            pages
+        };
+
+        if let Some(lim) = limit {
+            filtered.truncate(lim);
+        }
+        Ok(filtered)
     }
 
     /// Builds the full hierarchical `pages/` tree with recursive character totals.

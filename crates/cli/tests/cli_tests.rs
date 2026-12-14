@@ -740,3 +740,475 @@ fn cli_sync_init_status_pairing_and_reset() {
     let status_b_after: Value = serde_json::from_slice(&out.stdout).unwrap();
     assert_eq!(status_b_after["configured"], false);
 }
+
+#[test]
+fn cli_workspaces_lists_known_workspaces_without_mutating_disk() {
+    let tmp = TempDir::new().unwrap();
+    let state_root = tmp.path().join("state-root");
+    let ws_a = tmp.path().join("vault-a");
+    let ws_b = tmp.path().join("vault-b");
+    let ws_missing = tmp.path().join("vault-missing");
+
+    // Initialize two workspaces under isolated QUIET_STATE_DIR.
+    let out = Command::new(quiet_bin())
+        .env("QUIET_STATE_DIR", &state_root)
+        .args(["--workspace", ws_a.to_str().unwrap(), "init"])
+        .output()
+        .unwrap();
+    assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+
+    let out = Command::new(quiet_bin())
+        .env("QUIET_STATE_DIR", &state_root)
+        .args(["--workspace", ws_a.to_str().unwrap(), "add", "First stream note", "--json"])
+        .output()
+        .unwrap();
+    assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+
+    let out = Command::new(quiet_bin())
+        .env("QUIET_STATE_DIR", &state_root)
+        .args([
+            "--workspace",
+            ws_a.to_str().unwrap(),
+            "page",
+            "create",
+            "Alpha",
+            "--json",
+        ])
+        .output()
+        .unwrap();
+    assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+
+    let out = Command::new(quiet_bin())
+        .env("QUIET_STATE_DIR", &state_root)
+        .args(["--workspace", ws_b.to_str().unwrap(), "init"])
+        .output()
+        .unwrap();
+    assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+
+    // Listing workspaces targeting a non-existent path must be strictly read-only.
+    let out = Command::new(quiet_bin())
+        .env("QUIET_STATE_DIR", &state_root)
+        .args([
+            "--workspace",
+            ws_missing.to_str().unwrap(),
+            "workspaces",
+            "--json",
+        ])
+        .output()
+        .unwrap();
+    assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+    assert!(
+        !ws_missing.exists(),
+        "workspaces command must not create missing workspace dirs"
+    );
+
+    let items: Vec<Value> = serde_json::from_slice(&out.stdout).unwrap();
+    assert!(items.len() >= 3);
+    assert_eq!(items[0]["is_active"], true);
+    assert_eq!(items[0]["exists"], false);
+    assert_eq!(items[0]["indexed"], false);
+
+    let ws_a_canon = fs::canonicalize(&ws_a).unwrap().to_string_lossy().into_owned();
+    let ws_b_canon = fs::canonicalize(&ws_b).unwrap().to_string_lossy().into_owned();
+
+    let item_a = items
+        .iter()
+        .find(|i| i["path"].as_str() == Some(ws_a_canon.as_str()))
+        .expect("vault-a should be discovered");
+    assert_eq!(item_a["exists"], true);
+    assert_eq!(item_a["indexed"], true);
+    assert_eq!(item_a["page_count"], 1);
+    assert_eq!(item_a["stream_count"], 1);
+
+    let item_b = items
+        .iter()
+        .find(|i| i["path"].as_str() == Some(ws_b_canon.as_str()))
+        .expect("vault-b should be discovered");
+    assert_eq!(item_b["exists"], true);
+    assert_eq!(item_b["indexed"], true);
+    assert_eq!(item_b["page_count"], 0);
+    assert_eq!(item_b["stream_count"], 0);
+
+    // Human-readable output
+    let out = Command::new(quiet_bin())
+        .env("QUIET_STATE_DIR", &state_root)
+        .args(["--workspace", ws_a.to_str().unwrap(), "workspaces"])
+        .output()
+        .unwrap();
+    assert!(out.status.success());
+    let stdout = String::from_utf8_lossy(&out.stdout);
+    assert!(stdout.contains("[1 pages, 1 stream]"), "{stdout}");
+}
+
+#[test]
+fn cli_page_list_read_append_write_and_search_filters() {
+    let tmp = TempDir::new().unwrap();
+    let ws = tmp.path().to_str().unwrap();
+
+    let out = Command::new(quiet_bin())
+        .args(["--workspace", ws, "init", "--json"])
+        .output()
+        .unwrap();
+    assert!(out.status.success());
+
+    // Create container page + children + stream note with overlapping keywords/tags.
+    let out = Command::new(quiet_bin())
+        .args([
+            "--json",
+            "--workspace",
+            ws,
+            "page",
+            "create",
+            "Novel",
+            "--body",
+            "# Novel\n\nOpening line about Eclipse observatory.",
+            "--tag",
+            "fiction",
+            "--prop",
+            "status=draft",
+        ])
+        .output()
+        .unwrap();
+    assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+    let novel: Value = serde_json::from_slice(&out.stdout).unwrap();
+    let novel_id = novel["id"].as_str().unwrap().to_string();
+
+    let out = Command::new(quiet_bin())
+        .args([
+            "--workspace",
+            ws,
+            "page",
+            "create",
+            "Chapter 1",
+            "--parent",
+            "pages/Novel.md",
+            "--body",
+            "Observatory signal first detected.",
+            "--tag",
+            "draft",
+        ])
+        .output()
+        .unwrap();
+    assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+
+    let out = Command::new(quiet_bin())
+        .args([
+            "--workspace",
+            ws,
+            "page",
+            "create",
+            "Chapter 2",
+            "--parent",
+            "pages/Novel.md",
+            "--body",
+            "Observatory crew responds.",
+            "--tag",
+            "final",
+        ])
+        .output()
+        .unwrap();
+    assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+
+    let out = Command::new(quiet_bin())
+        .args([
+            "--workspace",
+            ws,
+            "add",
+            "Observatory quick thought in stream.",
+            "--tag",
+            "draft",
+            "--json",
+        ])
+        .output()
+        .unwrap();
+    assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+
+    // 1. page list (all / --parent / --tag / --limit)
+    let out = Command::new(quiet_bin())
+        .args(["--workspace", ws, "page", "list", "--json"])
+        .output()
+        .unwrap();
+    assert!(out.status.success());
+    let all_pages: Vec<Value> = serde_json::from_slice(&out.stdout).unwrap();
+    assert_eq!(all_pages.len(), 3);
+
+    let out = Command::new(quiet_bin())
+        .args([
+            "--workspace",
+            ws,
+            "page",
+            "list",
+            "--parent",
+            &novel_id,
+            "--json",
+        ])
+        .output()
+        .unwrap();
+    assert!(out.status.success());
+    let children: Vec<Value> = serde_json::from_slice(&out.stdout).unwrap();
+    assert_eq!(children.len(), 2);
+
+    let out = Command::new(quiet_bin())
+        .args(["--workspace", ws, "page", "list", "--tag", "draft", "--json"])
+        .output()
+        .unwrap();
+    assert!(out.status.success());
+    let draft_pages: Vec<Value> = serde_json::from_slice(&out.stdout).unwrap();
+    assert_eq!(draft_pages.len(), 1);
+    assert_eq!(draft_pages[0]["title"], "Chapter 1");
+
+    let out = Command::new(quiet_bin())
+        .args(["--workspace", ws, "page", "list", "--limit", "1", "--json"])
+        .output()
+        .unwrap();
+    assert!(out.status.success());
+    let limited_pages: Vec<Value> = serde_json::from_slice(&out.stdout).unwrap();
+    assert_eq!(limited_pages.len(), 1);
+
+    // 2. append via positional arg, stdin, --body-file + --separator, and `write --append`
+    let out = Command::new(quiet_bin())
+        .args([
+            "--workspace",
+            ws,
+            "append",
+            &novel_id,
+            "Second paragraph appended.",
+            "--json",
+        ])
+        .output()
+        .unwrap();
+    assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+
+    let mut piped = Command::new(quiet_bin())
+        .args(["--workspace", ws, "append", "pages/Novel.md"])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .spawn()
+        .unwrap();
+    piped
+        .stdin
+        .as_mut()
+        .unwrap()
+        .write_all(b"Third paragraph from stdin.")
+        .unwrap();
+    let out = piped.wait_with_output().unwrap();
+    assert!(out.status.success());
+
+    let extra_file = tmp.path().join("addendum.md");
+    fs::write(&extra_file, "Fourth paragraph from file.").unwrap();
+    let out = Command::new(quiet_bin())
+        .args([
+            "--workspace",
+            ws,
+            "append",
+            "pages/Novel.md",
+            "--body-file",
+            extra_file.to_str().unwrap(),
+            "--separator",
+            "\n---\n",
+        ])
+        .output()
+        .unwrap();
+    assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+
+    let out = Command::new(quiet_bin())
+        .args([
+            "--workspace",
+            ws,
+            "write",
+            "pages/Novel.md",
+            "--append",
+            "--body",
+            "Fifth paragraph via write.",
+            "--prop",
+            "status=revised",
+            "--json",
+        ])
+        .output()
+        .unwrap();
+    assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+
+    // 3. read --body, --raw, --json, and conflict check
+    let out = Command::new(quiet_bin())
+        .args(["--workspace", ws, "read", &novel_id, "--body"])
+        .output()
+        .unwrap();
+    assert!(out.status.success());
+    let body_only = String::from_utf8_lossy(&out.stdout);
+    assert!(!body_only.starts_with("---\n"), "body must omit frontmatter");
+    assert!(body_only.contains("Opening line about Eclipse observatory."));
+    assert!(body_only.contains("Second paragraph appended."));
+    assert!(body_only.contains("Third paragraph from stdin."));
+    assert!(body_only.contains("\n---\nFourth paragraph from file."));
+    assert!(body_only.contains("Fifth paragraph via write."));
+
+    let out = Command::new(quiet_bin())
+        .args(["--workspace", ws, "read", &novel_id, "--raw"])
+        .output()
+        .unwrap();
+    assert!(out.status.success());
+    let raw_md = String::from_utf8_lossy(&out.stdout);
+    assert!(raw_md.starts_with("---\n"));
+    assert!(raw_md.contains("status: revised"));
+
+    let conflict = Command::new(quiet_bin())
+        .args(["--workspace", ws, "read", &novel_id, "--json", "--raw"])
+        .output()
+        .unwrap();
+    assert!(!conflict.status.success());
+
+    // 4. search with --kind and --tag filters
+    let out = Command::new(quiet_bin())
+        .args([
+            "--workspace",
+            ws,
+            "search",
+            "observatory",
+            "--kind",
+            "page",
+            "--json",
+        ])
+        .output()
+        .unwrap();
+    assert!(out.status.success());
+    let page_hits: Vec<Value> = serde_json::from_slice(&out.stdout).unwrap();
+    assert_eq!(page_hits.len(), 3);
+    assert!(page_hits.iter().all(|h| h["kind"] == "page"));
+
+    let out = Command::new(quiet_bin())
+        .args([
+            "--workspace",
+            ws,
+            "search",
+            "observatory",
+            "--kind",
+            "stream",
+            "--json",
+        ])
+        .output()
+        .unwrap();
+    assert!(out.status.success());
+    let stream_hits: Vec<Value> = serde_json::from_slice(&out.stdout).unwrap();
+    assert_eq!(stream_hits.len(), 1);
+    assert_eq!(stream_hits[0]["kind"], "stream");
+
+    let out = Command::new(quiet_bin())
+        .args([
+            "--workspace",
+            ws,
+            "search",
+            "observatory",
+            "--tag",
+            "draft",
+            "--json",
+        ])
+        .output()
+        .unwrap();
+    assert!(out.status.success());
+    let draft_hits: Vec<Value> = serde_json::from_slice(&out.stdout).unwrap();
+    assert_eq!(draft_hits.len(), 2);
+
+    // 5. Cold-start auto-bootstrap on a fresh workspace with pre-existing .md on disk
+    let cold_ws = tmp.path().join("cold-vault");
+    let cold_state = tmp.path().join("cold-state");
+    fs::create_dir_all(cold_ws.join("pages")).unwrap();
+    fs::write(
+        cold_ws.join("pages/Cold.md"),
+        "---\nid: COLD_PAGE\ntitle: Cold Start\n---\n\n# Cold Start\n\nIndexed automatically.\n",
+    )
+    .unwrap();
+    let out = Command::new(quiet_bin())
+        .env("QUIET_STATE_DIR", &cold_state)
+        .args([
+            "--workspace",
+            cold_ws.to_str().unwrap(),
+            "read",
+            "COLD_PAGE",
+            "--json",
+        ])
+        .output()
+        .unwrap();
+    assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+    let cold_detail: Value = serde_json::from_slice(&out.stdout).unwrap();
+    assert_eq!(cold_detail["record"]["id"], "COLD_PAGE");
+    assert!(cold_detail["body_markdown"]
+        .as_str()
+        .unwrap()
+        .contains("Indexed automatically."));
+}
+
+#[test]
+fn cli_concurrent_appends_preserve_all_updates_and_pass_check() {
+    let tmp = TempDir::new().unwrap();
+    let ws = tmp.path().to_str().unwrap();
+
+    let out = Command::new(quiet_bin())
+        .args(["--workspace", ws, "init"])
+        .output()
+        .unwrap();
+    assert!(out.status.success());
+
+    let out = Command::new(quiet_bin())
+        .args([
+            "--workspace",
+            ws,
+            "page",
+            "create",
+            "ConcurrentLog",
+            "--body",
+            "# Concurrent Log",
+        ])
+        .output()
+        .unwrap();
+    assert!(out.status.success());
+
+    // Spawn 8 parallel CLI processes appending to the exact same page.
+    let children: Vec<_> = (0..8)
+        .map(|i| {
+            Command::new(quiet_bin())
+                .args([
+                    "--workspace",
+                    ws,
+                    "append",
+                    "pages/ConcurrentLog.md",
+                    "--",
+                    &format!("- worker-entry-{i}"),
+                ])
+                .stdout(Stdio::piped())
+                .stderr(Stdio::piped())
+                .spawn()
+                .unwrap()
+        })
+        .collect();
+
+    for (i, child) in children.into_iter().enumerate() {
+        let out = child.wait_with_output().unwrap();
+        assert!(
+            out.status.success(),
+            "worker {i} failed: {}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+    }
+
+    let final_raw = fs::read_to_string(tmp.path().join("pages/ConcurrentLog.md")).unwrap();
+    assert!(final_raw.starts_with("---\n"));
+    for i in 0..8 {
+        let marker = format!("- worker-entry-{i}");
+        assert!(
+            final_raw.contains(&marker),
+            "missing {marker} in:\n{final_raw}"
+        );
+    }
+
+    let check = Command::new(quiet_bin())
+        .args(["--workspace", ws, "check", "--strict", "--json"])
+        .output()
+        .unwrap();
+    assert!(
+        check.status.success(),
+        "check failed: {}",
+        String::from_utf8_lossy(&check.stdout)
+    );
+    let report: Value = serde_json::from_slice(&check.stdout).unwrap();
+    assert_eq!(report["ok"], true);
+}

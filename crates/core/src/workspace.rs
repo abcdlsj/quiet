@@ -1,10 +1,11 @@
 use std::collections::{HashMap, HashSet};
-use std::fs;
+use std::fs::{self, OpenOptions};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::UNIX_EPOCH;
 
 use chrono::{DateTime, NaiveDate, NaiveDateTime, SecondsFormat, TimeZone, Utc};
+use serde::{Deserialize, Serialize};
 use ulid::Ulid;
 use walkdir::WalkDir;
 
@@ -19,10 +20,10 @@ use crate::fs_atomic::{
 };
 use crate::index::{IndexDb, IndexDocumentInput};
 use crate::model::{
-    AddStreamOptions, AssetUploadResult, CreatePageOptions, DeleteDocumentResult, DocumentDetail,
-    DocumentKind, DocumentRecord, Frontmatter, MonthBucket, PageTreeNode, ReviewMode, SearchResult,
-    StreamListOptions, StreamListResult, UnprocessedItem, UpdateDocumentOptions, ViewQuerySpec,
-    WorkspaceStats,
+    AddStreamOptions, AppendDocumentOptions, AssetUploadResult, CreatePageOptions,
+    DeleteDocumentResult, DocumentDetail, DocumentKind, DocumentRecord, Frontmatter, MonthBucket,
+    PageTreeNode, ReviewMode, SearchResult, StreamListOptions, StreamListResult, UnprocessedItem,
+    UpdateDocumentOptions, ViewQuerySpec, WorkspaceStats, WorkspaceSummary,
 };
 
 const DEFAULT_SORT_ORDER: i64 = 1_000_000;
@@ -111,6 +112,122 @@ pub fn resolve_workspace_state_dir(canonical_root: &Path) -> PathBuf {
     canonical_root.join(".internal")
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize)]
+struct WorkspaceRegistryMeta {
+    path: String,
+    last_opened_ms: i64,
+}
+
+fn resolve_state_parent_dir() -> Option<PathBuf> {
+    if let Ok(explicit) = std::env::var("QUIET_STATE_DIR") {
+        let trimmed = explicit.trim();
+        if !trimmed.is_empty() {
+            return Some(PathBuf::from(trimmed));
+        }
+    }
+    dirs::data_local_dir().map(|d| d.join("app.quiet").join("workspaces"))
+}
+
+fn record_workspace_meta(state_dir: &Path, canonical_root: &Path) {
+    let meta = WorkspaceRegistryMeta {
+        path: canonical_root.to_string_lossy().into_owned(),
+        last_opened_ms: Utc::now().timestamp_millis(),
+    };
+    if let Ok(bytes) = serde_json::to_vec_pretty(&meta) {
+        let _ = atomic_write_bytes(state_dir, "workspace.json", &bytes, None);
+    }
+}
+
+fn canonical_or_clean(path: &Path) -> PathBuf {
+    canonicalize_clean(path).unwrap_or_else(|_| strip_windows_verbatim_prefix(path))
+}
+
+/// Discovers known local Quiet workspaces in strict read-only mode (never creates directories
+/// or mutates SQLite state). Always includes the resolved active workspace and default workspace.
+pub fn list_known_workspaces(active_override: Option<&Path>) -> Vec<WorkspaceSummary> {
+    let active_path = canonical_or_clean(&resolve_workspace_dir(active_override));
+    let default_path = canonical_or_clean(&resolve_workspace_dir(None));
+
+    // Map canonical workspace path -> (state_dir, last_opened_ms)
+    let mut entries: HashMap<PathBuf, (PathBuf, Option<i64>)> = HashMap::new();
+
+    if let Some(state_root) = resolve_state_parent_dir() {
+        if let Ok(read_dir) = fs::read_dir(&state_root) {
+            for entry in read_dir.flatten() {
+                let dir = entry.path();
+                if !dir.is_dir() {
+                    continue;
+                }
+                let meta_path = dir.join("workspace.json");
+                let Ok(raw) = fs::read_to_string(&meta_path) else {
+                    continue;
+                };
+                let Ok(meta) = serde_json::from_str::<WorkspaceRegistryMeta>(&raw) else {
+                    continue;
+                };
+                let ws_path = canonical_or_clean(Path::new(&meta.path));
+                entries
+                    .entry(ws_path)
+                    .and_modify(|(existing_state, existing_ts)| {
+                        if meta.last_opened_ms > existing_ts.unwrap_or(i64::MIN) {
+                            *existing_state = dir.clone();
+                            *existing_ts = Some(meta.last_opened_ms);
+                        }
+                    })
+                    .or_insert((dir, Some(meta.last_opened_ms)));
+            }
+        }
+    }
+
+    for required in [&active_path, &default_path] {
+        entries.entry(required.clone()).or_insert_with(|| {
+            let state_dir = resolve_workspace_state_dir(required);
+            let last_opened_ms = fs::read_to_string(state_dir.join("workspace.json"))
+                .ok()
+                .and_then(|raw| serde_json::from_str::<WorkspaceRegistryMeta>(&raw).ok())
+                .map(|m| m.last_opened_ms);
+            (state_dir, last_opened_ms)
+        });
+    }
+
+    let mut summaries: Vec<WorkspaceSummary> = entries
+        .into_iter()
+        .map(|(ws_path, (state_dir, last_opened_ms))| {
+            let exists = ws_path.is_dir();
+            let db_path = state_dir.join("index.db");
+            let counts = IndexDb::open_read_only_counts(&db_path);
+            WorkspaceSummary {
+                is_active: ws_path == active_path,
+                is_default: ws_path == default_path,
+                path: ws_path.to_string_lossy().into_owned(),
+                state_dir: state_dir.to_string_lossy().into_owned(),
+                exists,
+                indexed: counts.is_some(),
+                stream_count: counts.map(|(s, _)| s),
+                page_count: counts.map(|(_, p)| p),
+                last_opened_ms,
+            }
+        })
+        .collect();
+
+    summaries.sort_by(|a, b| {
+        b.is_active
+            .cmp(&a.is_active)
+            .then_with(|| b.is_default.cmp(&a.is_default))
+            .then_with(|| b.last_opened_ms.cmp(&a.last_opened_ms))
+            .then_with(|| a.path.cmp(&b.path))
+    });
+    summaries
+}
+
+/// Holds both the in-process write mutex and an OS advisory exclusive lock on
+/// `<state_dir>/write.lock` so concurrent CLI processes and Desktop never lose
+/// read-modify-write updates on the same document.
+struct WorkspaceWriteGuard<'a> {
+    _mem_guard: std::sync::MutexGuard<'a, ()>,
+    _lock_file: fs::File,
+}
+
 /// Primary handle to a local Quiet workspace (`DESIGN.md` §3.1).
 ///
 /// Safe to share across threads (`Arc<Workspace>`); SQLite access is serialized
@@ -125,6 +242,8 @@ pub struct Workspace {
     internal_state_lock: Mutex<()>,
     /// Serializes per-document version snapshot writes and compaction (independent of `internal_state_lock`).
     versions_lock: Mutex<()>,
+    /// Serializes read-modify-write document mutations across threads and processes (paired with `<state_dir>/write.lock`).
+    write_lock: Mutex<()>,
     /// Serializes cross-device sync cycles per workspace.
     sync_lock: Mutex<()>,
 }
@@ -159,6 +278,7 @@ impl Workspace {
 
         let db_path = state_dir.join("index.db");
         let db = IndexDb::open(&db_path)?;
+        record_workspace_meta(&state_dir, &canonical_root);
 
         Ok(Self {
             root: canonical_root,
@@ -168,6 +288,7 @@ impl Workspace {
             self_write_guard: Arc::new(SelfWriteGuard::new()),
             internal_state_lock: Mutex::new(()),
             versions_lock: Mutex::new(()),
+            write_lock: Mutex::new(()),
             sync_lock: Mutex::new(()),
         })
     }
@@ -206,6 +327,23 @@ impl Workspace {
 
     pub(crate) fn lock_versions(&self) -> std::sync::MutexGuard<'_, ()> {
         self.versions_lock.lock().expect("versions mutex poisoned")
+    }
+
+    fn acquire_write_lock(&self) -> Result<WorkspaceWriteGuard<'_>> {
+        let mem_guard = self.write_lock.lock().expect("write mutex poisoned");
+        fs::create_dir_all(&self.state_dir)?;
+        let lock_path = self.state_dir.join("write.lock");
+        let lock_file = OpenOptions::new()
+            .create(true)
+            .read(true)
+            .write(true)
+            .truncate(false)
+            .open(&lock_path)?;
+        lock_file.lock()?;
+        Ok(WorkspaceWriteGuard {
+            _mem_guard: mem_guard,
+            _lock_file: lock_file,
+        })
     }
 
     pub(crate) fn lock_sync(&self) -> std::sync::MutexGuard<'_, ()> {
@@ -495,6 +633,28 @@ impl Workspace {
         db.page_tree()
     }
 
+    /// Lists structured pages in deterministic sidebar order with optional parent, tag, and limit filters.
+    pub fn list_pages(
+        &self,
+        parent: Option<&str>,
+        tag: Option<&str>,
+        limit: Option<usize>,
+    ) -> Result<Vec<DocumentRecord>> {
+        let parent_id = if let Some(target) = parent {
+            let rec = self.resolve_document_record(target)?;
+            if rec.kind != DocumentKind::Page {
+                return Err(QuietError::InvalidInput(
+                    "parent must be a structured page".to_string(),
+                ));
+            }
+            Some(rec.id)
+        } else {
+            None
+        };
+        let db = self.db.lock().expect("index db mutex poisoned");
+        db.list_pages(parent_id.as_deref(), tag, limit)
+    }
+
     pub fn list_tags(&self) -> Result<Vec<String>> {
         let db = self.db.lock().expect("index db mutex poisoned");
         db.list_tags()
@@ -571,6 +731,7 @@ impl Workspace {
 
     /// Marks one or more documents as `agent_processed: true` atomically and refreshes index.
     pub fn mark_processed(&self, ids_or_paths: &[String]) -> Result<Vec<DocumentRecord>> {
+        let _write_guard = self.acquire_write_lock()?;
         let now_str = Utc::now().to_rfc3339_opts(SecondsFormat::Millis, true);
         let mut updated = Vec::with_capacity(ids_or_paths.len());
 
@@ -607,6 +768,7 @@ impl Workspace {
         id_or_path: &str,
         fields: &serde_json::Map<String, serde_json::Value>,
     ) -> Result<DocumentRecord> {
+        let _write_guard = self.acquire_write_lock()?;
         let rec = {
             let db = self.db.lock().expect("index db mutex poisoned");
             db.get_by_id_or_path(id_or_path)?
@@ -636,6 +798,7 @@ impl Workspace {
         view_id: &str,
         payload: &str,
     ) -> Result<DocumentRecord> {
+        let _write_guard = self.acquire_write_lock()?;
         let rec = {
             let db = self.db.lock().expect("index db mutex poisoned");
             db.get_by_id_or_path(doc_id_or_path)?
@@ -733,14 +896,15 @@ impl Workspace {
         opts: &UpdateDocumentOptions,
     ) -> Result<DocumentRecord> {
         validate_extra_fields(&opts.extra)?;
+        let _write_guard = self.acquire_write_lock()?;
 
         let rec = self.resolve_document_record(id_or_path)?;
         let abs = resolve_safe_path(&self.root, &rec.rel_path)?;
         let raw = fs::read_to_string(&abs)?;
         if let Some(incoming_body) = opts.body.as_deref() {
             if let Err(err) = self.snapshot_before_write(&rec.id, &raw, Some(incoming_body), false) {
-            eprintln!("[quiet] snapshot_before_write failed for {}: {err}", rec.id);
-        }
+                eprintln!("[quiet] snapshot_before_write failed for {}: {err}", rec.id);
+            }
         }
         let parsed = parse_document(&raw);
 
@@ -794,6 +958,100 @@ impl Workspace {
             .as_deref()
             .unwrap_or(parsed.body_markdown.as_str());
         let rendered = render_document(&fm, next_body)?;
+        atomic_write_bytes(
+            &self.root,
+            &rec.rel_path,
+            rendered.as_bytes(),
+            Some(&self.self_write_guard),
+        )?;
+
+        self.index_rel_path(&rec.rel_path)?
+            .ok_or_else(|| QuietError::NotFound(rec.rel_path))
+    }
+
+    /// Atomically appends Markdown content to an existing document under a cross-process
+    /// advisory write lock, preserving all untouched YAML frontmatter keys.
+    pub fn append_document(
+        &self,
+        id_or_path: &str,
+        opts: &AppendDocumentOptions,
+    ) -> Result<DocumentRecord> {
+        validate_extra_fields(&opts.extra)?;
+        if opts.content.is_empty() {
+            return Err(QuietError::InvalidInput(
+                "append content cannot be empty".to_string(),
+            ));
+        }
+        let _write_guard = self.acquire_write_lock()?;
+
+        let rec = self.resolve_document_record(id_or_path)?;
+        let abs = resolve_safe_path(&self.root, &rec.rel_path)?;
+        let raw = fs::read_to_string(&abs)?;
+        let parsed = parse_document(&raw);
+
+        let existing = parsed.body_markdown.trim_end_matches('\n');
+        let next_body = if existing.trim().is_empty() {
+            opts.content.clone()
+        } else {
+            let sep = opts.separator.as_deref().unwrap_or("\n\n");
+            let addition = if opts.separator.is_none() {
+                opts.content.trim_start_matches('\n')
+            } else {
+                opts.content.as_str()
+            };
+            format!("{existing}{sep}{addition}")
+        };
+
+        if let Err(err) = self.snapshot_before_write(&rec.id, &raw, Some(&next_body), false) {
+            eprintln!("[quiet] snapshot_before_write failed for {}: {err}", rec.id);
+        }
+
+        let mut fm = parsed.frontmatter;
+        if fm.id.is_none() {
+            fm.id = Some(rec.id.clone());
+        }
+        if let Some(created_ms) = opts.created_ms {
+            let dt = Utc
+                .timestamp_millis_opt(created_ms)
+                .single()
+                .ok_or_else(|| {
+                    QuietError::InvalidInput(format!("created_ms out of range: {created_ms}"))
+                })?;
+            fm.created_at = Some(dt.to_rfc3339_opts(SecondsFormat::Millis, true));
+        } else if fm.created_at.is_none() {
+            fm.created_at = Some(ms_to_rfc3339(rec.created_ms));
+        }
+
+        if let Some(updated_ms) = opts.updated_ms {
+            let dt = Utc
+                .timestamp_millis_opt(updated_ms)
+                .single()
+                .ok_or_else(|| {
+                    QuietError::InvalidInput(format!("updated_ms out of range: {updated_ms}"))
+                })?;
+            fm.updated_at = Some(dt.to_rfc3339_opts(SecondsFormat::Millis, true));
+        } else {
+            fm.updated_at = Some(Utc::now().to_rfc3339_opts(SecondsFormat::Millis, true));
+        }
+
+        if let Some(t) = opts.title.as_deref() {
+            let trimmed = t.trim();
+            if !trimmed.is_empty() {
+                fm.title = Some(trimmed.to_string());
+            }
+        }
+        if let Some(tags) = &opts.tags {
+            fm.tags = clean_tags_list(tags);
+        }
+        for (key, value) in &opts.extra {
+            if value.is_null() {
+                fm.extra.remove(key);
+            } else {
+                fm.extra.insert(key.clone(), value.clone());
+            }
+        }
+
+        let rendered = render_document(&fm, &next_body)?;
         atomic_write_bytes(
             &self.root,
             &rec.rel_path,

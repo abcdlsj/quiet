@@ -33,10 +33,11 @@ pub use external::{
 pub use history::{RecentViewEntry, RecentViewKind, RecordRecentViewInput, MAX_RECENT_VIEWS};
 pub use inbox::{FollowedExternalFile, INBOX_DIR_REL_PATH, INBOX_PAGE_REL_PATH};
 pub use model::{
-    AddStreamOptions, AssetUploadResult, CreatePageOptions, DeleteDocumentResult, DocumentDetail,
-    DocumentKind, DocumentRecord, ExtractedReminder, MonthBucket, PageTreeNode, ReminderItem,
-    ReviewMode, SearchResult, StreamListOptions, StreamListResult, UnprocessedItem,
-    UpdateDocumentOptions, ViewQuerySpec, WorkspaceChangeEvent, WorkspaceStats,
+    AddStreamOptions, AppendDocumentOptions, AssetUploadResult, CreatePageOptions,
+    DeleteDocumentResult, DocumentDetail, DocumentKind, DocumentRecord, ExtractedReminder,
+    MonthBucket, PageTreeNode, ReminderItem, ReviewMode, SearchResult, StreamListOptions,
+    StreamListResult, UnprocessedItem, UpdateDocumentOptions, ViewQuerySpec, WorkspaceChangeEvent,
+    WorkspaceStats, WorkspaceSummary,
 };
 pub use starter::{StarterSeedFile, StarterSeedManifest, StarterSeedResult};
 pub use sync::{
@@ -48,4 +49,6 @@ pub use versions::{
     MIN_SNAPSHOT_INTERVAL_MS,
 };
 pub use watcher::WorkspaceWatcher;
-pub use workspace::{resolve_workspace_dir, resolve_workspace_state_dir, Workspace};
+pub use workspace::{
+    list_known_workspaces, resolve_workspace_dir, resolve_workspace_state_dir, Workspace,
+};

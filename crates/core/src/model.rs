@@ -189,6 +189,23 @@ pub struct WorkspaceStats {
     pub index_bytes: u64,
 }
 
+/// Discovered local Quiet workspace summary (read-only).
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct WorkspaceSummary {
+    pub path: String,
+    pub state_dir: String,
+    pub exists: bool,
+    pub is_active: bool,
+    pub is_default: bool,
+    pub indexed: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub stream_count: Option<usize>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub page_count: Option<usize>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub last_opened_ms: Option<i64>,
+}
+
 /// Parsed YAML frontmatter preserving unknown user/agent fields.
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct Frontmatter {
@@ -269,6 +286,21 @@ pub struct CreatePageOptions {
 #[derive(Debug, Clone, Default)]
 pub struct UpdateDocumentOptions {
     pub body: Option<String>,
+    pub title: Option<String>,
+    /// Replaces `tags` when `Some`.
+    pub tags: Option<Vec<String>>,
+    pub created_ms: Option<i64>,
+    pub updated_ms: Option<i64>,
+    /// Extra frontmatter properties to merge (`null` removes a key).
+    pub extra: serde_json::Map<String, Value>,
+}
+
+/// Options for atomically appending Markdown content to an existing document.
+#[derive(Debug, Clone, Default)]
+pub struct AppendDocumentOptions {
+    pub content: String,
+    /// Separator inserted between existing non-empty body and appended content (defaults to `\n\n`).
+    pub separator: Option<String>,
     pub title: Option<String>,
     /// Replaces `tags` when `Some`.
     pub tags: Option<Vec<String>>,

@@ -87,14 +87,28 @@ IMPORTING FROM NOTION EXPORT / OBSIDIAN / MARKDOWN (AGENT WORKFLOW):
      quiet reindex && quiet check --json && quiet stats --json
 
 QUICK EXAMPLES:
+  quiet workspaces --json
+  quiet page list --json
   quiet add \"Thought\" --tag idea --created-at 2024-05-01T09:30:00+08:00 --processed
   quiet asset add ./cover.png ./diagram.jpg --json
   quiet page create \"Chapter 1\" --parent pages/Novel.md --body-file ./ch1.md
   quiet read pages/Novel.md --json
+  quiet append pages/Novel.md \"## Scene 2\\n\\nRain fell on the observatory.\"
   quiet write pages/Novel.md --prop status=editing --body-file ./novel.md
+  quiet search \"rszy\" --kind page --json
   quiet check --json
 
 Run `quiet <subcommand> --help` for exact flags, input formats, and examples.";
+
+pub const WORKSPACES_AFTER_HELP: &str = "\
+BEHAVIOR:
+  Lists discovered local Quiet workspaces in strict read-only mode (never creates
+  directories or mutates desktop SQLite state). Always includes the active
+  workspace (`--workspace` / `QUIET_WORKSPACE`) and the default `~/Documents/Quiet`.
+
+EXAMPLES:
+  quiet workspaces
+  quiet workspaces --json";
 
 pub const ADD_AFTER_HELP: &str = "\
 INPUT FORMATS:
@@ -127,7 +141,26 @@ TARGET RESOLUTION:
 EXAMPLES:
   quiet read pages/Novel.md --json
   quiet read 01JDM8X9K2P4R --raw
+  quiet read pages/Novel.md --body
   quiet read Novel/Chapter-01";
+
+pub const APPEND_AFTER_HELP: &str = "\
+BEHAVIOR:
+  Atomically appends Markdown content to an existing page or stream note under a
+  cross-process advisory write lock (safe alongside the open desktop app). Preserves
+  all untouched frontmatter keys and snapshots version history before writing.
+
+INPUT FORMATS:
+  Content       Pass as positional arg, `--body-file <PATH>`, or pipe via stdin.
+  --separator   String inserted between existing non-empty body and appended content
+                (defaults to a blank line `\\n\\n`).
+  --prop K=V    Optional frontmatter property merge (`key=null` removes key).
+
+EXAMPLES:
+  quiet append pages/Log.md \"Finished storage audit.\"
+  quiet append pages/Log.md -- \"- Finished storage audit\"
+  echo \"## Addendum\\n\\nDetails here.\" | quiet append pages/Novel.md
+  quiet append pages/Log.md --body-file ./entry.md --separator \"\\n---\\n\"";
 
 pub const WRITE_AFTER_HELP: &str = "\
 BEHAVIOR:
@@ -146,6 +179,9 @@ EXAMPLES:
   # Replace body from a file and update a custom property
   quiet write pages/Novel.md --body-file ./revised.md --prop status=final
 
+  # Append to an existing page while updating metadata
+  quiet write pages/Novel.md --append --body \"## Epilogue\" --prop status=complete
+
   # Update only metadata (body untouched)
   quiet write pages/Novel.md --title \"Eclipse Shadow\" --tag fiction --prop rating=5
 
@@ -159,10 +195,19 @@ PAGE-AS-CONTAINER CONTRACT:
   child in `pages/Book/`, updates `_order.json`, and indexes SQLite/FTS5.
 
 EXAMPLES:
+  quiet page list --json
+  quiet page list --parent pages/Book.md --tag draft
   quiet page create \"Book\" --body \"# Book\\n\\nOverview.\"
   quiet page create \"Chapter 1\" --parent pages/Book.md --body-file ./ch1.md
   quiet page move pages/Book/Chapter-1.md --parent pages/Archive.md --index 0
   quiet page promote 01JDM8X9K2P4R --title \"Long Essay\" --parent pages/Essays.md";
+
+pub const PAGE_LIST_AFTER_HELP: &str = "\
+EXAMPLES:
+  quiet page list
+  quiet page list --json
+  quiet page list --parent pages/Novel.md --json
+  quiet page list --tag draft --limit 20 --json";
 
 pub const PAGE_CREATE_AFTER_HELP: &str = "\
 INPUT FORMATS:
@@ -292,7 +337,8 @@ SEARCH CAPABILITIES:
 
 EXAMPLES:
   quiet search \"rszy\" --json
-  quiet search \"观测站\" --limit 10 --json";
+  quiet search \"观测站\" --kind page --limit 10 --json
+  quiet search \"rust\" --tag tech --json";
 
 pub const TREE_AFTER_HELP: &str = "\
 EXAMPLES:

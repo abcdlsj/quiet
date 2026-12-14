@@ -248,14 +248,19 @@ Quiet 支持在 macOS、Windows、iPhone 与 `quiet` CLI 之间通过 **Cloudfla
 
 ## 命令行、外部文件与 AI Agent 导入
 
-构建 `quiet` CLI（`cargo build --release -p quiet-cli`）即可在终端或 AI Agent 流水线中操作工作区。工作区路径解析优先级：`--workspace <path>` → `QUIET_WORKSPACE` → `~/Documents/Quiet`。
+构建 `quiet` CLI（`cargo build --release -p quiet-cli`）即可在终端或 AI Agent 流水线中操作工作区。所有写入均采用临时文件 + `fsync` + 原子重命名与跨进程写锁，可与打开中的桌面端安全并发。工作区路径解析优先级：`--workspace <path>` → `QUIET_WORKSPACE` → `~/Documents/Quiet`；全局支持 `--json` 结构化输出。
 
 ```sh
+quiet workspaces --json
 quiet init
+quiet page list --json
+quiet page create "第一章" --parent pages/小说.md --body-file ./ch1.md
+quiet read pages/小说.md --json            # 也支持 --raw / --body
+quiet append pages/小说.md "新增一段内容。"  # 或 `quiet write ... --append`
+quiet write pages/小说.md --prop status=editing --body-file ./novel.md
 quiet add "晚饭后散步，记下一段新想法。" --tag life
 quiet asset add ./cover.png --json
-quiet page create "第一章" --parent pages/小说.md --body-file ./ch1.md
-quiet search "rszy" --json
+quiet search "rszy" --kind page --json
 quiet list-unprocessed --since 7d --json
 quiet mark-processed <ULID>
 cat view.yaml | quiet upsert-view pages/人物表.md --view-id character-status

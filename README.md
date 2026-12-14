@@ -248,14 +248,19 @@ Quiet syncs across macOS, Windows, iPhone, and `quiet` CLI over **Cloudflare R2*
 
 ## CLI, External Files & AI Agents
 
-Build the `quiet` CLI (`cargo build --release -p quiet-cli`) to work with your vault from scripts or AI agents. Workspace resolution order: `--workspace <path>` → `QUIET_WORKSPACE` → `~/Documents/Quiet`.
+Build the `quiet` CLI (`cargo build --release -p quiet-cli`) to work with your vault from scripts or AI agents. Every write uses atomic temp-file + `fsync` + rename under a cross-process advisory write lock so it is safe alongside the open desktop app. Workspace resolution order: `--workspace <path>` → `QUIET_WORKSPACE` → `~/Documents/Quiet`. Pass `--json` on any command for structured output.
 
 ```sh
+quiet workspaces --json
 quiet init
+quiet page list --json
+quiet page create "Chapter 1" --parent pages/Novel.md --body-file ./ch1.md
+quiet read pages/Novel.md --json          # or --raw / --body
+quiet append pages/Novel.md "New scene."  # or `quiet write ... --append`
+quiet write pages/Novel.md --prop status=editing --body-file ./novel.md
 quiet add "Observed an anomaly in the observatory star chart." --tag novel
 quiet asset add ./cover.png --json
-quiet page create "Chapter 1" --parent pages/Novel.md --body-file ./ch1.md
-quiet search "rszy" --json
+quiet search "rszy" --kind page --json
 quiet list-unprocessed --since 7d --json
 quiet mark-processed <ULID>
 cat view.yaml | quiet upsert-view pages/Characters.md --view-id character-status

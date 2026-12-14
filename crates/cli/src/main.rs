@@ -17,8 +17,9 @@ use quiet_core::sync::{
 };
 use quiet_core::workspace::{ms_to_rfc3339, parse_timestamp_ms};
 use quiet_core::{
-    resolve_workspace_dir, AddStreamOptions, CreatePageOptions, DocumentRecord, PageTreeNode,
-    UpdateDocumentOptions, Workspace, WorkspaceCheckReport,
+    list_known_workspaces, resolve_workspace_dir, AddStreamOptions, AppendDocumentOptions,
+    CreatePageOptions, DocumentKind, DocumentRecord, PageTreeNode, UpdateDocumentOptions,
+    Workspace, WorkspaceCheckReport,
 };
 use serde::Serialize;
 
@@ -35,12 +36,20 @@ struct Cli {
     #[arg(long, short = 'w', global = true, env = "QUIET_WORKSPACE")]
     workspace: Option<PathBuf>,
 
+    /// Emit structured JSON output
+    #[arg(long, global = true)]
+    json: bool,
+
     #[command(subcommand)]
     command: Commands,
 }
 
 #[derive(Debug, Subcommand)]
 enum Commands {
+    /// List known local Quiet workspaces (read-only)
+    #[command(after_long_help = help::WORKSPACES_AFTER_HELP)]
+    Workspaces,
+
     /// Initialize workspace directory layout and SQLite derived index
     #[command(after_long_help = help::INIT_AFTER_HELP)]
     Init,
@@ -86,28 +95,62 @@ enum Commands {
         /// Document ULID or workspace-relative path (e.g. pages/Novel.md)
         target: String,
 
-        /// Emit structured DocumentDetail JSON
-        #[arg(long, conflicts_with = "raw")]
-        json: bool,
-
         /// Print the exact raw Markdown file from disk (including frontmatter)
-        #[arg(long, conflicts_with = "json")]
+        #[arg(long, conflicts_with = "body")]
         raw: bool,
+
+        /// Print only the Markdown body without frontmatter or CLI headers
+        #[arg(long, conflicts_with = "raw")]
+        body: bool,
     },
 
-    /// Atomically update an existing document's body, title, tags, or frontmatter properties
+    /// Atomically append Markdown content to an existing page or stream note
+    #[command(after_long_help = help::APPEND_AFTER_HELP)]
+    Append {
+        /// Document ULID or workspace-relative path (e.g. pages/Log.md)
+        target: String,
+
+        /// Markdown content to append (omit to use --body-file or piped stdin)
+        content: Option<String>,
+
+        /// Read Markdown content to append from a local file
+        #[arg(long = "body-file", conflicts_with = "content")]
+        body_file: Option<PathBuf>,
+
+        /// Separator inserted between existing body and appended content (defaults to blank line)
+        #[arg(long)]
+        separator: Option<String>,
+
+        /// Override `updated_at` timestamp (RFC 3339, YYYY-MM-DD [HH:MM:SS], or Unix sec/ms)
+        #[arg(long = "updated-at")]
+        updated_at: Option<String>,
+
+        /// Merge extra YAML frontmatter property (`KEY=VALUE`, repeatable; `KEY=null` removes key)
+        #[arg(long = "prop", value_name = "KEY=VALUE")]
+        props: Vec<String>,
+    },
+
+    /// Atomically update (or append to) an existing document's body, title, tags, or frontmatter properties
     #[command(after_long_help = help::WRITE_AFTER_HELP)]
     Write {
         /// Document ULID or workspace-relative path (e.g. pages/Novel.md)
         target: String,
 
-        /// Replacement Markdown body text (omit to read piped stdin or keep existing body)
+        /// Replacement (or appended, with --append) Markdown body text (omit to read piped stdin or keep existing body)
         #[arg(long, conflicts_with = "body_file")]
         body: Option<String>,
 
-        /// Read replacement Markdown body from a local file
+        /// Read Markdown body from a local file
         #[arg(long = "body-file", conflicts_with = "body")]
         body_file: Option<PathBuf>,
+
+        /// Append body content to the end of the document instead of replacing it
+        #[arg(long)]
+        append: bool,
+
+        /// Separator inserted when using --append (defaults to blank line)
+        #[arg(long, requires = "append")]
+        separator: Option<String>,
 
         /// Update display title in frontmatter
         #[arg(long)]
@@ -134,7 +177,7 @@ enum Commands {
         props: Vec<String>,
     },
 
-    /// Manage structured pages in the `pages/` hierarchy (create, move, promote)
+    /// Manage structured pages in the `pages/` hierarchy (list, create, move, promote)
     #[command(after_long_help = help::PAGE_AFTER_HELP)]
     Page {
         #[command(subcommand)]
@@ -151,10 +194,6 @@ enum Commands {
     /// Audit workspace integrity (orphan dirs, image assets, links, frontmatter, index sync)
     #[command(after_long_help = help::CHECK_AFTER_HELP)]
     Check {
-        /// Emit structured JSON audit report
-        #[arg(long)]
-        json: bool,
-
         /// Exit with status code 1 if any issue is detected
         #[arg(long)]
         strict: bool,
@@ -170,10 +209,6 @@ enum Commands {
         /// Maximum number of entries to return
         #[arg(long, default_value_t = 100)]
         limit: usize,
-
-        /// Emit structured JSON output
-        #[arg(long)]
-        json: bool,
     },
 
     /// Search documents with FTS5 Chinese and Pinyin support
@@ -182,22 +217,22 @@ enum Commands {
         /// Search query (Chinese characters, substrings, Pinyin, initials, or English)
         query: String,
 
+        /// Restrict results to document kind (`page` or `stream`)
+        #[arg(long, value_parser = ["page", "stream"])]
+        kind: Option<String>,
+
+        /// Restrict results to documents with a matching tag (case-insensitive)
+        #[arg(long = "tag", short = 't')]
+        tag: Option<String>,
+
         /// Maximum number of results
         #[arg(long, default_value_t = 20)]
         limit: usize,
-
-        /// Emit structured JSON output
-        #[arg(long)]
-        json: bool,
     },
 
     /// Display the hierarchical pages/ tree with character counts
     #[command(after_long_help = help::TREE_AFTER_HELP)]
-    Tree {
-        /// Emit structured JSON output
-        #[arg(long)]
-        json: bool,
-    },
+    Tree,
 
     /// List `@(YYYY-MM-DD [HH:mm] !)` reminders across the workspace
     Reminders {
@@ -208,10 +243,6 @@ enum Commands {
         /// Only show reminders that are already due (fire_at <= now)
         #[arg(long)]
         due: bool,
-
-        /// Emit structured JSON output
-        #[arg(long)]
-        json: bool,
     },
 
     /// Atomically replace or append a declarative ```view block from stdin
@@ -235,11 +266,7 @@ enum Commands {
 
     /// Show workspace document and index statistics
     #[command(after_long_help = help::STATS_AFTER_HELP)]
-    Stats {
-        /// Emit structured JSON output
-        #[arg(long)]
-        json: bool,
-    },
+    Stats,
 
     /// Synchronize workspace via Log-Structured CAS over Cloudflare R2 / S3
     #[command(after_long_help = help::SYNC_AFTER_HELP)]
@@ -260,10 +287,6 @@ enum Commands {
         #[arg(long, conflicts_with = "pull_only")]
         push_only: bool,
 
-        /// Emit structured JSON output
-        #[arg(long)]
-        json: bool,
-
         #[command(subcommand)]
         action: Option<SyncCommand>,
     },
@@ -278,6 +301,22 @@ enum Commands {
 
 #[derive(Debug, Subcommand)]
 enum PageCommand {
+    /// List structured pages in deterministic sidebar order
+    #[command(visible_alias = "ls", after_long_help = help::PAGE_LIST_AFTER_HELP)]
+    List {
+        /// Filter to direct child pages under a parent page ULID or path
+        #[arg(long)]
+        parent: Option<String>,
+
+        /// Filter pages matching a tag (case-insensitive)
+        #[arg(long = "tag", short = 't')]
+        tag: Option<String>,
+
+        /// Maximum number of pages to return
+        #[arg(long)]
+        limit: Option<usize>,
+    },
+
     /// Create a structured page under `pages/` or nested under a parent page
     #[command(after_long_help = help::PAGE_CREATE_AFTER_HELP)]
     Create {
@@ -410,18 +449,10 @@ enum SyncCommand {
     },
 
     /// Inspect sync configuration, pending local changes, and recent conflicts
-    Status {
-        /// Emit structured JSON output
-        #[arg(long)]
-        json: bool,
-    },
+    Status,
 
     /// Export a `quiet-sync://v1/...` pairing URI for mobile or secondary devices
-    ExportUri {
-        /// Also emit JSON including inline SVG QR code
-        #[arg(long)]
-        json: bool,
-    },
+    ExportUri,
 
     /// Import a `quiet-sync://v1/...` pairing URI and save it for this workspace
     ImportUri {
@@ -449,10 +480,6 @@ enum AssetCommand {
         /// Local file path(s) to ingest
         #[arg(required = true)]
         files: Vec<PathBuf>,
-
-        /// Emit structured JSON output
-        #[arg(long)]
-        json: bool,
     },
 }
 
@@ -706,17 +733,61 @@ fn main() -> ExitCode {
     }
 }
 
+fn open_workspace_ready(ws_root: &Path) -> Result<Workspace, Box<dyn std::error::Error>> {
+    let ws = Workspace::open(ws_root)?;
+    if ws.index_is_empty()? {
+        let _ = ws.reindex_all()?;
+    }
+    Ok(ws)
+}
+
 fn run(cli: Cli) -> Result<ExitCode, Box<dyn std::error::Error>> {
+    let json = cli.json;
+
     // Opening never touches the workspace: the app decides where the file belongs.
     if let Commands::Open { path } = &cli.command {
         let opened = open_in_app(path)?;
-        println!("Opened {} in Quiet", opened.display());
+        if json {
+            println!(
+                "{}",
+                serde_json::to_string_pretty(&serde_json::json!({
+                    "opened": opened.to_string_lossy()
+                }))?
+            );
+        } else {
+            println!("Opened {} in Quiet", opened.display());
+        }
+        return Ok(ExitCode::SUCCESS);
+    }
+
+    // Listing workspaces is strictly read-only and never creates workspace directories.
+    if matches!(cli.command, Commands::Workspaces) {
+        let items = list_known_workspaces(cli.workspace.as_deref());
+        if json {
+            println!("{}", serde_json::to_string_pretty(&items)?);
+        } else if items.is_empty() {
+            println!("No workspaces found.");
+        } else {
+            for item in items {
+                let marker = if item.is_active { "*" } else { " " };
+                let default_badge = if item.is_default { " (default)" } else { "" };
+                let status = if !item.exists {
+                    "[not initialized]".to_string()
+                } else if let (Some(pages), Some(stream)) = (item.page_count, item.stream_count) {
+                    format!("[{pages} pages, {stream} stream]")
+                } else {
+                    "[not indexed]".to_string()
+                };
+                println!("{marker} {}{default_badge}  {status}", item.path);
+            }
+        }
         return Ok(ExitCode::SUCCESS);
     }
 
     let ws_root = resolve_workspace_dir(cli.workspace.as_deref());
 
     match cli.command {
+        Commands::Workspaces => unreachable!("handled above"),
         Commands::Init => {
             let ws = Workspace::init(&ws_root)?;
             let stats = ws.stats()?;
@@ -772,11 +843,16 @@ fn run(cli: Cli) -> Result<ExitCode, Box<dyn std::error::Error>> {
             )?;
             println!("{}", serde_json::to_string_pretty(&DocOutput::from(rec))?);
         }
-        Commands::Read { target, json, raw } => {
-            let ws = Workspace::open(&ws_root)?;
+        Commands::Read { target, raw, body } => {
+            if json && (raw || body) {
+                return Err("cannot combine --json with --raw or --body".into());
+            }
+            let ws = open_workspace_ready(&ws_root)?;
             let detail = ws.read_document(&target)?;
             if raw {
                 print!("{}", detail.raw_markdown);
+            } else if body {
+                print!("{}", detail.body_markdown);
             } else if json {
                 println!("{}", serde_json::to_string_pretty(&detail)?);
             } else {
@@ -802,10 +878,41 @@ fn run(cli: Cli) -> Result<ExitCode, Box<dyn std::error::Error>> {
                 println!("\n{}", detail.body_markdown.trim_end());
             }
         }
+        Commands::Append {
+            target,
+            content,
+            body_file,
+            separator,
+            updated_at,
+            props,
+        } => {
+            let resolved_content = resolve_optional_body(content, body_file)?.ok_or(
+                "provide content to append as an argument, --body-file, or via stdin",
+            )?;
+            let updated_ms = parse_optional_timestamp("--updated-at", updated_at.as_deref())?;
+            let extra = parse_props(&props)?;
+
+            let ws = open_workspace_ready(&ws_root)?;
+            let rec = ws.append_document(
+                &target,
+                &AppendDocumentOptions {
+                    content: resolved_content,
+                    separator,
+                    title: None,
+                    tags: None,
+                    created_ms: None,
+                    updated_ms,
+                    extra,
+                },
+            )?;
+            println!("{}", serde_json::to_string_pretty(&DocOutput::from(rec))?);
+        }
         Commands::Write {
             target,
             body,
             body_file,
+            append,
+            separator,
             title,
             tags,
             clear_tags,
@@ -825,33 +932,70 @@ fn run(cli: Cli) -> Result<ExitCode, Box<dyn std::error::Error>> {
                 None
             };
 
-            if resolved_body.is_none()
-                && title.is_none()
-                && next_tags.is_none()
-                && created_ms.is_none()
-                && updated_ms.is_none()
-                && extra.is_empty()
-            {
-                return Err(
-                    "nothing to update; pass --body/--body-file/stdin or metadata flags (--title, --tag, --prop, --created-at, --updated-at)".into(),
-                );
-            }
+            let ws = open_workspace_ready(&ws_root)?;
+            let rec = if append {
+                let content = resolved_body.ok_or(
+                    "nothing to append; pass --body, --body-file, or pipe content via stdin",
+                )?;
+                ws.append_document(
+                    &target,
+                    &AppendDocumentOptions {
+                        content,
+                        separator,
+                        title,
+                        tags: next_tags,
+                        created_ms,
+                        updated_ms,
+                        extra,
+                    },
+                )?
+            } else {
+                if resolved_body.is_none()
+                    && title.is_none()
+                    && next_tags.is_none()
+                    && created_ms.is_none()
+                    && updated_ms.is_none()
+                    && extra.is_empty()
+                {
+                    return Err(
+                        "nothing to update; pass --body/--body-file/stdin or metadata flags (--title, --tag, --prop, --created-at, --updated-at)".into(),
+                    );
+                }
 
-            let ws = Workspace::open(&ws_root)?;
-            let rec = ws.update_document(
-                &target,
-                &UpdateDocumentOptions {
-                    body: resolved_body,
-                    title,
-                    tags: next_tags,
-                    created_ms,
-                    updated_ms,
-                    extra,
-                },
-            )?;
+                ws.update_document(
+                    &target,
+                    &UpdateDocumentOptions {
+                        body: resolved_body,
+                        title,
+                        tags: next_tags,
+                        created_ms,
+                        updated_ms,
+                        extra,
+                    },
+                )?
+            };
             println!("{}", serde_json::to_string_pretty(&DocOutput::from(rec))?);
         }
         Commands::Page { action } => match action {
+            PageCommand::List { parent, tag, limit } => {
+                let ws = open_workspace_ready(&ws_root)?;
+                let pages = ws.list_pages(parent.as_deref(), tag.as_deref(), limit)?;
+                if json {
+                    let mapped: Vec<DocOutput> = pages.into_iter().map(DocOutput::from).collect();
+                    println!("{}", serde_json::to_string_pretty(&mapped)?);
+                } else if pages.is_empty() {
+                    println!("No matching pages.");
+                } else {
+                    for page in pages {
+                        let tags_suffix = if page.tags.is_empty() {
+                            String::new()
+                        } else {
+                            format!("  [{}]", page.tags.join(", "))
+                        };
+                        println!("{}  {}  {}{tags_suffix}", page.id, page.rel_path, page.title);
+                    }
+                }
+            }
             PageCommand::Create {
                 title,
                 parent,
@@ -868,7 +1012,7 @@ fn run(cli: Cli) -> Result<ExitCode, Box<dyn std::error::Error>> {
                 let updated_ms = parse_optional_timestamp("--updated-at", updated_at.as_deref())?;
                 let extra = parse_props(&props)?;
 
-                let ws = Workspace::open(&ws_root)?;
+                let ws = open_workspace_ready(&ws_root)?;
                 let rec = ws.create_page_with_options(&CreatePageOptions {
                     title,
                     parent,
@@ -887,7 +1031,7 @@ fn run(cli: Cli) -> Result<ExitCode, Box<dyn std::error::Error>> {
                 root,
                 index,
             } => {
-                let ws = Workspace::open(&ws_root)?;
+                let ws = open_workspace_ready(&ws_root)?;
                 let new_parent = if root { None } else { parent.as_deref() };
                 let tree = ws.move_page(&target, new_parent, index)?;
                 println!("{}", serde_json::to_string_pretty(&tree)?);
@@ -897,14 +1041,14 @@ fn run(cli: Cli) -> Result<ExitCode, Box<dyn std::error::Error>> {
                 title,
                 parent,
             } => {
-                let ws = Workspace::open(&ws_root)?;
+                let ws = open_workspace_ready(&ws_root)?;
                 let rec =
                     ws.promote_stream_to_page(&target, title.as_deref(), parent.as_deref())?;
                 println!("{}", serde_json::to_string_pretty(&DocOutput::from(rec))?);
             }
         },
         Commands::Asset { action } => match action {
-            AssetCommand::Add { files, json } => {
+            AssetCommand::Add { files } => {
                 let ws = Workspace::open(&ws_root)?;
                 let mut results = Vec::with_capacity(files.len());
                 for file in &files {
@@ -947,7 +1091,7 @@ fn run(cli: Cli) -> Result<ExitCode, Box<dyn std::error::Error>> {
                 }
             }
         },
-        Commands::Check { json, strict } => {
+        Commands::Check { strict } => {
             let ws = Workspace::open(&ws_root)?;
             let report = ws.check()?;
             if json {
@@ -959,8 +1103,8 @@ fn run(cli: Cli) -> Result<ExitCode, Box<dyn std::error::Error>> {
                 return Ok(ExitCode::FAILURE);
             }
         }
-        Commands::ListUnprocessed { since, limit, json } => {
-            let ws = Workspace::open(&ws_root)?;
+        Commands::ListUnprocessed { since, limit } => {
+            let ws = open_workspace_ready(&ws_root)?;
             let since_ms = match since.as_deref() {
                 Some(spec) => Some(parse_since_ms(spec)?),
                 None => None,
@@ -977,9 +1121,39 @@ fn run(cli: Cli) -> Result<ExitCode, Box<dyn std::error::Error>> {
                 }
             }
         }
-        Commands::Search { query, limit, json } => {
-            let ws = Workspace::open(&ws_root)?;
-            let hits = ws.search(&query, limit)?;
+        Commands::Search {
+            query,
+            kind,
+            tag,
+            limit,
+        } => {
+            let ws = open_workspace_ready(&ws_root)?;
+            let kind_filter = match kind.as_deref() {
+                Some("page") => Some(DocumentKind::Page),
+                Some("stream") => Some(DocumentKind::Stream),
+                _ => None,
+            };
+            let tag_filter = tag
+                .as_deref()
+                .map(|t| t.trim().trim_start_matches('#').to_lowercase())
+                .filter(|t| !t.is_empty());
+            let fetch_limit = if kind_filter.is_some() || tag_filter.is_some() {
+                (limit.saturating_mul(4)).clamp(50, 200)
+            } else {
+                limit
+            };
+            let mut hits = ws.search(&query, fetch_limit)?;
+            if let Some(want_kind) = kind_filter {
+                hits.retain(|h| h.kind == want_kind);
+            }
+            if let Some(ref want_tag) = tag_filter {
+                hits.retain(|h| {
+                    h.tags
+                        .iter()
+                        .any(|t| t.trim().trim_start_matches('#').eq_ignore_ascii_case(want_tag))
+                });
+            }
+            hits.truncate(limit);
             if json {
                 let mapped: Vec<SearchJsonItem> = hits
                     .into_iter()
@@ -1012,8 +1186,8 @@ fn run(cli: Cli) -> Result<ExitCode, Box<dyn std::error::Error>> {
                 }
             }
         }
-        Commands::Tree { json } => {
-            let ws = Workspace::open(&ws_root)?;
+        Commands::Tree => {
+            let ws = open_workspace_ready(&ws_root)?;
             let tree = ws.page_tree()?;
             if json {
                 println!("{}", serde_json::to_string_pretty(&tree)?);
@@ -1023,8 +1197,8 @@ fn run(cli: Cli) -> Result<ExitCode, Box<dyn std::error::Error>> {
                 print_tree(&tree, 0);
             }
         }
-        Commands::Reminders { all, due, json } => {
-            let ws = Workspace::open(&ws_root)?;
+        Commands::Reminders { all, due } => {
+            let ws = open_workspace_ready(&ws_root)?;
             let now_ms = chrono::Utc::now().timestamp_millis();
             let cutoff = due.then_some(now_ms);
             let items = ws.list_reminders(all, cutoff)?;
@@ -1065,7 +1239,7 @@ fn run(cli: Cli) -> Result<ExitCode, Box<dyn std::error::Error>> {
                 return Err("expected YAML or JSON view payload on stdin".into());
             }
 
-            let ws = Workspace::open(&ws_root)?;
+            let ws = open_workspace_ready(&ws_root)?;
             let updated = ws.upsert_view(&target, &view_id, &payload)?;
             println!(
                 "{}",
@@ -1078,7 +1252,7 @@ fn run(cli: Cli) -> Result<ExitCode, Box<dyn std::error::Error>> {
             );
         }
         Commands::MarkProcessed { ids } => {
-            let ws = Workspace::open(&ws_root)?;
+            let ws = open_workspace_ready(&ws_root)?;
             let updated = ws.mark_processed(&ids)?;
             let summary: Vec<_> = updated
                 .into_iter()
@@ -1092,8 +1266,8 @@ fn run(cli: Cli) -> Result<ExitCode, Box<dyn std::error::Error>> {
                 .collect();
             println!("{}", serde_json::to_string_pretty(&summary)?);
         }
-        Commands::Stats { json } => {
-            let ws = Workspace::open(&ws_root)?;
+        Commands::Stats => {
+            let ws = open_workspace_ready(&ws_root)?;
             let stats = ws.stats()?;
             if json {
                 println!("{}", serde_json::to_string_pretty(&stats)?);
@@ -1110,7 +1284,6 @@ fn run(cli: Cli) -> Result<ExitCode, Box<dyn std::error::Error>> {
             compact,
             pull_only,
             push_only,
-            json,
             action,
         } => {
             let ws = Workspace::open(&ws_root)?;
@@ -1189,9 +1362,9 @@ fn run(cli: Cli) -> Result<ExitCode, Box<dyn std::error::Error>> {
                         );
                     }
                 }
-                Some(SyncCommand::Status { json: sub_json }) => {
+                Some(SyncCommand::Status) => {
                     let status = ws.sync_status()?;
-                    if json || sub_json {
+                    if json {
                         println!("{}", serde_json::to_string_pretty(&status)?);
                     } else if !status.configured {
                         println!("Sync: not configured");
@@ -1230,9 +1403,9 @@ fn run(cli: Cli) -> Result<ExitCode, Box<dyn std::error::Error>> {
                         }
                     }
                 }
-                Some(SyncCommand::ExportUri { json: sub_json }) => {
+                Some(SyncCommand::ExportUri) => {
                     let payload = ws.export_sync_pairing()?;
-                    if json || sub_json {
+                    if json {
                         println!("{}", serde_json::to_string_pretty(&payload)?);
                     } else {
                         println!("{}", payload.uri);
@@ -1614,8 +1787,20 @@ mod tests {
     fn parses_open_and_new_subcommands() {
         let cli = Cli::try_parse_from(["quiet", "open", "x.md"]).unwrap();
         assert!(matches!(cli.command, Commands::Open { path } if path == "x.md"));
-        let cli = Cli::try_parse_from(["quiet", "search", "rszy", "--json"]).unwrap();
-        assert!(matches!(cli.command, Commands::Search { json: true, .. }));
+        let cli = Cli::try_parse_from(["quiet", "search", "rszy", "--kind", "page", "--json"]).unwrap();
+        assert!(cli.json);
+        assert!(matches!(cli.command, Commands::Search { kind: Some(k), .. } if k == "page"));
+        let cli = Cli::try_parse_from(["quiet", "--json", "workspaces"]).unwrap();
+        assert!(cli.json);
+        assert!(matches!(cli.command, Commands::Workspaces));
+        let cli = Cli::try_parse_from(["quiet", "page", "list", "--parent", "pages/Novel.md", "--json"]).unwrap();
+        assert!(cli.json);
+        assert!(matches!(
+            cli.command,
+            Commands::Page {
+                action: PageCommand::List { .. }
+            }
+        ));
         let cli = Cli::try_parse_from([
             "quiet",
             "page",
@@ -1625,33 +1810,38 @@ mod tests {
             "pages/Novel.md",
             "--prop",
             "status=draft",
+            "--json",
         ])
         .unwrap();
+        assert!(cli.json);
         assert!(matches!(
             cli.command,
             Commands::Page {
                 action: PageCommand::Create { .. }
             }
         ));
+        let cli = Cli::try_parse_from(["quiet", "append", "pages/Log.md", "new line", "--json"]).unwrap();
+        assert!(cli.json);
+        assert!(matches!(cli.command, Commands::Append { .. }));
+        let cli = Cli::try_parse_from(["quiet", "write", "pages/Log.md", "--append", "--body", "more"]).unwrap();
+        assert!(matches!(cli.command, Commands::Write { append: true, .. }));
         let cli = Cli::try_parse_from(["quiet", "asset", "add", "a.png", "--json"]).unwrap();
+        assert!(cli.json);
         assert!(matches!(
             cli.command,
             Commands::Asset {
-                action: AssetCommand::Add { json: true, .. }
+                action: AssetCommand::Add { .. }
             }
         ));
         let cli = Cli::try_parse_from(["quiet", "check", "--json", "--strict"]).unwrap();
-        assert!(matches!(
-            cli.command,
-            Commands::Check {
-                json: true,
-                strict: true
-            }
-        ));
+        assert!(cli.json);
+        assert!(matches!(cli.command, Commands::Check { strict: true }));
         let names = subcommand_names();
         for expected in [
+            "workspaces",
             "list-unprocessed",
             "read",
+            "append",
             "write",
             "page",
             "asset",
