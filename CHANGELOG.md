@@ -7,6 +7,19 @@ matching the tag and uses it both as the GitHub Release body and as the in-app u
 (`latest.json` → `notes`). Keep the first ~500 characters user-facing and self-contained — that is
 what the update prompt shows.
 
+## [0.8.8] - 2026-12-14
+
+Quiet 0.8.8 adds compressed short-video uploads with inline playback, multi-photo and optional original-quality uploads on iOS, more resilient event-driven cross-device sync, and cleaner typography for keyboard shortcut badges and CJK text inside inline code.
+
+### Added
+- **Short-video support:** upload compressed short videos with HTTP Range streaming and play them inline across desktop and iOS.
+- **iOS photo capture upgrades:** select multiple photos at once, opt into original-quality photo uploads via a quiet inline checkbox in Quick Capture, and benefit from tighter default media compression with a 2 MiB on-demand sync threshold.
+- **Resilient multi-device sync:** upgraded desktop and iOS sync to be more event-driven and responsive across devices.
+
+### Fixed
+- **Editor focus stability:** interacting with media previews and inline controls no longer unexpectedly triggers the software keyboard or steals cursor focus.
+- **Shortcut badge & inline code typography:** keyboard shortcut badges now use the system sans-serif stack for aligned modifier symbols, and inline code uses a `size-adjust` monospace alias at `1em` so CJK characters stay full-sized alongside surrounding body text.
+
 ## [0.8.7] - 2026-12-12
 
 Quiet 0.8.7 fixes first-click capture reliability during CJK IME input and hardens desktop startup: launching a second Quiet window focuses the running app and forwards opened Markdown files, Windows reminder toasts use Quiet's registered `app.quiet.desktop` AppUserModelID, invalid startup workspaces recover cleanly, and Windows state migration preserves version history and fired reminders.
