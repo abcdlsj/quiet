@@ -196,7 +196,9 @@ impl IndexDb {
 
     /// Replaces the entire derived index inside a single SQLite transaction.
     pub fn replace_all(&mut self, docs: &[IndexDocumentInput]) -> Result<()> {
-        let tx = self.conn.transaction()?;
+        let tx = self
+            .conn
+            .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
         tx.execute_batch(
             "DELETE FROM documents_fts;
              DELETE FROM page_links;
@@ -288,7 +290,9 @@ impl IndexDb {
     /// Upserts a single document atomically across `documents`, `documents_fts`,
     /// `page_links`, and `asset_refs`.
     pub fn upsert_document(&mut self, item: &IndexDocumentInput) -> Result<()> {
-        let tx = self.conn.transaction()?;
+        let tx = self
+            .conn
+            .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
         let r = &item.record;
 
         // Clean any conflicting row by either ID or path (handles renames/moves cleanly).
@@ -389,7 +393,9 @@ impl IndexDb {
 
     /// Removes a document and all derived index rows by `rel_path`.
     pub fn remove_by_rel_path(&mut self, rel_path: &str) -> Result<bool> {
-        let tx = self.conn.transaction()?;
+        let tx = self
+            .conn
+            .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
         let existing_id: Option<String> = tx
             .query_row(
                 "SELECT id FROM documents WHERE rel_path = ?1",
