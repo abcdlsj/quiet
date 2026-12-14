@@ -54,9 +54,13 @@ svg.kubai-icon {
 }
 
 code,
-pre,
-kbd {
+pre {
   font-family: var(--font-mono);
+}
+
+kbd {
+  font-family: var(--font-kbd);
+  letter-spacing: 0.04em;
 }
 
 /* ============================================================================
@@ -1515,8 +1519,9 @@ kbd {
 }
 
 .context-menu-shortcut {
-  font-family: inherit;
+  font-family: var(--font-kbd);
   font-size: var(--text-meta);
+  letter-spacing: 0.04em;
   color: var(--ink-muted);
 }
 
@@ -1718,8 +1723,10 @@ kbd {
   background: var(--bg-canvas);
   color: var(--ink-muted);
   border: 1px solid var(--hairline-subtle);
+  font-family: var(--font-kbd);
   font-size: var(--text-micro);
-  line-height: var(--leading-micro);
+  line-height: 1;
+  letter-spacing: 0.04em;
 }
 
 .inline-capture-editor {
@@ -3253,9 +3260,10 @@ kbd {
   border-radius: var(--radius-badge);
   background: var(--bg-sidebar);
   box-shadow: inset 0 0 0 1px var(--hairline-subtle);
-  font-family: var(--font-ui);
+  font-family: var(--font-kbd);
   font-size: var(--text-micro);
-  line-height: var(--leading-micro);
+  line-height: 1;
+  letter-spacing: 0.04em;
 }
 
 .capture-modal {
