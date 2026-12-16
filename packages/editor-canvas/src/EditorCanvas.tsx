@@ -10,6 +10,7 @@ import { TableKit } from "@tiptap/extension-table";
 import TaskItem from "@tiptap/extension-task-item";
 import TaskList from "@tiptap/extension-task-list";
 import { common, createLowlight } from "lowlight";
+import "katex/dist/katex.min.css";
 
 import { ImageLightbox } from "./components/ImageLightbox";
 import { InlineCommandMenu } from "./components/InlineCommandMenu";
@@ -23,6 +24,8 @@ import {
 import { BlockMoveExtension } from "./extensions/BlockMoveExtension";
 import { CalloutExtension } from "./extensions/CalloutExtension";
 import { HeadingIndicatorExtension } from "./extensions/HeadingIndicatorExtension";
+import { MathBlockExtension, MathInlineExtension } from "./extensions/MathExtension";
+import { MermaidBlockExtension } from "./extensions/MermaidBlockExtension";
 import { MentionDateExtension } from "./extensions/MentionDateExtension";
 import { QuietHighlightExtension } from "./extensions/QuietHighlightExtension";
 import { QuietImageExtension } from "./extensions/QuietImageExtension";
@@ -559,6 +562,9 @@ export function EditorCanvas({
       ViewBlockExtension.configure({
         onQueryView,
       }),
+      MermaidBlockExtension,
+      MathBlockExtension,
+      MathInlineExtension,
       HeadingIndicatorExtension,
       BlockMoveExtension,
     ],

@@ -1,5 +1,12 @@
 import { useEffect, useRef, useState } from "react";
-import { Ellipsis, History, Trash2 } from "@quiet/editor-canvas/icons";
+import {
+  Download,
+  Ellipsis,
+  FileText,
+  History,
+  Printer,
+  Trash2,
+} from "@quiet/editor-canvas/icons";
 import { ICON, ICON_SM, ICON_STROKE } from "../ui/icons";
 import { usePresence } from "../state/usePresence";
 import { useFocusOnOpen } from "../state/useFocusOnOpen";
@@ -27,6 +34,10 @@ interface PageOptionsMenuProps {
   showOutlineToggle?: boolean;
   /** Optional version history action for this page/thread. */
   onOpenVersionHistory?: () => void;
+  /** Optional export actions (HTML, Print/PDF, Markdown). */
+  onExportHtml?: () => void;
+  onPrintPdf?: () => void;
+  onExportMarkdown?: () => void;
   /** Optional delete action for this page/thread. */
   onDelete?: () => void;
   deleteLabel?: string;
@@ -47,6 +58,9 @@ export function PageOptionsMenu({
   showLinkedReferencesToggle = false,
   showOutlineToggle = false,
   onOpenVersionHistory,
+  onExportHtml,
+  onPrintPdf,
+  onExportMarkdown,
   onDelete,
   deleteLabel,
   childCount = 0,
@@ -257,19 +271,60 @@ export function PageOptionsMenu({
           <div className="page-options-hint">
             {t.pageOptions.hint}
           </div>
-          {onOpenVersionHistory && (
+          {(onExportHtml || onPrintPdf || onExportMarkdown || onOpenVersionHistory) && (
             <div className="page-options-actions">
-              <button
-                type="button"
-                className="page-options-action-btn"
-                onClick={() => {
-                  setOpen(false);
-                  onOpenVersionHistory();
-                }}
-              >
-                <History size={ICON_SM} strokeWidth={ICON_STROKE} />
-                <span>{t.pageOptions.versionHistory}</span>
-              </button>
+              {onExportHtml && (
+                <button
+                  type="button"
+                  className="page-options-action-btn"
+                  onClick={() => {
+                    setOpen(false);
+                    onExportHtml();
+                  }}
+                >
+                  <Download size={ICON_SM} strokeWidth={ICON_STROKE} />
+                  <span>{t.pageOptions.exportHtml}</span>
+                </button>
+              )}
+              {onPrintPdf && (
+                <button
+                  type="button"
+                  className="page-options-action-btn"
+                  onClick={() => {
+                    setOpen(false);
+                    onPrintPdf();
+                  }}
+                >
+                  <Printer size={ICON_SM} strokeWidth={ICON_STROKE} />
+                  <span>{t.pageOptions.exportPdf}</span>
+                </button>
+              )}
+              {onExportMarkdown && (
+                <button
+                  type="button"
+                  className="page-options-action-btn"
+                  onClick={() => {
+                    setOpen(false);
+                    onExportMarkdown();
+                  }}
+                >
+                  <FileText size={ICON_SM} strokeWidth={ICON_STROKE} />
+                  <span>{t.pageOptions.exportMarkdown}</span>
+                </button>
+              )}
+              {onOpenVersionHistory && (
+                <button
+                  type="button"
+                  className="page-options-action-btn"
+                  onClick={() => {
+                    setOpen(false);
+                    onOpenVersionHistory();
+                  }}
+                >
+                  <History size={ICON_SM} strokeWidth={ICON_STROKE} />
+                  <span>{t.pageOptions.versionHistory}</span>
+                </button>
+              )}
             </div>
           )}
           {onDelete && (

@@ -1276,6 +1276,137 @@ if ($dlg.ShowDialog() -eq [System.Windows.Forms.DialogResult]::OK) {
     }
 }
 
+/// Opens a native save-file dialog and writes UTF-8 export content to the chosen path.
+/// Returns `Ok(None)` when the user cancels the dialog.
+#[tauri::command]
+async fn save_export_file(
+    default_name: String,
+    extension: String,
+    content: String,
+) -> Result<Option<String>, String> {
+    let clean_ext = extension
+        .trim()
+        .trim_start_matches('.')
+        .chars()
+        .filter(|c| c.is_ascii_alphanumeric())
+        .collect::<String>();
+    let ext = if clean_ext.is_empty() {
+        "html".to_string()
+    } else {
+        clean_ext.to_lowercase()
+    };
+
+    let clean_stem = default_name
+        .trim()
+        .chars()
+        .filter(|c| !matches!(c, '/' | '\\' | ':' | '"' | '\'' | '\n' | '\r' | '\0'))
+        .collect::<String>();
+    let stem = if clean_stem.is_empty() {
+        "untitled".to_string()
+    } else {
+        clean_stem
+    };
+    let suggested = if stem.to_lowercase().ends_with(&format!(".{ext}")) {
+        stem
+    } else {
+        format!("{stem}.{ext}")
+    };
+
+    #[cfg(target_os = "macos")]
+    {
+        let chosen = tauri::async_runtime::spawn_blocking(move || {
+            use std::process::Command;
+            let script = format!(
+                r#"POSIX path of (choose file name with prompt "Export document" default name "{suggested}")"#
+            );
+            let output = Command::new("osascript")
+                .args(["-e", &script])
+                .output()
+                .map_err(|e| e.to_string())?;
+            if output.status.success() {
+                let path = String::from_utf8_lossy(&output.stdout).trim().to_string();
+                if path.is_empty() {
+                    Ok(None)
+                } else {
+                    Ok(Some(path))
+                }
+            } else {
+                let stderr = String::from_utf8_lossy(&output.stderr);
+                if stderr.contains("-128") || stderr.contains("User canceled") {
+                    Ok(None)
+                } else {
+                    Err(stderr.trim().to_string())
+                }
+            }
+        })
+        .await
+        .map_err(|e| e.to_string())??;
+
+        let Some(mut path) = chosen else {
+            return Ok(None);
+        };
+        if !path.to_lowercase().ends_with(&format!(".{ext}")) {
+            path.push('.');
+            path.push_str(&ext);
+        }
+        std::fs::write(&path, content.as_bytes()).map_err(|e| e.to_string())?;
+        Ok(Some(path))
+    }
+    #[cfg(target_os = "windows")]
+    {
+        let ext_win = ext.clone();
+        let chosen = tauri::async_runtime::spawn_blocking(move || {
+            use std::os::windows::process::CommandExt;
+            use std::process::Command;
+            let script = format!(
+                r#"[Console]::OutputEncoding = [System.Text.Encoding]::UTF8
+Add-Type -AssemblyName System.Windows.Forms
+$dlg = New-Object System.Windows.Forms.SaveFileDialog
+$dlg.Title = 'Export document'
+$dlg.FileName = '{suggested}'
+$dlg.DefaultExt = '{ext_win}'
+$dlg.Filter = 'Export files (*.{ext_win})|*.{ext_win}|All files (*.*)|*.*'
+if ($dlg.ShowDialog() -eq [System.Windows.Forms.DialogResult]::OK) {{
+    [Console]::Out.WriteLine($dlg.FileName)
+}}"#
+            );
+            let output = Command::new("powershell")
+                .args(["-NoProfile", "-NonInteractive", "-STA", "-Command", &script])
+                .creation_flags(WINDOWS_CREATE_NO_WINDOW)
+                .output()
+                .map_err(|e| e.to_string())?;
+            if output.status.success() {
+                let path = String::from_utf8_lossy(&output.stdout).trim().to_string();
+                if path.is_empty() {
+                    Ok(None)
+                } else {
+                    Ok(Some(path))
+                }
+            } else {
+                let stderr = String::from_utf8_lossy(&output.stderr).trim().to_string();
+                Err(if stderr.is_empty() {
+                    "Failed to open Windows save dialog".to_string()
+                } else {
+                    stderr
+                })
+            }
+        })
+        .await
+        .map_err(|e| e.to_string())??;
+
+        let Some(path) = chosen else {
+            return Ok(None);
+        };
+        std::fs::write(&path, content.as_bytes()).map_err(|e| e.to_string())?;
+        Ok(Some(path))
+    }
+    #[cfg(not(any(target_os = "macos", target_os = "windows")))]
+    {
+        let _ = (suggested, content);
+        Err("Export save dialog is only supported on macOS and Windows.".to_string())
+    }
+}
+
 #[tauri::command]
 async fn get_default_markdown_status(app: AppHandle) -> Result<DefaultMarkdownStatus, String> {
     let bundle_id = app.config().identifier.clone();
@@ -2145,6 +2276,7 @@ pub fn run() {
             unfollow_external_file,
             import_external_to_inbox,
             pick_markdown_file,
+            save_export_file,
             get_default_markdown_status,
             set_default_markdown_handler,
             open_default_app_settings,

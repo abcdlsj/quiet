@@ -21,6 +21,11 @@ import {
   VersionHistoryModal,
   type VersionHistoryTarget,
 } from "./components/VersionHistoryModal";
+import {
+  exportDocumentAsHtml,
+  exportDocumentAsMarkdown,
+  printDocument,
+} from "./utils/exportDocument";
 import { FlushRegistry, type QuietHandoffState } from "./state/updateHandoff";
 import { useAutoUpdate } from "./state/useAutoUpdate";
 import {
@@ -2022,6 +2027,16 @@ export function App() {
                   <PageOptionsMenu
                     display={externalDisplay}
                     onChange={handleChangeExternalDisplay}
+                    onExportHtml={() => {
+                      const title =
+                        activeRoute.path.split(/[\\/]/).pop()?.replace(/\.mdx?$/i, "") ||
+                        "document";
+                      const contentRoot = document.querySelector(
+                        ".canvas-main .quiet-prosemirror"
+                      ) as HTMLElement | null;
+                      void exportDocumentAsHtml({ title, contentRoot });
+                    }}
+                    onPrintPdf={() => printDocument()}
                     buttonClassName="titlebar-subtle-btn"
                   />
                 </>
@@ -2077,6 +2092,22 @@ export function App() {
                       }
                       showLinkedReferencesToggle={activeDoc.backlinks.length > 0}
                       showOutlineToggle
+                      onExportHtml={() => {
+                        const contentRoot = document.querySelector(
+                          ".canvas-main .quiet-prosemirror"
+                        ) as HTMLElement | null;
+                        void exportDocumentAsHtml({
+                          title: activeDoc.record.title || activeDoc.record.rel_path,
+                          contentRoot,
+                        });
+                      }}
+                      onPrintPdf={() => printDocument()}
+                      onExportMarkdown={() => {
+                        void exportDocumentAsMarkdown({
+                          title: activeDoc.record.title || activeDoc.record.rel_path,
+                          markdown: activeDoc.body_markdown,
+                        });
+                      }}
                       onOpenVersionHistory={() =>
                         setVersionHistoryTarget({
                           id: activeDoc.record.id,

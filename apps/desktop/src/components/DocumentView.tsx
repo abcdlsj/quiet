@@ -30,6 +30,11 @@ import {
   uploadWorkspaceAsset,
 } from "../utils/clipboardImage";
 import { openLink } from "../utils/links";
+import {
+  exportDocumentAsHtml,
+  exportDocumentAsMarkdown,
+  printDocument,
+} from "../utils/exportDocument";
 import type { DocumentDetail, PageTreeNode } from "../types";
 import { ICON, ICON_SM, ICON_STROKE } from "../ui/icons";
 import { formatCount, formatTimestamp } from "../utils/format";
@@ -395,6 +400,22 @@ export function DocumentView({
                   showSubpagesToggle={record.kind === "page" && children.length > 0}
                   showLinkedReferencesToggle={backlinks.length > 0}
                   showOutlineToggle={false}
+                  onExportHtml={() => {
+                    const contentRoot = measureRef.current?.querySelector(
+                      ".quiet-prosemirror"
+                    ) as HTMLElement | null;
+                    void exportDocumentAsHtml({
+                      title: record.title || record.rel_path,
+                      contentRoot,
+                    });
+                  }}
+                  onPrintPdf={() => printDocument()}
+                  onExportMarkdown={() => {
+                    void exportDocumentAsMarkdown({
+                      title: record.title || record.rel_path,
+                      markdown: detail.body_markdown,
+                    });
+                  }}
                   onOpenVersionHistory={
                     onOpenVersionHistory
                       ? () =>

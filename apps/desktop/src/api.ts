@@ -312,6 +312,18 @@ export const api = {
     return invoke<string | null>("pick_markdown_file");
   },
 
+  saveExportFile(
+    defaultName: string,
+    extension: "html" | "md",
+    content: string
+  ): Promise<string | null> {
+    return invoke<string | null>("save_export_file", {
+      defaultName,
+      extension,
+      content,
+    });
+  },
+
   getDefaultMarkdownStatus(): Promise<DefaultMarkdownStatus> {
     return invoke<DefaultMarkdownStatus>("get_default_markdown_status");
   },

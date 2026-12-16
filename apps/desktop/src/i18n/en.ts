@@ -322,6 +322,9 @@ export const EN = {
     linkedReferences: "Linked references",
     floatingOutline: "Floating outline",
     hint: "Applies to this page only. Defaults follow Settings.",
+    exportHtml: "Export as HTML",
+    exportPdf: "Print / Save as PDF",
+    exportMarkdown: "Export Markdown",
     versionHistory: "Version history",
     deleteWithChildren: (n: number) =>
       `Delete this page and ${n} ${n === 1 ? "subpage" : "subpages"}?`,

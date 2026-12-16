@@ -111,6 +111,13 @@ function parseBlocks(
             rawYaml: bodyLines.join("\n"),
           },
         });
+      } else if (info.toLowerCase() === "mermaid") {
+        nodes.push({
+          type: "mermaidBlock",
+          attrs: {
+            code: bodyLines.join("\n"),
+          },
+        });
       } else {
         const codeText = bodyLines.join("\n");
         nodes.push({
@@ -120,6 +127,33 @@ function parseBlocks(
         });
       }
       continue;
+    }
+
+    // Display math block (`$$ ... $$` single-line or multi-line fenced `$$`)
+    if (trimmed.startsWith("$$")) {
+      const singleLine = /^\$\$(.+?)\$\$\s*$/.exec(trimmed);
+      if (singleLine && !singleLine[1].includes("$$")) {
+        nodes.push({
+          type: "mathBlock",
+          attrs: { latex: singleLine[1].trim() },
+        });
+        i += 1;
+        continue;
+      }
+      if (trimmed === "$$") {
+        const mathLines: string[] = [];
+        i += 1;
+        while (i < lines.length && lines[i].trim() !== "$$") {
+          mathLines.push(lines[i]);
+          i += 1;
+        }
+        if (i < lines.length) i += 1;
+        nodes.push({
+          type: "mathBlock",
+          attrs: { latex: mathLines.join("\n") },
+        });
+        continue;
+      }
     }
 
     // Collapsible toggle block (`<details><summary>...</summary>...</details>`)
@@ -1034,6 +1068,39 @@ function parseInline(text: string, activeMarks: InlineMark[] = []): JSONContent[
       }
     }
 
+    // Inline LaTeX math `$...$` (Pandoc-strict: no space after opening `$`,
+    // no space before closing `$`, closing `$` not followed by a digit so
+    // currency like `$10 and $20` stays plain text).
+    if (
+      ch === "$" &&
+      text[i + 1] !== "$" &&
+      i + 1 < text.length &&
+      !/\s/.test(text[i + 1])
+    ) {
+      let close = -1;
+      for (let j = i + 1; j < text.length; j += 1) {
+        if (text[j] === "\\") {
+          j += 1;
+          continue;
+        }
+        if (text[j] === "$" && text[j + 1] !== "$") {
+          if (j > i + 1 && !/\s/.test(text[j - 1]) && !/[0-9]/.test(text[j + 1] ?? "")) {
+            close = j;
+          }
+          break;
+        }
+      }
+      if (close !== -1) {
+        const latex = text.slice(i + 1, close);
+        result.push({
+          type: "mathInline",
+          attrs: { latex },
+        });
+        i = close + 1;
+        continue;
+      }
+    }
+
     // Highlight `==...==`
     if (
       ch === "=" &&
@@ -1259,6 +1326,14 @@ function serializeBlock(node: JSONContent, indentLevel: number): string | null {
       const rawYaml = String(node.attrs?.rawYaml ?? "").trimEnd();
       return `\`\`\`view\n${rawYaml}\n\`\`\``;
     }
+    case "mermaidBlock": {
+      const code = String(node.attrs?.code ?? "").trimEnd();
+      return `\`\`\`mermaid\n${code}\n\`\`\``;
+    }
+    case "mathBlock": {
+      const latex = String(node.attrs?.latex ?? "").trimEnd();
+      return `$$\n${latex}\n$$`;
+    }
     case "horizontalRule": {
       return "---";
     }
@@ -1432,6 +1507,12 @@ function serializeInline(nodes?: JSONContent[]): string {
         reminder: Boolean(node.attrs?.reminder),
         dismissed: Boolean(node.attrs?.dismissed),
       });
+      i += 1;
+      continue;
+    }
+    if (node.type === "mathInline") {
+      const latex = String(node.attrs?.latex ?? "");
+      out += `$${latex}$`;
       i += 1;
       continue;
     }

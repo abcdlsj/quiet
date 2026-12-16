@@ -18,9 +18,11 @@ import {
   ListTodo,
   Minus,
   Paperclip,
+  Sigma,
   Table,
   TableProperties,
   TextQuote,
+  Workflow,
   type QuietIcon,
 } from "../icons";
 import { DEFAULT_DATE_FORMAT, formatWithPattern } from "../dateFormat";
@@ -457,6 +459,48 @@ export const SLASH_COMMANDS: readonly SlashCommandItem[] = [
     run: ({ editor, range, onPickFile }) => {
       editor.chain().focus().deleteRange(range).run();
       onPickFile?.();
+    },
+  },
+  {
+    id: "mermaid",
+    group: "Media & Views",
+    label: "Mermaid Diagram",
+    hint: "/mermaid",
+    keywords: ["mermaid", "diagram", "flowchart", "chart", "sequence", "图表", "流程图", "tubiao"],
+    Icon: Workflow,
+    run: ({ editor, range }) => {
+      editor
+        .chain()
+        .focus()
+        .deleteRange(range)
+        .insertContent({
+          type: "mermaidBlock",
+          attrs: {
+            code: "flowchart LR\n  A[Start] --> B[Process] --> C[Done]",
+          },
+        })
+        .run();
+    },
+  },
+  {
+    id: "math",
+    group: "Blocks",
+    label: "Math Equation",
+    hint: "/math",
+    keywords: ["math", "latex", "katex", "equation", "formula", "公式", "数学", "gongshi"],
+    Icon: Sigma,
+    run: ({ editor, range }) => {
+      editor
+        .chain()
+        .focus()
+        .deleteRange(range)
+        .insertContent({
+          type: "mathBlock",
+          attrs: {
+            latex: "E = mc^2",
+          },
+        })
+        .run();
     },
   },
   {

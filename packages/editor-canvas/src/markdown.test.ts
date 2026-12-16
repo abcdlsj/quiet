@@ -636,4 +636,50 @@ describe("nested inline marks", () => {
     ]);
     expect(tiptapToMarkdown(doc)).toBe(md);
   });
+
+  it("round-trips Mermaid diagram blocks verbatim", () => {
+    const md = [
+      "# Architecture",
+      "",
+      "```mermaid",
+      "flowchart LR",
+      "  A[Client] --> B[Core]",
+      "```",
+      "",
+    ].join("\n");
+
+    const doc = markdownToTiptap(md);
+    expect(doc.content?.[1]).toEqual({
+      type: "mermaidBlock",
+      attrs: {
+        code: "flowchart LR\n  A[Client] --> B[Core]",
+      },
+    });
+    expect(tiptapToMarkdown(doc)).toBe(md);
+  });
+
+  it("round-trips display and inline LaTeX math while leaving currency untouched", () => {
+    const md = [
+      "Einstein wrote $E = mc^2$ in 1905, and coffee costs $10 and $20 today.",
+      "",
+      "$$",
+      "\\int_0^\\infty e^{-x^2}\\,dx = \\frac{\\sqrt{\\pi}}{2}",
+      "$$",
+      "",
+    ].join("\n");
+
+    const doc = markdownToTiptap(md);
+    expect(doc.content?.[0]?.content).toEqual([
+      { type: "text", text: "Einstein wrote " },
+      { type: "mathInline", attrs: { latex: "E = mc^2" } },
+      { type: "text", text: " in 1905, and coffee costs $10 and $20 today." },
+    ]);
+    expect(doc.content?.[1]).toEqual({
+      type: "mathBlock",
+      attrs: {
+        latex: "\\int_0^\\infty e^{-x^2}\\,dx = \\frac{\\sqrt{\\pi}}{2}",
+      },
+    });
+    expect(tiptapToMarkdown(doc)).toBe(md);
+  });
 });
