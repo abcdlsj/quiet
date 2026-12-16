@@ -235,7 +235,14 @@ export function QuickCaptureModal({
               disabled={(!content.trim() && !composing) || saving}
               onClick={() => void submit()}
             >
-              {saving ? t.common.saving : t.stream.captureShortcut}
+              {saving ? (
+                t.common.saving
+              ) : (
+                <>
+                  <span>{t.stream.capture}</span>
+                  <kbd className="btn-kbd" aria-hidden="true">⌘↵</kbd>
+                </>
+              )}
             </button>
           </div>
         </div>

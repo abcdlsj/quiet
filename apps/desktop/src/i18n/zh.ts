@@ -274,7 +274,7 @@ export const ZH: Messages = {
     writeThought: "记下此刻的想法…",
     titleOptional: "标题（可选）",
     tagsOptional: "标签（可选）",
-    captureShortcut: "记录 ⌘↵",
+    capture: "记录",
     emptyPrefix: "暂无短记。按 ",
     emptyMiddle: " 或运行 ",
     emptySuffix: " 开始记录。",

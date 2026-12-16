@@ -277,7 +277,7 @@ export const EN = {
     writeThought: "Write a thought...",
     titleOptional: "Title (optional)",
     tagsOptional: "Tags (optional)",
-    captureShortcut: "Capture ⌘↵",
+    capture: "Capture",
     emptyPrefix: "No stream entries yet. Press ",
     emptyMiddle: " or run ",
     emptySuffix: " to begin.",

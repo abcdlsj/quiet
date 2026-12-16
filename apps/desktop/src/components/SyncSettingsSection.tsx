@@ -636,7 +636,7 @@ export function SyncSettingsSection({ open }: { open: boolean }) {
               </button>
               <button
                 type="button"
-                className="pill-btn"
+                className="btn-primary"
                 disabled={busy !== null}
                 onClick={() => void handleSave()}
               >

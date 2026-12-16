@@ -607,7 +607,14 @@ export function StreamTimeline({
                         disabled={(!draft.trim() && !captureComposing) || submitting}
                         onClick={() => void handleInlineSubmit()}
                       >
-                        {submitting ? t.common.saving : t.stream.captureShortcut}
+                        {submitting ? (
+                          t.common.saving
+                        ) : (
+                          <>
+                            <span>{t.stream.capture}</span>
+                            <kbd className="btn-kbd" aria-hidden="true">⌘↵</kbd>
+                          </>
+                        )}
                       </button>
                     </div>
                   </div>
