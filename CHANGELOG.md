@@ -7,6 +7,18 @@ matching the tag and uses it both as the GitHub Release body and as the in-app u
 (`latest.json` → `notes`). Keep the first ~500 characters user-facing and self-contained — that is
 what the update prompt shows.
 
+## [0.8.10] - 2026-12-16
+
+Quiet 0.8.10 adds native Mermaid diagram and offline KaTeX math rendering (both block and inline equations) styled in Quiet's restrained light and dark palettes, introduces standalone HTML, Print/PDF, and Markdown document export from the page menu so diagrams, formulas, and local images export cleanly, and refines primary/confirm button states and shortcut key alignment across desktop dialogs.
+
+### Added
+- **Mermaid diagram rendering (` ```mermaid `):** lazy-loaded native SVG rendering with custom Quiet light/dark palettes, hover-only floating controls (`Code` edit, `Copy`, fullscreen lightbox), `/mermaid` slash command, and lossless Markdown round-trip.
+- **Offline LaTeX math (`$$...$$` & `$...$`):** KaTeX display and inline equation rendering with `/math` slash command, inline click-to-edit, and Pandoc-strict parsing that leaves currency amounts like `$10` untouched.
+- **Document export:** export any page or external Markdown file from the `···` page menu as a self-contained offline HTML file (with rendered Mermaid SVGs, KaTeX equations, and inlined local images), Print / Save as PDF (`@media print` layout), or clean Markdown.
+
+### Improved
+- **Confirm button hierarchy & states:** replaced muddy low-opacity disabled primary buttons with a soft paper surface and muted ink, separated inline `⌘↵` shortcut hints into aligned `--font-kbd` badges, and unified ghost, danger, and pill button spacing and disabled states across modals and settings.
+
 ## [0.8.9] - 2026-12-15
 
 Quiet 0.8.9 expands the standalone `quiet` CLI so you can inspect workspaces, list and read pages, atomically append notes, and filter full-text search results directly from the terminal or scripts with a global `--json` output mode.
