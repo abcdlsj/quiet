@@ -300,6 +300,8 @@ export const ZH: Messages = {
     closeSidePeek: "关闭侧边预览",
     closeSidePeekTitle: "关闭侧边预览 (Esc)",
     pageTitleAria: "页面标题",
+    addTitle: "添加标题",
+    titlePlaceholder: "标题",
     writeHere: "在此开始写作…",
     linkedReferences: "反向链接",
     linkedReferencesAria: "反向链接",

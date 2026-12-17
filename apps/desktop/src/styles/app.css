@@ -1248,6 +1248,12 @@ kbd {
   color: var(--ink-primary);
 }
 
+.doc-title-input::placeholder {
+  color: var(--ink-muted);
+  opacity: 0.55;
+  font-weight: 600;
+}
+
 .doc-section-right {
   display: inline-flex;
   align-items: center;
@@ -2898,6 +2904,52 @@ kbd {
   margin-bottom: 24px;
   padding-bottom: 16px;
   border-bottom: 1px solid var(--hairline-subtle);
+}
+
+.doc-header:empty {
+  display: none;
+}
+
+.doc-header--untitled-stream {
+  margin-bottom: 20px;
+  padding-bottom: 12px;
+}
+
+.doc-header--untitled-stream .page-props {
+  margin-top: 0;
+}
+
+.doc-add-title-btn {
+  height: 28px;
+  margin-top: 4px;
+  margin-left: -6px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 8px 0 9px;
+  border: none;
+  border-radius: var(--radius-badge);
+  background: transparent;
+  color: var(--ink-muted);
+  font-size: var(--text-meta);
+  line-height: var(--leading-meta);
+  opacity: 0.62;
+  cursor: pointer;
+  transition: opacity 140ms ease, background 140ms ease, color 140ms ease;
+}
+
+.doc-add-title-btn:first-child {
+  margin-top: 0;
+}
+
+.doc-header--untitled-stream:hover .doc-add-title-btn,
+.doc-add-title-btn:focus-visible {
+  opacity: 1;
+}
+
+.doc-add-title-btn:hover {
+  background: var(--bg-hover);
+  color: var(--ink-secondary);
 }
 
 .doc-title {

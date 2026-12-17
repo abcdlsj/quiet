@@ -20,6 +20,7 @@ import {
   ChevronRight,
   Link2,
   Maximize2,
+  Plus,
   X,
 } from "@quiet/editor-canvas/icons";
 import { api } from "../api";
@@ -37,7 +38,7 @@ import {
 } from "../utils/exportDocument";
 import type { DocumentDetail, PageTreeNode } from "../types";
 import { ICON, ICON_SM, ICON_STROKE } from "../ui/icons";
-import { formatCount, formatTimestamp } from "../utils/format";
+import { formatCount } from "../utils/format";
 import { findAncestorTrail } from "../utils/properties";
 import { prefersReducedMotion } from "../state/motion";
 import { PageOptionsMenu } from "./PageOptionsMenu";
@@ -168,9 +169,11 @@ export function DocumentView({
   );
   const [backlinksOpen, setBacklinksOpen] = useState(false);
   const [calmTyping, setCalmTyping] = useState(false);
+  const [addingTitle, setAddingTitle] = useState(false);
   const [titleDraft, setTitleDraft] = useState<{ docId: string; value: string } | null>(null);
   const titleDraftRef = useRef<{ docId: string; value: string } | null>(null);
   titleDraftRef.current = titleDraft;
+  const titleInputRef = useRef<HTMLInputElement>(null);
   const calmTimerRef = useRef<number | null>(null);
   const measureRef = useRef<HTMLDivElement>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -249,7 +252,14 @@ export function DocumentView({
 
   useEffect(() => {
     setTitleDraft(null);
+    setAddingTitle(false);
   }, [detail?.record.id, detail?.record.title]);
+
+  useEffect(() => {
+    if (addingTitle) {
+      titleInputRef.current?.focus();
+    }
+  }, [addingTitle]);
 
   useEffect(() => {
     setBacklinksOpen(false);
@@ -340,13 +350,17 @@ export function DocumentView({
   const trail = record.kind === "page" && pageTree ? findAncestorTrail(pageTree, record.id) : [];
 
   const displayedTitle = titleDraft?.docId === record.id ? titleDraft.value : record.title;
+  const isUntitledStream = record.kind === "stream" && !record.title.trim() && !addingTitle;
 
   const commitTitleIfChanged = () => {
+    setAddingTitle(false);
     if (readOnly || !onSaveDocument) return;
     if (!titleDraft || titleDraft.docId !== record.id) return;
     const trimmed = titleDraft.value.trim();
     if (trimmed && trimmed !== record.title) {
       void onSaveDocument(record.id, detail.body_markdown, trimmed);
+    } else if (!trimmed) {
+      setTitleDraft(null);
     }
   };
 
@@ -465,30 +479,36 @@ export function DocumentView({
           </div>
         )}
 
-        <header className="doc-header">
-          {readOnly ? (
-            <h1 className="doc-title">{record.title || t.common.untitled}</h1>
-          ) : (
-            <input
-              key={record.id}
-              type="text"
-              className="doc-title-input"
-              value={displayedTitle}
-              placeholder={
-                record.kind === "stream"
-                  ? formatTimestamp(record.created_ms, dateFormat)
-                  : t.common.untitled
-              }
-              onChange={(e) => setTitleDraft({ docId: record.id, value: e.target.value })}
-              onBlur={commitTitleIfChanged}
-              onKeyDown={(e) => {
-                if (e.key === "Enter") {
-                  e.currentTarget.blur();
+        <header
+          className={`doc-header ${isUntitledStream ? "doc-header--untitled-stream" : ""}`}
+        >
+          {!isUntitledStream &&
+            (readOnly ? (
+              <h1 className="doc-title">{record.title || t.common.untitled}</h1>
+            ) : (
+              <input
+                ref={titleInputRef}
+                key={record.id}
+                type="text"
+                className="doc-title-input"
+                value={displayedTitle}
+                placeholder={
+                  record.kind === "stream" ? t.document.titlePlaceholder : t.common.untitled
                 }
-              }}
-              aria-label={t.document.pageTitleAria}
-            />
-          )}
+                onChange={(e) => setTitleDraft({ docId: record.id, value: e.target.value })}
+                onBlur={commitTitleIfChanged}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") {
+                    e.currentTarget.blur();
+                  } else if (e.key === "Escape") {
+                    setTitleDraft(null);
+                    setAddingTitle(false);
+                    e.currentTarget.blur();
+                  }
+                }}
+                aria-label={t.document.pageTitleAria}
+              />
+            ))}
 
           <PageProperties
             record={record}
@@ -498,6 +518,20 @@ export function DocumentView({
                 : (field, nextMs) => void onUpdateTimestamp(record.id, field, nextMs)
             }
           />
+
+          {isUntitledStream && !readOnly && (
+            <button
+              type="button"
+              className="doc-add-title-btn"
+              onClick={() => {
+                setTitleDraft({ docId: record.id, value: "" });
+                setAddingTitle(true);
+              }}
+            >
+              <Plus size={ICON_SM} strokeWidth={ICON_STROKE} />
+              <span>{t.document.addTitle}</span>
+            </button>
+          )}
         </header>
 
         <EditorCanvas

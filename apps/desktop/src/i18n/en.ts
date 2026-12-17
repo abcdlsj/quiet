@@ -303,6 +303,8 @@ export const EN = {
     closeSidePeek: "Close side peek",
     closeSidePeekTitle: "Close side peek (Esc)",
     pageTitleAria: "Page title",
+    addTitle: "Add title",
+    titlePlaceholder: "Title",
     writeHere: "Write here...",
     linkedReferences: "Linked References",
     linkedReferencesAria: "Linked references",
