@@ -7,6 +7,13 @@ matching the tag and uses it both as the GitHub Release body and as the in-app u
 (`latest.json` → `notes`). Keep the first ~500 characters user-facing and self-contained — that is
 what the update prompt shows.
 
+## [0.8.11] - 2026-12-17
+
+Quiet 0.8.11 refines the header of untitled stream threads in desktop Side Peek and full-page views by removing the oversized redundant timestamp placeholder above Created/Updated metadata and replacing it with a quiet, aligned "+ Add title" action that expands the title input in place on demand.
+
+### Improved
+- **Untitled thread header:** stream threads without a title now open directly into their metadata properties with tighter header spacing instead of showing a large bold timestamp placeholder duplicating the Created/Updated rows, while keeping a subtle `+ Add title` control aligned with property icons that reveals the title input inline (`Enter` to save, `Esc` to cancel) and softens `.doc-title-input::placeholder` styling across documents.
+
 ## [0.8.10] - 2026-12-16
 
 Quiet 0.8.10 adds native Mermaid diagram and offline KaTeX math rendering (both block and inline equations) styled in Quiet's restrained light and dark palettes, introduces standalone HTML, Print/PDF, and Markdown document export from the page menu so diagrams, formulas, and local images export cleanly, and refines primary/confirm button states and shortcut key alignment across desktop dialogs.
