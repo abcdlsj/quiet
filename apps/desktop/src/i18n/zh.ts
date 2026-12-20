@@ -348,13 +348,13 @@ export const ZH: Messages = {
     followTitle: "固定并添加到侧边栏收件箱",
     followDialogAria: "添加文件到收件箱",
     addToInbox: "添加到收件箱",
-    tempPreviewDesc: "临时预览模式——不会修改原始文件。",
+    tempPreviewDesc: "临时预览，不会修改原始文件。",
     copyToInbox: "复制到收件箱",
-    copyToInboxHint: "复制一份到工作区收件箱，建立搜索索引并支持自由编辑。",
+    copyToInboxHint: "复制到收件箱，支持搜索与自由编辑。",
     unfollow: "取消固定",
-    unfollowHint: "从侧边栏收件箱移除此文件链接。",
+    unfollowHint: "从侧边栏收件箱移除链接。",
     pinInInbox: "固定在收件箱（只读）",
-    pinInInboxHint: "保留原文件位置不复制，方便随时从收件箱重新打开。",
+    pinInInboxHint: "保留原位置，从侧边栏快速打开。",
   },
 
   search: {

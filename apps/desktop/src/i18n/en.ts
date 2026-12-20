@@ -353,13 +353,13 @@ export const EN = {
     followTitle: "Follow and add to sidebar Inbox",
     followDialogAria: "Follow file to Inbox",
     addToInbox: "Add to Inbox",
-    tempPreviewDesc: "Temporary preview — the original file is never modified.",
+    tempPreviewDesc: "Read-only preview — original file stays untouched.",
     copyToInbox: "Copy to Inbox",
-    copyToInboxHint: "Save a copy into workspace Inbox, index for search, and edit freely.",
+    copyToInboxHint: "Copy into workspace for search and editing.",
     unfollow: "Unfollow",
-    unfollowHint: "Remove this file link from the sidebar Inbox.",
+    unfollowHint: "Remove link from sidebar Inbox.",
     pinInInbox: "Pin in Inbox (read-only)",
-    pinInInboxHint: "Keep at its current location without copying; reopen from sidebar Inbox.",
+    pinInInboxHint: "Keep in place; reopen from sidebar Inbox.",
   },
 
   search: {
