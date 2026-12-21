@@ -2030,3 +2030,9 @@
   color: var(--ink-primary);
   outline: none;
 }
+
+/* Zero-width strut on a line ending in a hard break; see TrailingBreakCaretExtension. */
+.quiet-prosemirror .quiet-trailing-break-strut {
+  user-select: none;
+  pointer-events: none;
+}

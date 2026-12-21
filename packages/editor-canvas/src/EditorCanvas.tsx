@@ -23,6 +23,7 @@ import {
 } from "./extensions/AttachmentExtension";
 import { BlockMoveExtension } from "./extensions/BlockMoveExtension";
 import { ListJoinExtension } from "./extensions/ListJoinExtension";
+import { TrailingBreakCaretExtension } from "./extensions/TrailingBreakCaretExtension";
 import { CalloutExtension } from "./extensions/CalloutExtension";
 import { HeadingIndicatorExtension } from "./extensions/HeadingIndicatorExtension";
 import { MathBlockExtension, MathInlineExtension } from "./extensions/MathExtension";
@@ -569,6 +570,7 @@ export function EditorCanvas({
       HeadingIndicatorExtension,
       BlockMoveExtension,
       ListJoinExtension,
+      TrailingBreakCaretExtension,
     ],
     [onQueryView, placeholder]
   );

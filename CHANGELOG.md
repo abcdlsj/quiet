@@ -17,6 +17,9 @@ Quiet 0.8.12 makes numbered lists behave the way you expect: removing a middle i
 - **Search naming:** "Quick Search" is now "Search" (中文「搜索」) in the desktop sidebar, search dialog, and iOS search sheet and dock.
 - **Popover typography:** refined hierarchy and density across desktop popovers.
 
+### Fixed
+- **Caret after `Shift+Enter`:** the empty line after a soft break no longer shows an oversized caret stretched to the full line height in WebKit; it now matches the caret height on lines with text.
+
 ## [0.8.11] - 2026-12-17
 
 Quiet 0.8.11 refines the header of untitled stream threads in desktop Side Peek and full-page views by removing the oversized redundant timestamp placeholder above Created/Updated metadata and replacing it with a quiet, aligned "+ Add title" action that expands the title input in place on demand.
