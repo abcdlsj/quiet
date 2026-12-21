@@ -7,6 +7,16 @@ matching the tag and uses it both as the GitHub Release body and as the in-app u
 (`latest.json` → `notes`). Keep the first ~500 characters user-facing and self-contained — that is
 what the update prompt shows.
 
+## [0.8.12] - 2026-12-21
+
+Quiet 0.8.12 makes numbered lists behave the way you expect: removing a middle item and its leftover blank line rejoins the list and renumbers it, and nested levels now step through 1. → a. → i. The sidebar entry is renamed to a simpler "Search", and desktop popovers get a tighter type hierarchy.
+
+### Improved
+- **Ordered list renumbering:** adjacent lists of the same kind merge as soon as an edit makes them touch, so deleting the blank line between two halves of a list yields one continuous 1, 2, 3 sequence. Lists of different kinds stay separate, and untouched parts of the file keep their Markdown byte for byte.
+- **Nested list markers:** second-level ordered lists use `a. b.` and third-level use `i. ii.`; saved Markdown is unchanged.
+- **Search naming:** "Quick Search" is now "Search" (中文「搜索」) in the desktop sidebar, search dialog, and iOS search sheet and dock.
+- **Popover typography:** refined hierarchy and density across desktop popovers.
+
 ## [0.8.11] - 2026-12-17
 
 Quiet 0.8.11 refines the header of untitled stream threads in desktop Side Peek and full-page views by removing the oversized redundant timestamp placeholder above Created/Updated metadata and replacing it with a quiet, aligned "+ Add title" action that expands the title input in place on demand.
