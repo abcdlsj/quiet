@@ -229,6 +229,15 @@
   list-style: square;
 }
 
+/* Nested ordered lists step through 1. → a. → i. like Word / Notion. */
+.quiet-prosemirror ol ol {
+  list-style: lower-alpha;
+}
+
+.quiet-prosemirror ol ol ol {
+  list-style: lower-roman;
+}
+
 .quiet-prosemirror li {
   margin: 0 0 0.25em;
   padding-left: 0.125em;

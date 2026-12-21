@@ -22,6 +22,7 @@ import {
   inferAttachmentExt,
 } from "./extensions/AttachmentExtension";
 import { BlockMoveExtension } from "./extensions/BlockMoveExtension";
+import { ListJoinExtension } from "./extensions/ListJoinExtension";
 import { CalloutExtension } from "./extensions/CalloutExtension";
 import { HeadingIndicatorExtension } from "./extensions/HeadingIndicatorExtension";
 import { MathBlockExtension, MathInlineExtension } from "./extensions/MathExtension";
@@ -567,6 +568,7 @@ export function EditorCanvas({
       MathInlineExtension,
       HeadingIndicatorExtension,
       BlockMoveExtension,
+      ListJoinExtension,
     ],
     [onQueryView, placeholder]
   );
