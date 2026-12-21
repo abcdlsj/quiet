@@ -31,7 +31,7 @@ struct FloatingDockView: View {
                         .contentShape(Circle())
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel("Quick Search")
+                .accessibilityLabel("Search")
             }
             .padding(.horizontal, 6)
             .padding(.vertical, 6)

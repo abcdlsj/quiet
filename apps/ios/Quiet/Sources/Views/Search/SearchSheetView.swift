@@ -180,7 +180,7 @@ struct SearchSheetView: View {
                 .scrollDismissesKeyboard(.interactively)
             }
             .background(QuietPalette.bgCanvas)
-            .navigationTitle("Quick Search")
+            .navigationTitle("Search")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {

@@ -363,7 +363,7 @@ export const EN = {
   },
 
   search: {
-    dialogAria: "Quick Search",
+    dialogAria: "Search",
     placeholder: "Search notes, pages, Chinese, or Pinyin...",
     hitsTiming: (count: number, ms: string) =>
       `${count} ${count === 1 ? "hit" : "hits"} · ${ms} ms`,

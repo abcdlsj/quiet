@@ -358,7 +358,7 @@ export const ZH: Messages = {
   },
 
   search: {
-    dialogAria: "快速搜索",
+    dialogAria: "搜索",
     placeholder: "搜索笔记、页面、中文或拼音…",
     hitsTiming: (count: number, ms: string) => `${count} 条结果 · ${ms} ms`,
     emptyPrefix: "输入关键词、中文或拼音首字母（如 ",
