@@ -446,8 +446,13 @@ final class QuietStore {
         }
     }
 
-    func importSyncPairing(uri: String) async -> Bool {
-        guard let client else { return false }
+    /// Imports a pairing URI. Returns `nil` on success, or a user-facing error message.
+    /// Callers inside a sheet must render the message themselves: the root toast sits
+    /// underneath any presented sheet and is not visible there.
+    func importSyncPairing(uri: String) async -> String? {
+        guard let client else {
+            return "Quiet is still starting up. Try again in a moment."
+        }
         do {
             _ = try await client.importSyncPairing(uri: uri, deviceName: UIDevice.current.name)
             await refreshSyncStatus()
@@ -457,10 +462,9 @@ final class QuietStore {
             Task { [weak self] in
                 await self?.syncNow(forceRefresh: true)
             }
-            return true
+            return nil
         } catch {
-            showToast("Pairing failed: \(error.localizedDescription)")
-            return false
+            return error.localizedDescription
         }
     }
 

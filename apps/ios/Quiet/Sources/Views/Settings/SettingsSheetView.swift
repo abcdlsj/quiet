@@ -12,11 +12,13 @@ struct SettingsSheetView: View {
     @State private var showPairingInput = false
     @State private var showManualSyncForm = false
     @State private var pairingURI = ""
+    @State private var isImportingPairing = false
+    @State private var pairingError: String?
     @State private var syncDraft = S3SyncConfig.emptyR2()
     @State private var customFeedName = ""
 
     private var canImportPairing: Bool {
-        !pairingURI.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        !isImportingPairing && !pairingURI.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
 
     private var canSaveManualSync: Bool {
@@ -296,11 +298,31 @@ struct SettingsSheetView: View {
                                         .stroke(QuietPalette.hairline, lineWidth: 0.75)
                                 )
 
-                                primaryActionButton(title: "Import & Sync", enabled: canImportPairing) {
+                                .onChange(of: pairingURI) { _, _ in pairingError = nil }
+
+                                if !pairingURI.isEmpty {
+                                    // The field is secure, so show the length as a hint that the paste is complete.
+                                    Text("\(pairingURI.trimmingCharacters(in: .whitespacesAndNewlines).count) characters pasted")
+                                        .font(.system(size: 12))
+                                        .monospacedDigit()
+                                        .foregroundStyle(QuietPalette.inkMuted)
+                                }
+
+                                primaryActionButton(
+                                    title: isImportingPairing ? "Importing…" : "Import & Sync",
+                                    enabled: canImportPairing,
+                                    isBusy: isImportingPairing
+                                ) {
                                     let trimmed = pairingURI.trimmingCharacters(in: .whitespacesAndNewlines)
-                                    guard !trimmed.isEmpty else { return }
+                                    guard !trimmed.isEmpty, !isImportingPairing else { return }
+                                    isImportingPairing = true
+                                    pairingError = nil
                                     Task {
-                                        if await store.importSyncPairing(uri: trimmed) {
+                                        let error = await store.importSyncPairing(uri: trimmed)
+                                        isImportingPairing = false
+                                        if let error {
+                                            pairingError = error
+                                        } else {
                                             pairingURI = ""
                                             showPairingInput = false
                                         }
@@ -308,6 +330,13 @@ struct SettingsSheetView: View {
                                 }
                             }
                             .padding(.vertical, 6)
+                        }
+
+                        if let pairingError {
+                            Label("Pairing failed: \(pairingError)", systemImage: "exclamationmark.triangle")
+                                .font(.system(size: 12.5))
+                                .foregroundStyle(QuietPalette.danger)
+                                .fixedSize(horizontal: false, vertical: true)
                         }
 
                         Button {
@@ -469,6 +498,9 @@ struct SettingsSheetView: View {
         .onAppear {
             customFeedName = settings.effectiveFeedName
             Task { await store.refreshSyncStatus() }
+            #if DEBUG
+            applyDebugPairingArguments()
+            #endif
         }
         .onDisappear {
             commitFeedName()
@@ -488,7 +520,10 @@ struct SettingsSheetView: View {
         .sheet(isPresented: $showQRScanner) {
             SyncQRScannerSheet { uri in
                 Task {
-                    if await store.importSyncPairing(uri: uri) {
+                    if let error = await store.importSyncPairing(uri: uri) {
+                        pairingError = error
+                    } else {
+                        pairingError = nil
                         dismiss()
                     }
                 }
@@ -580,25 +615,49 @@ struct SettingsSheetView: View {
         }
     }
 
+    #if DEBUG
+    /// `--pairing-uri <uri>` pre-fills the paste field; add `--pairing-import` to submit it.
+    private func applyDebugPairingArguments() {
+        let args = ProcessInfo.processInfo.arguments
+        guard let idx = args.firstIndex(of: "--pairing-uri"), args.indices.contains(idx + 1) else { return }
+        showPairingInput = true
+        pairingURI = args[idx + 1]
+        guard args.contains("--pairing-import") else { return }
+        Task {
+            isImportingPairing = true
+            pairingError = await store.importSyncPairing(uri: pairingURI)
+            isImportingPairing = false
+        }
+    }
+    #endif
+
     private func primaryActionButton(
         title: String,
         enabled: Bool,
+        isBusy: Bool = false,
         action: @escaping () -> Void
     ) -> some View {
         Button(action: action) {
-            Text(title)
-                .font(.system(size: 14, weight: .semibold))
-                .foregroundStyle(enabled ? QuietPalette.fabInk : QuietPalette.inkMuted)
-                .frame(maxWidth: .infinity)
-                .padding(.vertical, 10)
-                .background(
-                    RoundedRectangle(cornerRadius: 9, style: .continuous)
-                        .fill(enabled ? QuietPalette.fabBg : QuietPalette.bgSurface)
-                )
-                .overlay(
-                    RoundedRectangle(cornerRadius: 9, style: .continuous)
-                        .stroke(enabled ? Color.clear : QuietPalette.hairline, lineWidth: 0.75)
-                )
+            HStack(spacing: 8) {
+                if isBusy {
+                    ProgressView()
+                        .controlSize(.small)
+                        .tint(QuietPalette.inkMuted)
+                }
+                Text(title)
+            }
+            .font(.system(size: 14, weight: .semibold))
+            .foregroundStyle(enabled ? QuietPalette.fabInk : QuietPalette.inkMuted)
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, 10)
+            .background(
+                RoundedRectangle(cornerRadius: 9, style: .continuous)
+                    .fill(enabled ? QuietPalette.fabBg : QuietPalette.bgSurface)
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: 9, style: .continuous)
+                    .stroke(enabled ? Color.clear : QuietPalette.hairline, lineWidth: 0.75)
+            )
         }
         .buttonStyle(.plain)
         .disabled(!enabled)

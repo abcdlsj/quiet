@@ -344,12 +344,19 @@ pub fn import_pairing_uri(
     device_name: Option<&str>,
     media_policy: MediaSyncPolicy,
 ) -> Result<S3SyncConfig> {
-    let trimmed = uri.trim();
-    let encoded = trimmed.strip_prefix(PAIRING_PREFIX).ok_or_else(|| {
-        QuietError::InvalidInput("pairing URI must start with quiet-sync://v1/".to_string())
+    // URIs pasted from chat apps or notes often arrive wrapped in Markdown code fences or quotes,
+    // with soft-wrap line breaks or `=` padding. Locate the prefix anywhere in the input, then
+    // collect base64url characters up to the first character that can't be part of the payload.
+    let compact: String = uri.chars().filter(|c| !c.is_whitespace()).collect();
+    let start = compact.find(PAIRING_PREFIX).ok_or_else(|| {
+        QuietError::InvalidInput("pairing URI must contain quiet-sync://v1/".to_string())
     })?;
+    let encoded: String = compact[start + PAIRING_PREFIX.len()..]
+        .chars()
+        .take_while(|c| c.is_ascii_alphanumeric() || *c == '-' || *c == '_')
+        .collect();
     let json = URL_SAFE_NO_PAD
-        .decode(encoded)
+        .decode(&encoded)
         .map_err(|_| QuietError::InvalidInput("invalid base64url in pairing URI".to_string()))?;
     let wire: PairingWirePayload = serde_json::from_slice(&json)
         .map_err(|_| QuietError::InvalidInput("malformed pairing URI payload".to_string()))?;
@@ -524,5 +531,50 @@ mod tests {
         let dbg = format!("{imported:?}");
         assert!(!dbg.contains("SECRET_TEST_XYZ"));
         assert!(!dbg.contains(&key));
+    }
+
+    #[test]
+    fn pairing_uri_import_tolerates_wrapped_whitespace_and_padding() {
+        let cfg = S3SyncConfig {
+            provider: "r2".into(),
+            endpoint: "https://acct123.r2.cloudflarestorage.com".into(),
+            region: "auto".into(),
+            bucket: "quiet-vault".into(),
+            prefix: String::new(),
+            force_path_style: true,
+            access_key_id: "AKIA_TEST_123456".into(),
+            secret_access_key: "SECRET_TEST_XYZ".into(),
+            encryption_key: None,
+            media_policy: MediaSyncPolicy::Eager,
+            media_cache_max_bytes: DEFAULT_MEDIA_CACHE_MAX_BYTES,
+            device_name: "MacBook".into(),
+            device_id: "mac00001".into(),
+            enabled: true,
+            poll_interval_secs: 60,
+        };
+        let uri = export_pairing_payload(&cfg).unwrap().uri;
+        let mid = PAIRING_PREFIX.len() + 10;
+        let mangled = format!(
+            " {}\n  {}\r\n{}== \n",
+            &uri[..12],
+            &uri[12..mid],
+            &uri[mid..]
+        );
+
+        let imported = import_pairing_uri(&mangled, None, MediaSyncPolicy::OnDemand).unwrap();
+        assert_eq!(imported.bucket, "quiet-vault");
+        assert_eq!(imported.access_key_id, "AKIA_TEST_123456");
+
+        // Whole chat message copied, including a Markdown code fence around the URI.
+        let fenced = format!("\u{60}\u{60}\u{60}text\n{uri}\n\u{60}\u{60}\u{60}\n");
+        let imported = import_pairing_uri(&fenced, None, MediaSyncPolicy::OnDemand).unwrap();
+        assert_eq!(imported.bucket, "quiet-vault");
+
+        assert!(
+            import_pairing_uri("https://example.com", None, MediaSyncPolicy::OnDemand).is_err()
+        );
+
+        let truncated = &uri[..uri.len() - 6];
+        assert!(import_pairing_uri(truncated, None, MediaSyncPolicy::OnDemand).is_err());
     }
 }
