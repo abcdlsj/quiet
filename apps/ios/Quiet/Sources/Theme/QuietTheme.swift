@@ -202,6 +202,42 @@ enum QuietFormatting {
     }
 }
 
+/// Square icon button used across headers and toolbars: a fixed hit target,
+/// a quiet rounded highlight when active or pressed, and a slight press scale.
+struct QuietIconButtonStyle: ButtonStyle {
+    var size: CGFloat = 34
+    var isActive: Bool = false
+    /// Active state tints the glyph only, without the rounded highlight.
+    var activeFill: Bool = true
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .foregroundStyle(isActive ? QuietPalette.inkPrimary : QuietPalette.inkSecondary)
+            .frame(width: size, height: size)
+            .background(
+                RoundedRectangle(cornerRadius: 9, style: .continuous)
+                    .fill(
+                        configuration.isPressed
+                            ? QuietPalette.bgHover
+                            : (isActive && activeFill ? QuietPalette.bgActive : Color.clear)
+                    )
+            )
+            .contentShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
+            .scaleEffect(configuration.isPressed ? 0.94 : 1.0)
+            .animation(.spring(response: 0.2, dampingFraction: 0.8), value: configuration.isPressed)
+    }
+}
+
+/// Press feedback for filled buttons (FAB, primary capsules).
+struct QuietScaleButtonStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .scaleEffect(configuration.isPressed ? 0.94 : 1.0)
+            .opacity(configuration.isPressed ? 0.9 : 1.0)
+            .animation(.spring(response: 0.22, dampingFraction: 0.72), value: configuration.isPressed)
+    }
+}
+
 enum QuietHaptics {
     static func lightImpact() {
         UIImpactFeedbackGenerator(style: .light).impactOccurred()

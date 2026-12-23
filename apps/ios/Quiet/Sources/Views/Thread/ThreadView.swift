@@ -246,11 +246,12 @@ struct ThreadView: View {
                     }
                 } label: {
                     Image(systemName: "ellipsis")
-                        .font(.system(size: 15, weight: .medium))
+                        .font(.system(size: 14.5, weight: .medium))
                         .foregroundStyle(store.hasActiveStreamFilter ? QuietPalette.inkPrimary : QuietPalette.inkSecondary)
                         .frame(width: 34, height: 34)
+                        .contentShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
                         .background(
-                            RoundedRectangle(cornerRadius: 8, style: .continuous)
+                            RoundedRectangle(cornerRadius: 9, style: .continuous)
                                 .fill(store.hasActiveStreamFilter ? QuietPalette.bgActive : Color.clear)
                         )
                 }
@@ -269,14 +270,8 @@ struct ThreadView: View {
         Button(action: action) {
             Image(systemName: symbol)
                 .font(.system(size: 14.5, weight: .medium))
-                .foregroundStyle(isActive ? QuietPalette.inkPrimary : QuietPalette.inkSecondary)
-                .frame(width: 34, height: 34)
-                .background(
-                    RoundedRectangle(cornerRadius: 8, style: .continuous)
-                        .fill(isActive ? QuietPalette.bgActive : Color.clear)
-                )
         }
-        .buttonStyle(.plain)
+        .buttonStyle(QuietIconButtonStyle(isActive: isActive))
         .accessibilityLabel(label)
     }
 

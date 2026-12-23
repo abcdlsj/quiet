@@ -25,12 +25,9 @@ struct FloatingDockView: View {
                     store.isSearchPresented = true
                 } label: {
                     Image(systemName: "magnifyingglass")
-                        .font(.system(size: 16, weight: .medium))
-                        .foregroundStyle(QuietPalette.inkPrimary)
-                        .frame(width: 40, height: 38)
-                        .contentShape(Circle())
+                        .font(.system(size: 15, weight: .medium))
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(QuietIconButtonStyle(size: 38, isActive: true, activeFill: false))
                 .accessibilityLabel("Search")
             }
             .padding(.horizontal, 6)
@@ -106,14 +103,6 @@ struct FloatingDockView: View {
     }
 }
 
-private struct QuietScaleButtonStyle: ButtonStyle {
-    func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .scaleEffect(configuration.isPressed ? 0.92 : 1.0)
-            .animation(.spring(response: 0.22, dampingFraction: 0.72), value: configuration.isPressed)
-    }
-}
-
 struct QuietToastBanner: View {
     let message: String
 
@@ -151,8 +140,7 @@ struct QuietSyncIndicatorButton: View {
             } label: {
                 ZStack(alignment: .topTrailing) {
                     Image(systemName: "arrow.triangle.2.circlepath")
-                        .font(.system(size: 14, weight: .medium))
-                        .foregroundStyle(store.isSyncing ? QuietPalette.inkPrimary : QuietPalette.inkSecondary)
+                        .font(.system(size: 14.5, weight: .medium))
                         .rotationEffect(.degrees(rotationDegrees))
                         .frame(width: 34, height: 34)
 
@@ -164,7 +152,7 @@ struct QuietSyncIndicatorButton: View {
                     }
                 }
             }
-            .buttonStyle(.plain)
+            .buttonStyle(QuietIconButtonStyle(isActive: store.isSyncing, activeFill: false))
             .accessibilityLabel(store.isSyncing ? "Syncing" : "Sync workspace")
             .onChange(of: store.syncCycleCount) { _, _ in
                 withAnimation(.easeInOut(duration: 0.72)) {

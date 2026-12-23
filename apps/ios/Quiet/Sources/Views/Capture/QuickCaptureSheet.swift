@@ -39,11 +39,16 @@ struct QuickCaptureSheet: View {
         VStack(spacing: 0) {
             // Top bar
             HStack {
-                Button("Cancel") {
+                Button {
                     dismiss()
+                } label: {
+                    Text("Cancel")
+                        .font(.system(size: 15))
+                        .foregroundStyle(QuietPalette.inkSecondary)
+                        .padding(.vertical, 6)
+                        .contentShape(Rectangle())
                 }
-                .font(.system(size: 15))
-                .foregroundStyle(QuietPalette.inkSecondary)
+                .buttonStyle(.plain)
 
                 Spacer()
 
@@ -59,15 +64,17 @@ struct QuickCaptureSheet: View {
                     Text(isSaving ? "Saving…" : "Save")
                         .font(.system(size: 14, weight: .semibold))
                         .foregroundStyle(canSubmit ? QuietPalette.fabInk : QuietPalette.inkMuted)
-                        .padding(.horizontal, 14)
-                        .padding(.vertical, 6)
+                        .padding(.horizontal, 15)
+                        .frame(height: 30)
                         .background(
                             Capsule(style: .continuous)
-                                .fill(canSubmit ? QuietPalette.fabBg : QuietPalette.bgSurface)
+                                .fill(canSubmit ? QuietPalette.fabBg : QuietPalette.bgActive)
                         )
+                        .contentShape(Capsule(style: .continuous))
+                        .animation(.easeOut(duration: 0.15), value: canSubmit)
                 }
                 .disabled(!canSubmit || isSaving)
-                .buttonStyle(.plain)
+                .buttonStyle(QuietScaleButtonStyle())
             }
             .padding(.horizontal, 18)
             .padding(.top, 16)
@@ -192,7 +199,7 @@ struct QuickCaptureSheet: View {
                 .frame(height: 0.5)
 
             // Bottom quick action strip pinned right above keyboard
-            HStack(spacing: 14) {
+            HStack(spacing: 2) {
                 Button {
                     QuietHaptics.lightImpact()
                     withAnimation(.easeOut(duration: 0.16)) {
@@ -201,8 +208,8 @@ struct QuickCaptureSheet: View {
                 } label: {
                     Image(systemName: "textformat.size")
                         .font(.system(size: 15, weight: .medium))
-                        .foregroundStyle(showTitleField ? QuietPalette.inkPrimary : QuietPalette.inkSecondary)
                 }
+                .buttonStyle(QuietIconButtonStyle(size: 36, isActive: showTitleField))
                 .accessibilityLabel("Toggle optional title")
 
                 Button {
@@ -214,8 +221,8 @@ struct QuickCaptureSheet: View {
                 } label: {
                     Image(systemName: "number")
                         .font(.system(size: 15, weight: .medium))
-                        .foregroundStyle((showTagInput || !tags.isEmpty) ? QuietPalette.inkPrimary : QuietPalette.inkSecondary)
                 }
+                .buttonStyle(QuietIconButtonStyle(size: 36, isActive: showTagInput || !tags.isEmpty))
                 .accessibilityLabel("Add tags")
 
                 PhotosPicker(
@@ -226,6 +233,8 @@ struct QuickCaptureSheet: View {
                     Image(systemName: "photo")
                         .font(.system(size: 15, weight: .medium))
                         .foregroundStyle(QuietPalette.inkSecondary)
+                        .frame(width: 36, height: 36)
+                        .contentShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
                 }
                 .accessibilityLabel("Attach photo or video")
 
@@ -241,6 +250,8 @@ struct QuickCaptureSheet: View {
                             .font(.system(size: 12.5, weight: uploadOriginal ? .medium : .regular))
                             .foregroundStyle(uploadOriginal ? QuietPalette.inkPrimary : QuietPalette.inkSecondary)
                     }
+                    .padding(.horizontal, 8)
+                    .frame(height: 36)
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
@@ -254,8 +265,9 @@ struct QuickCaptureSheet: View {
                     .monospacedDigit()
                     .foregroundStyle(QuietPalette.inkMuted)
             }
-            .padding(.horizontal, 18)
-            .padding(.vertical, 10)
+            .padding(.leading, 10)
+            .padding(.trailing, 18)
+            .padding(.vertical, 4)
             .background(QuietPalette.bgSurface)
         }
         .background(QuietPalette.bgCanvas)

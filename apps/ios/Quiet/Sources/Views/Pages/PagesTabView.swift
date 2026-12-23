@@ -162,11 +162,9 @@ struct PagesTabView: View {
                     showNewPageAlert = true
                 } label: {
                     Image(systemName: "doc.badge.plus")
-                        .font(.system(size: 15, weight: .medium))
-                        .foregroundStyle(QuietPalette.inkSecondary)
-                        .frame(width: 34, height: 34)
+                        .font(.system(size: 14.5, weight: .medium))
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(QuietIconButtonStyle())
                 .accessibilityLabel("New page")
 
                 Button {
@@ -174,11 +172,9 @@ struct PagesTabView: View {
                     store.isSettingsPresented = true
                 } label: {
                     Image(systemName: "gearshape")
-                        .font(.system(size: 15, weight: .medium))
-                        .foregroundStyle(QuietPalette.inkSecondary)
-                        .frame(width: 34, height: 34)
+                        .font(.system(size: 14.5, weight: .medium))
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(QuietIconButtonStyle())
                 .accessibilityLabel("Settings")
             }
             .padding(.top, 2)

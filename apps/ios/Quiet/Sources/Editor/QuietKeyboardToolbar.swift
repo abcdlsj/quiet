@@ -146,7 +146,7 @@ final class QuietKeyboardToolbar: UIInputView {
     ) -> UIButton {
         let button = UIButton(type: .system)
         button.accessibilityLabel = accessibilityLabel
-        button.layer.cornerRadius = 7
+        button.layer.cornerRadius = 8
         button.layer.cornerCurve = .continuous
         button.clipsToBounds = true
         button.tintColor = inkColor
@@ -163,7 +163,7 @@ final class QuietKeyboardToolbar: UIInputView {
         button.translatesAutoresizingMaskIntoConstraints = false
         NSLayoutConstraint.activate([
             button.widthAnchor.constraint(greaterThanOrEqualToConstant: 34),
-            button.heightAnchor.constraint(equalToConstant: 30),
+            button.heightAnchor.constraint(equalToConstant: 34),
         ])
         button.contentEdgeInsets = UIEdgeInsets(top: 0, left: 7, bottom: 0, right: 7)
 
@@ -211,7 +211,10 @@ final class QuietKeyboardToolbar: UIInputView {
         setActive("blockquote", state.isBlockquote)
         setActive("code", state.isCode)
 
+        // Disabled, not just dimmed, so a dead tap never fires a haptic.
+        buttons["undo"]?.isEnabled = state.canUndo
         buttons["undo"]?.alpha = state.canUndo ? 1.0 : 0.35
+        buttons["redo"]?.isEnabled = state.canRedo
         buttons["redo"]?.alpha = state.canRedo ? 1.0 : 0.35
     }
 
