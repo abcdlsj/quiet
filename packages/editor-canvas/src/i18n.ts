@@ -24,6 +24,15 @@ export const EDITOR_MESSAGES = {
         rose: "Rose highlight",
       },
     },
+    imageLayout: {
+      toolbarAria: "Image layout",
+      wrapLeft: "Image left, text wraps",
+      ownLine: "Image on its own line",
+      wrapRight: "Image right, text wraps",
+      widths: { small: "Small (1/3 width)", medium: "Medium (1/2 width)", full: "Full width" },
+      widthShort: { small: "S", medium: "M", full: "L" },
+      view: "View image",
+    },
     lightbox: {
       dialogAria: "Image viewer",
       image: "Image",
@@ -93,6 +102,15 @@ export const EDITOR_MESSAGES = {
         purple: "紫色高亮",
         rose: "玫瑰色高亮",
       },
+    },
+    imageLayout: {
+      toolbarAria: "图片布局",
+      wrapLeft: "图片靠左，文字环绕",
+      ownLine: "图片独占一行",
+      wrapRight: "图片靠右，文字环绕",
+      widths: { small: "小（1/3 宽）", medium: "中（1/2 宽）", full: "整宽" },
+      widthShort: { small: "小", medium: "中", full: "大" },
+      view: "查看大图",
     },
     lightbox: {
       dialogAria: "图片查看器",

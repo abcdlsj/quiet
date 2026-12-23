@@ -640,6 +640,57 @@
   cursor: zoom-in;
 }
 
+/* Image layout (text wrap). Width is a share of the text column. */
+.quiet-prosemirror .quiet-editor-image[data-width] {
+  width: var(--quiet-image-width);
+}
+
+.quiet-prosemirror .quiet-editor-image[data-width]:not([data-align]) {
+  margin-left: auto;
+  margin-right: auto;
+}
+
+.quiet-prosemirror .quiet-editor-image[data-align="left"] {
+  float: left;
+  margin: 6px 22px 12px 0;
+}
+
+.quiet-prosemirror .quiet-editor-image[data-align="right"] {
+  float: right;
+  margin: 6px 0 12px 22px;
+}
+
+/* Only paragraphs, lists and quotes flow beside a floated image; every other
+   block starts below it. Lists and quotes become their own formatting
+   context so bullets and the quote bar never slide under the image. */
+.quiet-prosemirror
+  > :not(p, ul, ol, blockquote, .quiet-editor-image[data-align]) {
+  clear: both;
+}
+
+.quiet-prosemirror:has(> .quiet-editor-image[data-align]) > :is(ul, ol, blockquote) {
+  display: flow-root;
+}
+
+.quiet-prosemirror::after {
+  content: "";
+  display: block;
+  clear: both;
+}
+
+.quiet-prosemirror .quiet-editor-image[data-layout-active] {
+  outline: 2px solid var(--callout-note-bar);
+  outline-offset: 2px;
+}
+
+@media (max-width: 359px) {
+  .quiet-prosemirror .quiet-editor-image[data-align] {
+    float: none;
+    width: auto;
+    margin: 14px 0;
+  }
+}
+
 /* Consecutive images side-by-side when adjacent */
 .quiet-prosemirror .quiet-editor-image + .quiet-editor-image {
   margin-top: 10px;
@@ -699,6 +750,33 @@
 .quiet-bubble-btn.is-active {
   background: var(--bg-active);
   color: var(--ink-primary);
+}
+
+.quiet-bubble-divider {
+  width: 1px;
+  height: 16px;
+  margin: 0 3px;
+  background: var(--hairline-subtle);
+}
+
+.quiet-image-menu-size {
+  width: 26px;
+  font-family: var(--font-ui, var(--font-sans));
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1;
+}
+
+@media (pointer: coarse) {
+  .quiet-image-menu .quiet-bubble-btn {
+    width: 36px;
+    height: 36px;
+  }
+
+  .quiet-image-menu .quiet-image-menu-size {
+    width: 32px;
+    font-size: 13px;
+  }
 }
 
 .quiet-bubble-highlight-wrap {

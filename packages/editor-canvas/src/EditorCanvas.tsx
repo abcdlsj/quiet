@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { EditorContent, useEditor } from "@tiptap/react";
-import { EditorState, TextSelection } from "@tiptap/pm/state";
+import { EditorState, NodeSelection, TextSelection } from "@tiptap/pm/state";
+import type { EditorView } from "@tiptap/pm/view";
 import CodeBlockLowlight from "@tiptap/extension-code-block-lowlight";
 import StarterKit from "@tiptap/starter-kit";
 import { QuietLinkExtension } from "./extensions/QuietLinkExtension";
@@ -12,6 +13,7 @@ import TaskList from "@tiptap/extension-task-list";
 import { common, createLowlight } from "lowlight";
 import "katex/dist/katex.min.css";
 
+import { IMAGE_SELECT_META, ImageLayoutMenu } from "./components/ImageLayoutMenu";
 import { ImageLightbox } from "./components/ImageLightbox";
 import { InlineCommandMenu } from "./components/InlineCommandMenu";
 import { SelectionBubbleMenu } from "./components/SelectionBubbleMenu";
@@ -84,6 +86,22 @@ function linkAt(root: HTMLElement, target: EventTarget | null): HTMLAnchorElemen
 }
 
 const IMAGE_EXT_RE = /\.(png|jpe?g|webp|gif|svg|avif|heic|heif|bmp|tiff?|ico)$/i;
+
+/** Document position of the image node rendered by `img`, or `null`. */
+function imagePosAtDom(view: EditorView, img: HTMLElement): number | null {
+  let pos: number;
+  try {
+    pos = view.posAtDOM(img, 0);
+  } catch {
+    return null;
+  }
+  for (const candidate of [pos, pos - 1]) {
+    if (candidate < 0) continue;
+    const node = view.state.doc.nodeAt(candidate);
+    if (node?.type.name === "image" && view.nodeDOM(candidate) === img) return candidate;
+  }
+  return null;
+}
 
 function isImageFile(file: File): boolean {
   return file.type.startsWith("image/") || IMAGE_EXT_RE.test(file.name);
@@ -717,6 +735,23 @@ export function EditorCanvas({
           const target = evt.target as HTMLElement | null;
           if (target instanceof HTMLImageElement && target.classList.contains("quiet-editor-image")) {
             evt.preventDefault();
+            // Editable: the first click selects the image (layout toolbar), a
+            // second click on the selected image opens the viewer.
+            if (!readOnlyRef.current) {
+              const imagePos = imagePosAtDom(view, target);
+              const sel = view.state.selection;
+              const alreadySelected = sel instanceof NodeSelection && sel.from === imagePos;
+              if (imagePos !== null && !alreadySelected) {
+                view.dispatch(
+                  view.state.tr
+                    .setSelection(NodeSelection.create(view.state.doc, imagePos))
+                    .setMeta(IMAGE_SELECT_META, true)
+                );
+                // On touch devices focusing would raise the software keyboard.
+                if (!openLinksOnTapRef.current) view.focus();
+                return true;
+              }
+            }
             (view.dom as HTMLElement).blur();
             setLightbox({
               src: target.currentSrc || target.src,
@@ -971,6 +1006,16 @@ export function EditorCanvas({
       )}
 
       {!readOnly && !hideBubbleMenu && <SelectionBubbleMenu editor={editor} locale={locale} />}
+      {!readOnly && (
+        <ImageLayoutMenu
+          editor={editor}
+          locale={locale}
+          onOpenLightbox={(src, alt) => {
+            (editor?.view.dom as HTMLElement | undefined)?.blur();
+            setLightbox({ src, alt });
+          }}
+        />
+      )}
 
       {!readOnly && (
         <InlineCommandMenu

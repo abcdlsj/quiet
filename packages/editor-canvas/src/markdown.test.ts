@@ -683,3 +683,41 @@ describe("nested inline marks", () => {
     expect(tiptapToMarkdown(doc)).toBe(md);
   });
 });
+
+describe("image layout (text wrap)", () => {
+  const src = "assets/7f/7f83b1657ff1fc53b92dc18148a1d65dfc2d4b1fa3d677284addd200126d9069.png";
+
+  it("round-trips a floated image and keeps the paragraph beside it", () => {
+    const md = `![Map](${src} "right 50%")\n\nText that wraps around the map.\n`;
+    const doc = markdownToTiptap(md);
+    const img = doc.content?.[0];
+    expect(img?.type).toBe("image");
+    expect(img?.attrs).toMatchObject({ canonicalSrc: src, align: "right", width: 50 });
+    expect(tiptapToMarkdown(doc)).toBe(md);
+  });
+
+  it("gives a bare float a half width and turns a full-width float into its own line", () => {
+    const floated = markdownToTiptap(`![](${src} "left")\n`).content?.[0];
+    expect(floated?.attrs).toMatchObject({ align: "left", width: 50 });
+    const full = markdownToTiptap(`![](${src} "left 100%")\n`).content?.[0];
+    expect(full?.attrs).toMatchObject({ align: "center", width: 100 });
+    expect(tiptapToMarkdown(markdownToTiptap(`![](${src} "left 100%")\n`))).toBe(
+      `![](${src} "center 100%")\n`
+    );
+  });
+
+  it("keeps ordinary titles and untitled images unchanged", () => {
+    const titled = `![Map](${src} "Observatory at dusk")\n`;
+    const doc = markdownToTiptap(titled);
+    expect(doc.content?.[0]?.attrs).toMatchObject({ title: "Observatory at dusk" });
+    expect(doc.content?.[0]?.attrs?.align).toBeUndefined();
+    expect(tiptapToMarkdown(doc)).toBe(titled);
+    const plain = `![Map](${src})\n`;
+    expect(tiptapToMarkdown(markdownToTiptap(plain))).toBe(plain);
+  });
+
+  it("treats an out-of-range width as an ordinary title", () => {
+    const doc = markdownToTiptap(`![](${src} "left 5%")\n`);
+    expect(doc.content?.[0]?.attrs).toMatchObject({ title: "left 5%" });
+  });
+});

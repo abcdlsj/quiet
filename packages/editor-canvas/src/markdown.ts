@@ -255,17 +255,22 @@ function parseBlocks(
       continue;
     }
 
-    // Standalone image block `![alt](src)`
-    const imgMatch = /^!\[([^\]]*)\]\(([^)]+)\)$/.exec(trimmed);
+    // Standalone image block `![alt](src)` / `![alt](src "right 50%")`
+    const imgMatch = matchImageBlockLine(trimmed);
     if (imgMatch) {
-      const alt = imgMatch[1];
-      const canonicalSrc = imgMatch[2].trim();
+      const { alt, src: canonicalSrc, title } = imgMatch;
+      const layout = parseImageLayout(title);
       nodes.push({
         type: "image",
         attrs: {
           src: resolveAssetUrl(canonicalSrc),
           canonicalSrc,
           alt,
+          ...(layout
+            ? { align: layout.align, width: layout.width }
+            : title
+              ? { title }
+              : {}),
         },
       });
       i += 1;
@@ -380,7 +385,7 @@ function parseBlocks(
         /^(`{3,})/.test(curTrimmed) ||
         /^(-{3,}|\*{3,}|_{3,})$/.test(curTrimmed) ||
         /^(#{1,6})\s+/.test(curTrimmed) ||
-        /^!\[([^\]]*)\]\(([^)]+)\)$/.test(curTrimmed) ||
+        matchImageBlockLine(curTrimmed) !== null ||
         matchAttachmentBlockLine(curTrimmed) !== null ||
         /^<details(?:\s|>)/i.test(curTrimmed) ||
         curTrimmed.startsWith(">") ||
@@ -410,6 +415,90 @@ function parseBlocks(
   }
 
   return nodes;
+}
+
+/**
+ * Matches a standalone image line. An optional CommonMark title
+ * (`![alt](src "title")`) is split off; without one the whole destination is
+ * kept verbatim so legacy paths containing spaces still round-trip.
+ */
+function matchImageBlockLine(
+  trimmed: string
+): { alt: string; src: string; title: string | null } | null {
+  const titled = /^!\[([^\]]*)\]\((\S+)\s+"([^"]*)"\s*\)$/.exec(trimmed);
+  if (titled) return { alt: titled[1], src: titled[2], title: titled[3] };
+  const plain = /^!\[([^\]]*)\]\(([^)]+)\)$/.exec(trimmed);
+  if (!plain) return null;
+  return { alt: plain[1], src: plain[2].trim(), title: null };
+}
+
+export type ImageAlign = "center" | "left" | "right";
+export const IMAGE_WIDTHS = [33, 50, 100] as const;
+
+export interface ImageLayout {
+  align: ImageAlign;
+  /** Percent of the text column, or `null` for the image's natural size. */
+  width: number | null;
+}
+
+/**
+ * Reads Quiet's image layout from a Markdown image title such as
+ * `"right 50%"` or `"center 33%"`. Any other title is an ordinary title and
+ * returns `null`, so user titles are never swallowed.
+ */
+export function parseImageLayout(title: string | null | undefined): ImageLayout | null {
+  const tokens = (title ?? "").trim().toLowerCase().split(/\s+/).filter(Boolean);
+  if (tokens.length === 0 || tokens.length > 2) return null;
+  let align: ImageAlign | null = null;
+  let width: number | null = null;
+  for (const token of tokens) {
+    if ((token === "left" || token === "right" || token === "center") && !align) {
+      align = token;
+      continue;
+    }
+    const pct = /^(\d{1,3})%$/.exec(token);
+    if (pct && width === null) {
+      const n = Number(pct[1]);
+      if (n < 10 || n > 100) return null;
+      width = n;
+      continue;
+    }
+    return null;
+  }
+  return normalizeImageLayout({ align: align ?? "center", width });
+}
+
+/** Floated images always carry a width; a full-width image cannot float. */
+export function normalizeImageLayout(layout: ImageLayout): ImageLayout {
+  let { align, width } = layout;
+  if (width !== null) width = Math.round(Math.min(100, Math.max(10, width)));
+  if (align !== "center" && (width === null || width >= 100)) {
+    width = width === null ? 50 : 100;
+    if (width === 100) align = "center";
+  }
+  return { align, width };
+}
+
+function serializeImage(attrs: Record<string, unknown> | undefined): string {
+  const alt = String(attrs?.alt ?? "");
+  const src = String(
+    attrs?.canonicalSrc || normalizeCanonicalAssetSrc(String(attrs?.src ?? ""))
+  );
+  const rawAlign = attrs?.align;
+  const align: ImageAlign =
+    rawAlign === "left" || rawAlign === "right" ? rawAlign : "center";
+  const rawWidth = Number(attrs?.width);
+  const width = Number.isFinite(rawWidth) && rawWidth > 0 ? rawWidth : null;
+  const layout = normalizeImageLayout({ align, width });
+  let title = "";
+  if (layout.align !== "center" || layout.width !== null) {
+    title = layout.width === null ? layout.align : `${layout.align} ${layout.width}%`;
+  } else if (attrs?.title) {
+    title = String(attrs.title).replace(/["\r\n]/g, "").trim();
+  }
+  // A title needs a whitespace-free destination to stay unambiguous.
+  if (title && !/\s/.test(src)) return `![${alt}](${src} "${title}")`;
+  return `![${alt}](${src})`;
 }
 
 /** Matches a standalone workspace attachment line `[file.pdf](assets/xx/hash.pdf "1.2 MB")`. */
@@ -1338,11 +1427,7 @@ function serializeBlock(node: JSONContent, indentLevel: number): string | null {
       return "---";
     }
     case "image": {
-      const alt = String(node.attrs?.alt ?? "");
-      const src = String(
-        node.attrs?.canonicalSrc || normalizeCanonicalAssetSrc(String(node.attrs?.src ?? ""))
-      );
-      return `![${alt}](${src})`;
+      return serializeImage(node.attrs);
     }
     case "attachment": {
       const src = normalizeCanonicalAssetSrc(String(node.attrs?.src ?? ""));
@@ -1517,11 +1602,7 @@ function serializeInline(nodes?: JSONContent[]): string {
       continue;
     }
     if (node.type === "image") {
-      const alt = String(node.attrs?.alt ?? "");
-      const src = String(
-        node.attrs?.canonicalSrc || normalizeCanonicalAssetSrc(String(node.attrs?.src ?? ""))
-      );
-      out += `![${alt}](${src})`;
+      out += serializeImage(node.attrs);
       i += 1;
       continue;
     }
