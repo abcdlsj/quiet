@@ -245,16 +245,9 @@ struct ThreadView: View {
                         Label("Settings", systemImage: "gearshape")
                     }
                 } label: {
-                    Image(systemName: "ellipsis")
-                        .font(.system(size: 14.5, weight: .medium))
-                        .foregroundStyle(store.hasActiveStreamFilter ? QuietPalette.inkPrimary : QuietPalette.inkSecondary)
-                        .frame(width: 34, height: 34)
-                        .contentShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
-                        .background(
-                            RoundedRectangle(cornerRadius: 9, style: .continuous)
-                                .fill(store.hasActiveStreamFilter ? QuietPalette.bgActive : Color.clear)
-                        )
+                    QuietMoreGlyph(isActive: store.hasActiveStreamFilter)
                 }
+                .menuIndicator(.hidden)
                 .accessibilityLabel("Review and settings")
             }
             .padding(.top, 2)

@@ -157,13 +157,12 @@ struct QuickCaptureSheet: View {
                                         .font(.system(size: 13))
                                         .textInputAutocapitalization(.never)
                                         .autocorrectionDisabled()
-                                        .frame(width: 88)
-                                        .padding(.horizontal, 8)
-                                        .padding(.vertical, 4)
-                                        .background(
-                                            RoundedRectangle(cornerRadius: 6, style: .continuous)
-                                                .fill(QuietPalette.bgSurface)
-                                        )
+                                        .foregroundStyle(QuietPalette.inkPrimary)
+                                        .tint(QuietPalette.inkPrimary)
+                                        .frame(width: 96)
+                                        .padding(.horizontal, 9)
+                                        .frame(height: 28)
+                                        .quietFieldChrome(isFocused: isTagFocused, cornerRadius: 7)
                                         .focused($isTagFocused)
                                         .onSubmit { commitPendingTag() }
                                 }

@@ -114,10 +114,10 @@ struct DocumentEditorView: View {
                             )
                         }
                     } label: {
-                        Image(systemName: "ellipsis.circle")
-                            .font(.system(size: 16, weight: .regular))
-                            .foregroundStyle(QuietPalette.inkSecondary)
+                        QuietMoreGlyph()
                     }
+                    .menuIndicator(.hidden)
+                    .accessibilityLabel("More")
                 }
             }
         }
@@ -366,14 +366,17 @@ struct DocumentPropertiesSheet: View {
                     }
 
                     HStack(spacing: 8) {
-                        TextField("Add a tag…", text: $newTagText)
-                            .textInputAutocapitalization(.never)
-                            .autocorrectionDisabled()
-                            .onSubmit { addTag() }
+                        QuietField(placeholder: "Add a tag…", text: $newTagText, onSubmit: addTag)
+                        let canAdd = !newTagText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
                         Button("Add") { addTag() }
-                            .disabled(newTagText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-                            .foregroundStyle(QuietPalette.inkPrimary)
+                            .font(.system(size: 15, weight: .medium))
+                            .foregroundStyle(canAdd ? QuietPalette.inkPrimary : QuietPalette.inkMuted)
+                            .disabled(!canAdd)
+                            .buttonStyle(.plain)
+                            .frame(minWidth: 44, minHeight: 40)
+                            .contentShape(Rectangle())
                     }
+                    .listRowInsets(EdgeInsets(top: 8, leading: 16, bottom: 8, trailing: 12))
 
                     let suggestions = store.knownTags.filter { !tags.contains($0) }.prefix(8)
                     if !suggestions.isEmpty {
@@ -485,7 +488,8 @@ struct PromoteEntrySheet: View {
         NavigationStack {
             Form {
                 Section("Page Title") {
-                    TextField("Enter a page title", text: $title)
+                    QuietField(placeholder: "Enter a page title", text: $title, autocapitalize: true)
+                        .listRowInsets(EdgeInsets(top: 8, leading: 16, bottom: 8, trailing: 16))
                 }
 
                 Section("Destination") {

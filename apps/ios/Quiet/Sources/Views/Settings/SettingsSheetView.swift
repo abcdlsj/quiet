@@ -221,31 +221,10 @@ struct SettingsSheetView: View {
 
                         if showPairingInput {
                             VStack(alignment: .leading, spacing: 10) {
-                                Text("Pairing URI")
-                                    .font(.system(size: 12, weight: .medium))
-                                    .foregroundStyle(QuietPalette.inkSecondary)
-                                SecureField(
-                                    "",
-                                    text: $pairingURI,
-                                    prompt: Text("quiet-sync://v1/...").foregroundStyle(QuietPalette.inkMuted)
-                                )
-                                .font(.system(size: 13.5))
-                                .foregroundStyle(QuietPalette.inkPrimary)
-                                .tint(QuietPalette.inkPrimary)
-                                .textFieldStyle(.plain)
-                                .textInputAutocapitalization(.never)
-                                .autocorrectionDisabled()
-                                .padding(.horizontal, 10)
-                                .padding(.vertical, 9)
-                                .background(
-                                    RoundedRectangle(cornerRadius: 8, style: .continuous)
-                                        .fill(QuietPalette.bgSurface)
-                                )
-                                .overlay(
-                                    RoundedRectangle(cornerRadius: 8, style: .continuous)
-                                        .stroke(QuietPalette.hairline, lineWidth: 0.75)
-                                )
-
+                                VStack(alignment: .leading, spacing: 6) {
+                                    fieldLabel("Pairing URI")
+                                    QuietField(placeholder: "quiet-sync://v1/…", text: $pairingURI, isSecure: true)
+                                }
                                 .onChange(of: pairingURI) { _, _ in pairingError = nil }
 
                                 if !pairingURI.isEmpty {
@@ -581,31 +560,9 @@ struct SettingsSheetView: View {
         placeholder: String,
         text: Binding<String>
     ) -> some View {
-        VStack(alignment: .leading, spacing: 5) {
-            Text(label)
-                .font(.system(size: 12, weight: .medium))
-                .foregroundStyle(QuietPalette.inkSecondary)
-            TextField(
-                "",
-                text: text,
-                prompt: Text(placeholder).foregroundStyle(QuietPalette.inkMuted)
-            )
-            .font(.system(size: 13.5))
-            .foregroundStyle(QuietPalette.inkPrimary)
-            .tint(QuietPalette.inkPrimary)
-            .textFieldStyle(.plain)
-            .textInputAutocapitalization(.never)
-            .autocorrectionDisabled()
-            .padding(.horizontal, 10)
-            .padding(.vertical, 9)
-            .background(
-                RoundedRectangle(cornerRadius: 8, style: .continuous)
-                    .fill(QuietPalette.bgSurface)
-            )
-            .overlay(
-                RoundedRectangle(cornerRadius: 8, style: .continuous)
-                    .stroke(QuietPalette.hairline, lineWidth: 0.75)
-            )
+        VStack(alignment: .leading, spacing: 6) {
+            fieldLabel(label)
+            QuietField(placeholder: placeholder, text: text)
         }
     }
 
@@ -614,38 +571,23 @@ struct SettingsSheetView: View {
         placeholder: String,
         text: Binding<String>
     ) -> some View {
-        VStack(alignment: .leading, spacing: 5) {
-            Text(label)
-                .font(.system(size: 12, weight: .medium))
-                .foregroundStyle(QuietPalette.inkSecondary)
-            SecureField(
-                "",
-                text: text,
-                prompt: Text(placeholder).foregroundStyle(QuietPalette.inkMuted)
-            )
-            .font(.system(size: 13.5))
-            .foregroundStyle(QuietPalette.inkPrimary)
-            .tint(QuietPalette.inkPrimary)
-            .textFieldStyle(.plain)
-            .textInputAutocapitalization(.never)
-            .autocorrectionDisabled()
-            .padding(.horizontal, 10)
-            .padding(.vertical, 9)
-            .background(
-                RoundedRectangle(cornerRadius: 8, style: .continuous)
-                    .fill(QuietPalette.bgSurface)
-            )
-            .overlay(
-                RoundedRectangle(cornerRadius: 8, style: .continuous)
-                    .stroke(QuietPalette.hairline, lineWidth: 0.75)
-            )
+        VStack(alignment: .leading, spacing: 6) {
+            fieldLabel(label)
+            QuietField(placeholder: placeholder, text: text, isSecure: true)
         }
+    }
+
+    private func fieldLabel(_ title: String) -> some View {
+        Text(title)
+            .font(.system(size: 13, weight: .medium))
+            .foregroundStyle(QuietPalette.inkSecondary)
     }
 
     #if DEBUG
     /// `--pairing-uri <uri>` pre-fills the paste field; add `--pairing-import` to submit it.
     private func applyDebugPairingArguments() {
         let args = ProcessInfo.processInfo.arguments
+        if args.contains("--settings-manual") { showManualSyncForm = true }
         guard let idx = args.firstIndex(of: "--pairing-uri"), args.indices.contains(idx + 1) else { return }
         showPairingInput = true
         pairingURI = args[idx + 1]
@@ -673,20 +615,15 @@ struct SettingsSheetView: View {
                 }
                 Text(title)
             }
-            .font(.system(size: 14, weight: .semibold))
+            .font(.system(size: 15, weight: .semibold))
             .foregroundStyle(enabled ? QuietPalette.fabInk : QuietPalette.inkMuted)
-            .frame(maxWidth: .infinity)
-            .padding(.vertical, 10)
+            .frame(maxWidth: .infinity, minHeight: 42)
             .background(
-                RoundedRectangle(cornerRadius: 9, style: .continuous)
-                    .fill(enabled ? QuietPalette.fabBg : QuietPalette.bgSurface)
-            )
-            .overlay(
-                RoundedRectangle(cornerRadius: 9, style: .continuous)
-                    .stroke(enabled ? Color.clear : QuietPalette.hairline, lineWidth: 0.75)
+                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    .fill(enabled ? QuietPalette.fabBg : QuietPalette.bgHover)
             )
         }
-        .buttonStyle(.plain)
+        .buttonStyle(QuietScaleButtonStyle())
         .disabled(!enabled)
     }
 
