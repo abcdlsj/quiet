@@ -164,6 +164,10 @@ final class QuietSettings {
         self.workspaceBookmark = UserDefaults.standard.data(forKey: "quiet.ios.workspaceBookmark")
     }
 
+    var isTypographyDefault: Bool {
+        contentFont == .default && contentSize == 16.0 && abs(contentLeading - 1.72) < 0.001
+    }
+
     func resetTypography() {
         contentFont = .default
         contentSize = 16.0
