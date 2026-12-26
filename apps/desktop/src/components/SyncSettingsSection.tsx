@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Check, Copy, KeyRound, QrCode, RefreshCw, ShieldCheck, Trash2 } from "@quiet/editor-canvas/icons";
 import { api } from "../api";
 import type {
@@ -85,22 +85,29 @@ export function SyncSettingsSection({ open }: { open: boolean }) {
   const [error, setError] = useState<string | null>(null);
   const [copiedUri, setCopiedUri] = useState(false);
 
-  const loadState = async () => {
+  const loadSeqRef = useRef(0);
+  /**
+   * `withConfig` also replaces the form with the saved config. Only the first
+   * load on open does that: the 1.5s status poll and the reload after an action
+   * must not overwrite a provider pick or text the user is still editing.
+   */
+  const loadState = async ({ withConfig = false }: { withConfig?: boolean } = {}) => {
     if (typeof api.getSyncStatus !== "function") return;
+    const seq = ++loadSeqRef.current;
     try {
       const [st, cfg] = await Promise.all([
         api.getSyncStatus(),
-        typeof api.getSyncConfig === "function" ? api.getSyncConfig() : Promise.resolve(null),
+        withConfig && typeof api.getSyncConfig === "function" ? api.getSyncConfig() : Promise.resolve(null),
       ]);
+      // An older poll that resolves late must not roll the status back.
+      if (seq !== loadSeqRef.current) return;
       setStatus(st);
       setLoadFailed(false);
-      if (cfg) {
-        setForm(cfg);
-      } else {
-        setForm(emptyConfig());
+      if (withConfig) {
+        setForm(cfg ?? emptyConfig());
       }
     } catch {
-      setLoadFailed(true);
+      if (seq === loadSeqRef.current) setLoadFailed(true);
     }
   };
 
@@ -112,7 +119,7 @@ export function SyncSettingsSection({ open }: { open: boolean }) {
       setNotice(null);
       return;
     }
-    void loadState();
+    void loadState({ withConfig: true });
     let unlisten: (() => void) | undefined;
     let active = true;
     if (typeof api.onSyncProgress === "function") {
@@ -141,6 +148,17 @@ export function SyncSettingsSection({ open }: { open: boolean }) {
     }, 1500);
     return () => window.clearInterval(timer);
   }, [open, status?.syncing]);
+
+  // A background sync starting or finishing drops the last "n/m" count, so the
+  // next sync does not open with the previous one's progress.
+  const prevSyncingRef = useRef<boolean | undefined>(undefined);
+  useEffect(() => {
+    const syncing = Boolean(status?.syncing);
+    if (prevSyncingRef.current !== undefined && prevSyncingRef.current !== syncing && busy !== "sync") {
+      setProgress(null);
+    }
+    prevSyncingRef.current = syncing;
+  }, [status?.syncing]);
 
   const activeProviderMeta =
     PROVIDERS.find((p) => p.id === form.provider) ?? PROVIDERS[0];

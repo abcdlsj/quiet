@@ -295,6 +295,17 @@ export function App() {
   const [streamHasMore, setStreamHasMore] = useState(false);
   const [streamMonths, setStreamMonths] = useState<MonthBucket[]>([]);
   const [pageTree, setPageTree] = useState<PageTreeNode[]>([]);
+  // Each page-tree fetch takes a ticket before it starts and may only write if no
+  // newer fetch began since. Otherwise a refresh that left before a favorite,
+  // move or create lands afterwards and briefly puts the old tree back.
+  const pageTreeSeqRef = useRef(0);
+  const pageTreeWriter = useCallback(() => {
+    const ticket = ++pageTreeSeqRef.current;
+    return (tree: PageTreeNode[]) => {
+      if (ticket === pageTreeSeqRef.current) setPageTree(tree);
+    };
+  }, []);
+  const refreshSeqRef = useRef(0);
   const [availableTags, setAvailableTags] = useState<string[]>([]);
   const [followedFiles, setFollowedFiles] = useState<FollowedExternalFile[]>([]);
   const [recentViews, setRecentViews] = useState<RecentViewEntry[]>([]);
@@ -477,6 +488,8 @@ export function App() {
   );
 
   const refreshWorkspace = useCallback(async () => {
+    const refreshSeq = ++refreshSeqRef.current;
+    const writeTree = pageTreeWriter();
     // Phase 1: minimal payload for instant first screen.
     const [info, streamRes, monthsRes, treeRes, recentRes, followedRes, tagsRes] = await Promise.all([
       api.getWorkspaceInfo(),
@@ -487,12 +500,14 @@ export function App() {
       api.listFollowedFiles().catch(() => [] as FollowedExternalFile[]),
       api.listTags().catch(() => [] as string[]),
     ]);
+    // A newer refresh (e.g. the next workspace-changed event) supersedes this one.
+    if (refreshSeq !== refreshSeqRef.current) return;
     setWorkspacePath(info.stats.workspace_path);
     setStreamItems(streamRes.items);
     setStreamTotal(streamRes.total);
     setStreamHasMore(streamRes.has_more);
     setStreamMonths(monthsRes);
-    setPageTree(treeRes);
+    writeTree(treeRes);
     setAvailableTags(tagsRes);
     setRecentViews(recentRes);
     setFollowedFiles(followedRes);
@@ -527,6 +542,7 @@ export function App() {
         limit: 1500,
         offset: streamRes.items.length,
       });
+      if (refreshSeq !== refreshSeqRef.current) return;
       setStreamItems((prev) => {
         const seen = new Set(prev.map((p) => p.id));
         const extra = rest.items.filter((item) => !seen.has(item.id));
@@ -1491,8 +1507,8 @@ export function App() {
           prev.map((item) => (item.id === id ? updated : item))
         );
       } else {
-        const treeRes = await api.getPageTree();
-        setPageTree(treeRes);
+        const writeTree = pageTreeWriter();
+        writeTree(await api.getPageTree());
       }
       scheduleQuietSync(2500);
     },
@@ -1508,9 +1524,10 @@ export function App() {
           prev.map((item) => (item.id === fresh.record.id ? fresh.record : item))
         );
       } else {
+        const writeTree = pageTreeWriter();
         api
           .getPageTree()
-          .then((treeRes) => setPageTree(treeRes))
+          .then(writeTree)
           .catch(() => {});
       }
       scheduleQuietSync(1500);
@@ -1519,10 +1536,16 @@ export function App() {
     [scheduleQuietSync, showToast]
   );
 
+  // Width/cover changes are saved on a blocking thread, so two quick picks can
+  // finish out of order; only the latest pick per page may write its record.
+  const pageDisplaySeqRef = useRef(new Map<string, number>());
   const handleSetPageDisplay = useCallback(
     async (id: string, display: PageDisplay) => {
+      const seq = (pageDisplaySeqRef.current.get(id) ?? 0) + 1;
+      pageDisplaySeqRef.current.set(id, seq);
       try {
         const updated = await api.setDocumentProperties(id, pageDisplayToFields(display));
+        if (pageDisplaySeqRef.current.get(id) !== seq) return;
         const apply = (prev: DocumentDetail | null) =>
           prev && prev.record.id === id ? { ...prev, record: updated } : prev;
         setActiveDoc(apply);
@@ -1649,8 +1672,8 @@ export function App() {
   const handleCreatePage = useCallback(
     async (parentId: string | null) => {
       const created = await api.createPage("Untitled", parentId);
-      const treeRes = await api.getPageTree();
-      setPageTree(treeRes);
+      const writeTree = pageTreeWriter();
+      writeTree(await api.getPageTree());
       navigate({ view: "page", id: created.id });
     },
     [navigate]
@@ -1660,8 +1683,8 @@ export function App() {
     async (parentId: string, title?: string): Promise<CreatedSubpageResult | null> => {
       try {
         const created = await api.createPage(title?.trim() || "Untitled", parentId);
-        const treeRes = await api.getPageTree();
-        setPageTree(treeRes);
+        const writeTree = pageTreeWriter();
+        writeTree(await api.getPageTree());
         return {
           id: created.id,
           title: created.title || "Untitled",
@@ -1697,8 +1720,8 @@ export function App() {
   const handleMovePage = useCallback(
     async (pageId: string, newParentId: string | null, newIndex: number) => {
       try {
-        const nextTree = await api.movePage(pageId, newParentId, newIndex);
-        setPageTree(nextTree);
+        const writeTree = pageTreeWriter();
+        writeTree(await api.movePage(pageId, newParentId, newIndex));
         if (activeDocRef.current?.record.id === pageId) {
           const fresh = await api.readDocument(pageId);
           setActiveDoc(fresh);
@@ -1732,8 +1755,8 @@ export function App() {
           !currentlyFavorite,
           nextOrder
         );
-        const nextTree = await api.getPageTree();
-        setPageTree(nextTree);
+        const writeTree = pageTreeWriter();
+        writeTree(await api.getPageTree());
         if (activeDocRef.current?.record.id === pageId) {
           setActiveDoc((prev) =>
             prev && prev.record.id === pageId
@@ -1750,8 +1773,8 @@ export function App() {
 
   const handleReorderFavorites = useCallback(async (orderedIds: string[]) => {
     try {
-      const nextTree = await api.reorderFavorites(orderedIds);
-      setPageTree(nextTree);
+      const writeTree = pageTreeWriter();
+      writeTree(await api.reorderFavorites(orderedIds));
     } catch (err) {
       console.error("Failed to reorder favorites:", err);
       // Resync with disk state so a partial failure never leaves stale order in UI.
