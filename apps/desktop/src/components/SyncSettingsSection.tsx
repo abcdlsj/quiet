@@ -84,6 +84,13 @@ export function SyncSettingsSection({ open }: { open: boolean }) {
   const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [copiedUri, setCopiedUri] = useState(false);
+  // A second copy inside the window restarts the timer; otherwise the first
+  // timer clears the label early and it flicks off mid-way.
+  const copiedTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const restartCopiedTimer = (fn: () => void, ms: number) => {
+    if (copiedTimerRef.current) clearTimeout(copiedTimerRef.current);
+    copiedTimerRef.current = setTimeout(fn, ms);
+  };
 
   const loadSeqRef = useRef(0);
   /**
@@ -266,13 +273,13 @@ export function SyncSettingsSection({ open }: { open: boolean }) {
     try {
       await api.writeClipboardText(pairing.uri);
       setCopiedUri(true);
-      setTimeout(() => setCopiedUri(false), 1800);
+      restartCopiedTimer(() => setCopiedUri(false), 1800);
     } catch {
       // Fallback for non-Tauri browser tests
       if (navigator.clipboard?.writeText) {
         await navigator.clipboard.writeText(pairing.uri);
         setCopiedUri(true);
-        setTimeout(() => setCopiedUri(false), 1800);
+        restartCopiedTimer(() => setCopiedUri(false), 1800);
       }
     }
   };
