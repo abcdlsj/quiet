@@ -31,6 +31,10 @@ export function useAutoUpdate({
   const [flushing, setFlushing] = useState(false);
 
   const clickedAtRef = useRef<number | null>(null);
+  // The download command replies with the status from when it started, and
+  // progress events can arrive before that reply. Applying it after them would
+  // pull the pill back to 0% (or back to "downloading" after it finished).
+  const statusEventsRef = useRef(0);
   const lastInputAtRef = useRef<number>(0);
   const committingRef = useRef(false);
   const lastErrRef = useRef<string | undefined>(undefined);
@@ -73,6 +77,7 @@ export function useAutoUpdate({
 
     const handleUpdate = (next: UpdateStatus) => {
       if (!active) return;
+      statusEventsRef.current += 1;
       setStatus(next);
 
       if (next.state === "error" && next.error && next.error !== lastErrRef.current) {
@@ -141,8 +146,9 @@ export function useAutoUpdate({
 
     clickedAtRef.current = Date.now();
     try {
+      const events = statusEventsRef.current;
       const next = await api.updaterDownloadUpdate();
-      setStatus(next);
+      if (statusEventsRef.current === events) setStatus(next);
     } catch (err) {
       clickedAtRef.current = null;
       onToastRef.current?.(`Update failed: ${String(err)}`);
