@@ -9,7 +9,7 @@ what the update prompt shows.
 
 ## [0.8.13] - 2026-12-26
 
-Quiet 0.8.13 fixes stale background reloads that could undo your latest changes: sync settings, favorites, moves, new pages and page width no longer revert right after you edit them. iOS sync keeps its spinner steady between queued passes, and desktop pages can now wrap text around images.
+Quiet 0.8.13 fixes stale background reloads that could undo your latest changes: sync settings, favorites, moves, new pages and page width no longer revert right after you edit them. iOS sync keeps its spinner steady between queued passes, the update progress bar no longer jumps back to 0%, and desktop pages can now wrap text around images.
 
 ### Added
 - **Text wrap around images:** insert an image and choose how body text flows around it from the layout toolbar on desktop.
@@ -19,6 +19,8 @@ Quiet 0.8.13 fixes stale background reloads that could undo your latest changes:
 - **Favorites, moves and new pages:** a sidebar refresh triggered by sync that was sent before your action can no longer write the older page tree back when it returns late.
 - **Page width:** rapid width switches now settle on the last choice instead of racing.
 - **iOS sync:** the Dock sync button's spinner stays on between back-to-back syncs and a second tap queues instead of running two syncs in parallel.
+- **Update progress:** after you start an update, the progress bar no longer drops back to 0%, or back to "downloading" after a fast download has finished.
+- **Copy pairing URI:** copying twice in a row keeps "Copied" up for the full time instead of clearing it early.
 
 ### Improved
 - **iOS interface:** icon buttons share fixed hit targets with press feedback, the Settings sheet is regrouped, text inputs and overflow menu buttons are unified, and Chinese and Latin text get automatic spacing with strict line breaks.
