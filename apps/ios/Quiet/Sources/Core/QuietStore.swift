@@ -37,6 +37,8 @@ final class QuietStore {
 
     private var activeWorkspaceURL: URL?
     private var pendingSyncAfterCurrent = false
+    /// Set while `syncIfConfigured` awaits the status check, before it owns `isSyncing`.
+    private var syncClaimed = false
     private var pendingSyncBackgroundProtected = false
     private var hasUnpushedLocalChanges = false
     private var syncRetryAttempts = 0
@@ -327,7 +329,7 @@ final class QuietStore {
 
     func syncNow(compact: Bool = false, forceRefresh: Bool = false) async {
         guard let client else { return }
-        if isSyncing {
+        if isSyncing || syncClaimed {
             ensureBackgroundTask(named: "QuietSync")
             pendingSyncAfterCurrent = true
             pendingSyncBackgroundProtected = true
@@ -336,9 +338,14 @@ final class QuietStore {
         isSyncing = true
         syncCycleCount += 1
         ensureBackgroundTask(named: "QuietSync")
+        // When a follow-up sync is queued, hand `isSyncing` straight to it so the
+        // dock spinner and Sync Now button do not drop out between the two passes.
+        var handedOff = false
         defer {
-            isSyncing = false
-            if !pendingSyncAfterCurrent {
+            if !handedOff {
+                isSyncing = false
+            }
+            if !pendingSyncAfterCurrent && !handedOff {
                 endBackgroundTaskIfNeeded()
             }
         }
@@ -372,15 +379,20 @@ final class QuietStore {
             let protect = pendingSyncBackgroundProtected
             pendingSyncAfterCurrent = false
             pendingSyncBackgroundProtected = false
+            handedOff = true
             Task { [weak self] in
-                await self?.syncIfConfigured(backgroundProtected: protect, silent: true)
+                await self?.syncIfConfigured(backgroundProtected: protect, silent: true, continuing: true)
             }
         }
     }
 
-    func syncIfConfigured(backgroundProtected: Bool, silent: Bool) async {
-        guard let client else { return }
-        if isSyncing {
+    /// - Parameter continuing: `syncNow` already owns `isSyncing` and is handing it over.
+    func syncIfConfigured(backgroundProtected: Bool, silent: Bool, continuing: Bool = false) async {
+        guard let client else {
+            if continuing { isSyncing = false }
+            return
+        }
+        if !continuing && (isSyncing || syncClaimed) {
             if backgroundProtected {
                 ensureBackgroundTask(named: "QuietQueuedSync")
             }
@@ -389,7 +401,15 @@ final class QuietStore {
             pendingSyncBackgroundProtected = pendingSyncBackgroundProtected || backgroundProtected
             return
         }
-        guard let status = try? await client.syncStatus(), status.configured, status.enabled else {
+        // Claim the slot before awaiting the status check: a second tap during that
+        // await used to pass the guard too and start a parallel sync.
+        syncClaimed = true
+        let status = try? await client.syncStatus()
+        syncClaimed = false
+        guard let status, status.configured, status.enabled else {
+            isSyncing = false
+            pendingSyncAfterCurrent = false
+            pendingSyncBackgroundProtected = false
             endBackgroundTaskIfNeeded()
             return
         }
