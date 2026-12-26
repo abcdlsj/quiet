@@ -7,6 +7,22 @@ matching the tag and uses it both as the GitHub Release body and as the in-app u
 (`latest.json` → `notes`). Keep the first ~500 characters user-facing and self-contained — that is
 what the update prompt shows.
 
+## [0.8.13] - 2026-12-26
+
+Quiet 0.8.13 fixes stale background reloads that could undo your latest changes: sync settings, favorites, moves, new pages and page width no longer revert right after you edit them. iOS sync keeps its spinner steady between queued passes, and desktop pages can now wrap text around images.
+
+### Added
+- **Text wrap around images:** insert an image and choose how body text flows around it from the layout toolbar on desktop.
+
+### Fixed
+- **Sync settings form:** the saved sync configuration is filled in once when Settings opens, so background sync no longer overwrites the provider you picked or what you are typing every 1.5 seconds; the previous sync's "n/m" progress no longer carries into the next pass.
+- **Favorites, moves and new pages:** a sidebar refresh triggered by sync that was sent before your action can no longer write the older page tree back when it returns late.
+- **Page width:** rapid width switches now settle on the last choice instead of racing.
+- **iOS sync:** the Dock sync button's spinner stays on between back-to-back syncs and a second tap queues instead of running two syncs in parallel.
+
+### Improved
+- **iOS interface:** icon buttons share fixed hit targets with press feedback, the Settings sheet is regrouped, text inputs and overflow menu buttons are unified, and Chinese and Latin text get automatic spacing with strict line breaks.
+
 ## [0.8.12] - 2026-12-21
 
 Quiet 0.8.12 makes numbered lists behave the way you expect: removing a middle item and its leftover blank line rejoins the list and renumbers it, and nested levels now step through 1. → a. → i. The sidebar entry is renamed to a simpler "Search", and desktop popovers get a tighter type hierarchy.
