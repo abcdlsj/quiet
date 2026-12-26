@@ -183,8 +183,10 @@
   /* Layout Geometry */
   --sidebar-width: 230px;
   --titlebar-height: 40px;
-  --measure-standard: 680px;
-  --measure-wide: 960px;
+  /* Measures scale with the reading size so the line keeps ~42 / 60 CJK
+   * characters (680px / 960px at the default 16px). */
+  --measure-standard: calc(var(--content-size) * 42.5);
+  --measure-wide: calc(var(--content-size) * 60);
 
   /* Radii */
   --radius-badge: 4px;
