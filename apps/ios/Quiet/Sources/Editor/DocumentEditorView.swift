@@ -162,6 +162,11 @@ struct DocumentEditorView: View {
             if let detail {
                 PromoteEntrySheet(record: detail.record) { promoted in
                     showPromoteSheet = false
+                    if store.isSearchPresented {
+                        // Promotion preserves the document ID. Reload it in place.
+                        Task { await loadDocument() }
+                        return
+                    }
                     dismiss()
                     store.activeTab = .pages
                     store.pagesPath = [.document(id: promoted.id)]

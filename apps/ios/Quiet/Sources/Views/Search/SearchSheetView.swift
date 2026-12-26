@@ -30,7 +30,8 @@ struct SearchSheetView: View {
     }
 
     var body: some View {
-        NavigationStack {
+        @Bindable var bindableStore = store
+        NavigationStack(path: $bindableStore.searchPath) {
             VStack(spacing: 0) {
                 // Warm search input pill
                 HStack(spacing: 8) {
@@ -44,6 +45,8 @@ struct SearchSheetView: View {
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
                         .focused($isFocused)
+                        .submitLabel(.search)
+                        .onSubmit { isFocused = false }
 
                     if !query.isEmpty {
                         Button {
@@ -123,7 +126,7 @@ struct SearchSheetView: View {
                         } else {
                             ForEach(filteredResults) { hit in
                                 Button {
-                                    open(docId: hit.id, kind: hit.kind)
+                                    open(hit.id)
                                 } label: {
                                     VStack(alignment: .leading, spacing: 5) {
                                         HStack(spacing: 8) {
@@ -170,7 +173,7 @@ struct SearchSheetView: View {
                         }
                     }
                 }
-                .scrollDismissesKeyboard(.interactively)
+                .scrollDismissesKeyboard(.immediately)
             }
             .background(QuietPalette.bgCanvas)
             .navigationTitle("Search")
@@ -180,6 +183,24 @@ struct SearchSheetView: View {
                     Button("Close") { dismiss() }
                         .foregroundStyle(QuietPalette.inkSecondary)
                 }
+                if isFocused {
+                    ToolbarItem(placement: .topBarTrailing) {
+                        Button("Hide Keyboard", systemImage: "keyboard.chevron.compact.down") {
+                            isFocused = false
+                        }
+                        .labelStyle(.iconOnly)
+                        .foregroundStyle(QuietPalette.inkSecondary)
+                    }
+                }
+            }
+            .navigationDestination(for: String.self) { id in
+                DocumentEditorView(documentId: id)
+            }
+        }
+        .overlay(alignment: .top) {
+            if let toast = store.toastMessage {
+                QuietToastBanner(message: toast)
+                    .padding(.top, 12)
             }
         }
         .presentationDetents([.large])
@@ -200,6 +221,10 @@ struct SearchSheetView: View {
         .onChange(of: query) { _, next in
             runDebouncedSearch(next)
         }
+        .onChange(of: store.dataRevision) {
+            // Refresh after changes such as deletion, not after simply viewing a hit.
+            runDebouncedSearch(query)
+        }
     }
 
     @ViewBuilder
@@ -216,8 +241,7 @@ struct SearchSheetView: View {
             ForEach(store.recentViews.prefix(12)) { entry in
                 if let docId = entry.docId {
                     Button {
-                        let kind: DocumentKind = entry.kind == "page" ? .page : .stream
-                        open(docId: docId, kind: kind)
+                        open(docId)
                     } label: {
                         HStack(spacing: 10) {
                             Image(systemName: entry.kind == "page" ? "doc.text" : "clock")
@@ -285,10 +309,8 @@ struct SearchSheetView: View {
         }
     }
 
-    private func open(docId: String, kind: DocumentKind) {
-        dismiss()
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.16) {
-            store.openDocument(docId, kind: kind)
-        }
+    private func open(_ id: String) {
+        isFocused = false
+        store.openDocument(id)
     }
 }

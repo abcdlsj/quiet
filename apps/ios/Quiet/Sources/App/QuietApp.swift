@@ -136,7 +136,9 @@ struct RootShellView: View {
                 .tint(QuietPalette.inkPrimary)
                 .preferredColorScheme(store.settings.theme.colorScheme)
         }
-        .sheet(isPresented: $bindableStore.isSearchPresented) {
+        .sheet(isPresented: $bindableStore.isSearchPresented, onDismiss: {
+            store.searchPath.removeAll()
+        }) {
             SearchSheetView()
                 .tint(QuietPalette.inkPrimary)
                 .preferredColorScheme(store.settings.theme.colorScheme)

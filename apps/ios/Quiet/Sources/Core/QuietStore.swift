@@ -20,6 +20,7 @@ final class QuietStore {
     var activeTab: QuietPrimaryTab = .thread
     var threadPath: [QuietRoute] = []
     var pagesPath: [QuietRoute] = []
+    var searchPath: [String] = []
     var isQuickCapturePresented = false
     var isSearchPresented = false
     var isSettingsPresented = false
@@ -919,6 +920,11 @@ final class QuietStore {
     }
 
     func openDocument(_ id: String, kind: DocumentKind? = nil) {
+        // Keep links and subpages in the same stack as the search result.
+        if isSearchPresented {
+            searchPath.append(id)
+            return
+        }
         let route = QuietRoute.document(id: id)
         if activeTab == .thread {
             threadPath.append(route)
