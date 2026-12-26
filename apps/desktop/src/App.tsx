@@ -318,21 +318,19 @@ export function App() {
         : pageDisplayFromMeta(activeDoc.record.meta_json)
       : null;
 
-  // Mirrors --measure-standard / --measure-wide, which scale with the reading size.
-  const measureScale = typography.contentSize / 16;
   const primaryMeasure = (() => {
     if (activeRoute.view === "stream") {
-      return streamViewMode === "grid" ? 1040 : 680 * measureScale;
+      return streamViewMode === "grid" ? 1040 : 680;
     }
     if (activeRoute.view === "page" && primaryDisplay) {
       if (primaryDisplay.width === "full") return Number.POSITIVE_INFINITY;
-      if (primaryDisplay.width === "wide") return 960 * measureScale;
+      if (primaryDisplay.width === "wide") return 960;
     }
     if (activeRoute.view === "external") {
       if (externalDisplay.width === "full") return Number.POSITIVE_INFINITY;
-      if (externalDisplay.width === "wide") return 960 * measureScale;
+      if (externalDisplay.width === "wide") return 960;
     }
-    return 680 * measureScale;
+    return 680;
   })();
   const peekLayout = computePeekLayout(panesWidth, primaryMeasure, customPeekWidth);
   const handleResizePeekWidth = useCallback((nextWidth: number) => {
