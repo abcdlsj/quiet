@@ -842,11 +842,13 @@ impl IndexDb {
     /// Returns incoming backlinks to `target_id`.
     pub fn backlinks(&self, target_id: &str) -> Result<Vec<BacklinkItem>> {
         let mut stmt = self.conn.prepare(
-            "SELECT d.id, d.title, d.rel_path, l.context_line
+            "SELECT d.id, d.title, d.rel_path, l.context_line, d.created_ms, d.excerpt
              FROM page_links l
              JOIN documents d ON d.id = l.source_id
-             WHERE l.target_id = ?1
-             ORDER BY d.updated_ms DESC",
+             WHERE l.rowid IN (
+                 SELECT MIN(rowid) FROM page_links WHERE target_id = ?1 GROUP BY source_id
+             ) AND l.source_id != ?1
+             ORDER BY d.updated_ms DESC, d.id",
         )?;
         let rows = stmt.query_map(params![target_id], |row| {
             Ok(BacklinkItem {
@@ -854,6 +856,8 @@ impl IndexDb {
                 source_title: row.get(1)?,
                 source_rel_path: row.get(2)?,
                 context_line: row.get(3)?,
+                source_created_ms: row.get(4)?,
+                source_excerpt: row.get(5)?,
             })
         })?;
         rows.collect::<std::result::Result<Vec<_>, _>>()

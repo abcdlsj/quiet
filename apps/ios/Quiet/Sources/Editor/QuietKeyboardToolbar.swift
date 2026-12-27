@@ -68,6 +68,7 @@ final class QuietKeyboardToolbar: UIInputView {
             ("heading", nil, "H", "Heading"),
             ("bold", "bold", nil, "Bold"),
             ("italic", "italic", nil, "Italic"),
+            ("pickNote", "link", nil, "Insert note link"),
             ("highlight", "highlighter", nil, "Highlight"),
             ("bulletList", "list.bullet", nil, "Bullet list"),
             ("taskList", "checklist", nil, "Checklist"),
@@ -210,6 +211,7 @@ final class QuietKeyboardToolbar: UIInputView {
         setActive("taskList", state.isTaskList)
         setActive("blockquote", state.isBlockquote)
         setActive("code", state.isCode)
+        buttons["pickNote"]?.isEnabled = state.isFocused && !state.isCode
 
         // Disabled, not just dimmed, so a dead tap never fires a haptic.
         buttons["undo"]?.isEnabled = state.canUndo

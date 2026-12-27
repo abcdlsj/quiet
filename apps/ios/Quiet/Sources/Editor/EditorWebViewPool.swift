@@ -232,7 +232,8 @@ private final class WorkspaceAssetSchemeHandler: NSObject, WKURLSchemeHandler {
 }
 
 struct EditorBridgeCallbacks {
-    var onSave: ((String, String, String?) -> Void)?
+    var onSave: ((String, String, String?) async -> Bool)?
+    var onPickNote: (() -> Void)?
     var onOpenSubpage: ((String) -> Void)?
     var onOpenBacklink: ((String) -> Void)?
     var onOpenInternalLink: ((String) -> Void)?
@@ -254,6 +255,9 @@ final class EditorWebViewPool: NSObject, WKScriptMessageHandler, WKNavigationDel
     private weak var client: QuietCoreClient?
 
     private var isReady = false
+    private(set) var activeDocumentID: String?
+    private var saveTask: Task<Bool, Never>?
+    private var saveRevision = 0
     private var pendingDocumentJSON: String?
     private var pendingAppearanceJSON: String?
     var callbacks = EditorBridgeCallbacks()
@@ -319,7 +323,11 @@ final class EditorWebViewPool: NSObject, WKScriptMessageHandler, WKNavigationDel
         }
     }
 
-    func load(detail: DocumentDetail, readOnly: Bool = false) {
+    func load(detail: DocumentDetail, scrollTop: CGFloat = 0, readOnly: Bool = false) {
+        if activeDocumentID != detail.record.id {
+            activeDocumentID = detail.record.id
+            saveTask = nil
+        }
         let subpages: [[String: Any]] = detail.children.map { child in
             [
                 "id": child.id,
@@ -332,7 +340,9 @@ final class EditorWebViewPool: NSObject, WKScriptMessageHandler, WKNavigationDel
         let backlinks: [[String: Any]] = detail.backlinks.map { bl in
             [
                 "sourceId": bl.sourceId,
-                "sourceTitle": bl.sourceTitle,
+                "sourceTitle": bl.displayTitle,
+                "kind": bl.sourceRelPath.hasPrefix("thread/") ? "stream" : "page",
+                "createdLabel": QuietFormatting.shortDate(bl.sourceCreatedMs),
                 "contextLine": bl.contextLine,
             ]
         }
@@ -345,6 +355,7 @@ final class EditorWebViewPool: NSObject, WKScriptMessageHandler, WKNavigationDel
             "createdLabel": QuietFormatting.shortDate(detail.record.createdMs),
             "charCount": detail.record.charCount,
             "readOnly": readOnly,
+            "scrollTop": scrollTop,
             "subpages": subpages,
             "backlinks": backlinks,
         ]
@@ -383,6 +394,29 @@ final class EditorWebViewPool: NSObject, WKScriptMessageHandler, WKNavigationDel
         )
     }
 
+    /// Flush the JS debounce, then wait for the last serialized disk write.
+    /// A failed write keeps the editor visible and is retried on the next attempt.
+    func prepareNavigation(from id: String) async -> Bool {
+        guard isReady, activeDocumentID == id else { return false }
+        do {
+            let ok = try await webView.callAsyncJavaScript(
+                "return await window.__quietIOS.prepareNavigation(id)",
+                arguments: ["id": id], in: nil, contentWorld: .page
+            )
+            guard ok as? Bool == true, activeDocumentID == id else { return false }
+            let revision = saveRevision
+            if let saveTask, !(await saveTask.value) {
+                if revision == saveRevision && activeDocumentID == id {
+                    execCommand("retrySave")
+                }
+                return false
+            }
+            return activeDocumentID == id && revision == saveRevision
+        } catch {
+            return false
+        }
+    }
+
     func flushSave() {
         execCommand("flushSave")
     }
@@ -411,7 +445,18 @@ final class EditorWebViewPool: NSObject, WKScriptMessageHandler, WKNavigationDel
                let markdown = body["markdown"] as? String
             {
                 let title = body["title"] as? String
-                callbacks.onSave?(docId, markdown, title)
+                guard let save = callbacks.onSave else { return }
+                let previous = saveTask
+                saveRevision += 1
+                saveTask = Task {
+                    _ = await previous?.value
+                    return await save(docId, markdown, title)
+                }
+            }
+
+        case "pickNote":
+            if body["documentId"] as? String == activeDocumentID {
+                callbacks.onPickNote?()
             }
 
         case "selectionState":
@@ -487,6 +532,8 @@ final class EditorWebViewPool: NSObject, WKScriptMessageHandler, WKNavigationDel
 
 /// SwiftUI bridge hosting the shared pre-warmed `WKWebView` cleanly in any document screen.
 struct PrewarmedEditorContainer: UIViewRepresentable {
+    let documentId: String
+
     func makeUIView(context: Context) -> UIView {
         let host = UIView()
         host.backgroundColor = .clear
@@ -499,8 +546,17 @@ struct PrewarmedEditorContainer: UIViewRepresentable {
     }
 
     private func attachWebView(to host: UIView) {
-        let wv = EditorWebViewPool.shared.webView
+        let pool = EditorWebViewPool.shared
+        guard pool.activeDocumentID == documentId else { return }
+        let wv = pool.webView
         if wv.superview !== host {
+            // Leave the source visible beneath an interactive swipe while the one
+            // live WebView belongs to the destination.
+            if let previous = wv.superview, let snapshot = wv.snapshotView(afterScreenUpdates: false) {
+                snapshot.frame = previous.bounds
+                previous.addSubview(snapshot)
+            }
+            host.subviews.forEach { $0.removeFromSuperview() }
             wv.removeFromSuperview()
             wv.translatesAutoresizingMaskIntoConstraints = false
             host.addSubview(wv)

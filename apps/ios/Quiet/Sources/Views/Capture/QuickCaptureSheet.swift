@@ -28,7 +28,11 @@ struct QuickCaptureSheet: View {
     @State private var uploadOriginal = false
     @State private var isSaving = false
 
-    @FocusState private var isBodyFocused: Bool
+    @StateObject private var editor = CaptureTextView()
+    @State private var showNotePicker = false
+    @State private var pickedLink: NoteLink?
+    @State private var insertionRange: NSRange?
+    @State private var started = false
     @FocusState private var isTagFocused: Bool
 
     private var canSubmit: Bool {
@@ -103,12 +107,8 @@ struct QuickCaptureSheet: View {
                                 .allowsHitTesting(false)
                         }
 
-                        TextEditor(text: $bodyText)
-                            .font(store.settings.contentFont.swiftUIFont(size: CGFloat(store.settings.contentSize)))
-                            .foregroundStyle(QuietPalette.inkPrimary)
-                            .scrollContentBackground(.hidden)
-                            .frame(minHeight: 136)
-                            .focused($isBodyFocused)
+                        CaptureEditor(view: editor, settings: store.settings, text: $bodyText)
+                            .frame(maxWidth: .infinity, minHeight: 136, alignment: .topLeading)
                     }
 
                     if !attachments.isEmpty {
@@ -224,6 +224,16 @@ struct QuickCaptureSheet: View {
                 .buttonStyle(QuietIconButtonStyle(size: 36, isActive: showTagInput || !tags.isEmpty))
                 .accessibilityLabel("Add tags")
 
+                Button {
+                    insertionRange = editor.selectedRange
+                    showNotePicker = true
+                } label: {
+                    Image(systemName: "link")
+                        .font(.system(size: 15, weight: .medium))
+                }
+                .buttonStyle(QuietIconButtonStyle(size: 36))
+                .accessibilityLabel("Insert note link")
+
                 PhotosPicker(
                     selection: $selectedPhotos,
                     maxSelectionCount: 20,
@@ -273,10 +283,24 @@ struct QuickCaptureSheet: View {
         .presentationDetents([.medium, .large])
         .presentationDragIndicator(.visible)
         .presentationCornerRadius(20)
+        .sheet(isPresented: $showNotePicker, onDismiss: {
+            editor.becomeFirstResponder()
+            if let insertionRange { editor.selectedRange = insertionRange }
+            if let pickedLink { editor.insertNote(pickedLink) }
+            pickedLink = nil
+        }) {
+            SearchSheetView(onPick: { pickedLink = $0 })
+        }
         .onAppear {
+            guard !started else { return }
+            started = true
             uploadOriginal = store.settings.uploadOriginalImages
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) {
-                isBodyFocused = true
+                editor.becomeFirstResponder()
+                if let reference = store.captureReference {
+                    editor.insertNote(reference)
+                    editor.insertText(" ")
+                }
             }
         }
         .onChange(of: selectedPhotos) { _, items in
@@ -344,7 +368,7 @@ struct QuickCaptureSheet: View {
 
     private func submit() async {
         commitPendingTag()
-        var finalBody = bodyText.trimmingCharacters(in: .whitespacesAndNewlines)
+        var finalBody = editor.markdown.trimmingCharacters(in: .whitespacesAndNewlines)
         if !attachments.isEmpty {
             let mdMedia = attachments.map { item -> String in
                 if item.isVideo {

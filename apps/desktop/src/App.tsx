@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { PanelLeftOpen, Star } from "@quiet/editor-canvas/icons";
+import { noteLinkId } from "@quiet/editor-canvas";
 import type { CreatedSubpageResult, MentionPageItem } from "@quiet/editor-canvas";
 import { api } from "./api";
 import { CanvasBackButton } from "./components/CanvasBackButton";
@@ -1644,6 +1645,18 @@ export function App() {
 
   const handleOpenInternalLink = useCallback(
     async (href: string, currentRelPath: string, openInPeek = false) => {
+      const id = noteLinkId(href);
+      if (id !== null) {
+        const doc = id ? await api.readDocument(id).catch(() => null) : null;
+        if (!doc || doc.record.id !== id) {
+          showToast(tRef.current.app.toastCantFindLinkedPage(href));
+        } else if (doc.record.kind === "page" || openInPeek) {
+          openPage(id, openInPeek);
+        } else {
+          navigate({ view: "stream", focusId: id });
+        }
+        return;
+      }
       const resolved = resolveRelativeWorkspacePath(currentRelPath, href);
       try {
         const target = await api.resolveOpenPath(resolved);

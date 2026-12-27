@@ -476,7 +476,8 @@ impl Workspace {
         };
 
         let assets = self.resolve_asset_metadata(&parsed.asset_hashes);
-        let links = self.resolve_links_from_db(&parsed.raw_links)?;
+        let mut links = self.resolve_links_from_db(&parsed.raw_links)?;
+        links.retain(|(target_id, _)| *target_id != record.id);
 
         let input = IndexDocumentInput {
             record: record.clone(),
@@ -1805,7 +1806,16 @@ impl Workspace {
         let db = self.db.lock().expect("index db mutex poisoned");
         let mut resolved = Vec::new();
         for (target, context) in raw_links {
-            let normalized = target.trim_start_matches("./");
+            // Keep the edge even when sync delivers the source before the target.
+            if let Some(id) = note_link_id(target) {
+                resolved.push((id, context.clone()));
+                continue;
+            }
+            let normalized = target
+                .split('#')
+                .next()
+                .unwrap_or(target)
+                .trim_start_matches("./");
             if let Some(doc) = db.get_by_id_or_path(normalized)? {
                 resolved.push((doc.id, context.clone()));
             } else if let Some(doc) = db.get_by_rel_path(&format!("pages/{normalized}"))? {
@@ -2179,12 +2189,29 @@ fn resolve_parent_id_in_map(
     None
 }
 
+/// The path remains readable Markdown. A Quiet fragment always wins, even
+/// when another note now occupies the original path.
+fn note_link_id(target: &str) -> Option<String> {
+    let (path, id) = target.split_once("#quiet=")?;
+    if !path.to_ascii_lowercase().ends_with(".md") {
+        return None;
+    }
+    Some(
+        percent_encoding::percent_decode_str(id)
+            .decode_utf8_lossy()
+            .into_owned(),
+    )
+}
+
 pub(crate) fn resolve_link_target(
     raw_target: &str,
     path_to_id: &HashMap<String, String>,
     title_to_id: &HashMap<String, String>,
     stem_to_id: &HashMap<String, String>,
 ) -> Option<String> {
+    if let Some(id) = note_link_id(raw_target) {
+        return Some(id);
+    }
     let cleaned = raw_target
         .split('#')
         .next()

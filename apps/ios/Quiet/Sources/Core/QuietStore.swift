@@ -21,6 +21,7 @@ final class QuietStore {
     var threadPath: [QuietRoute] = []
     var pagesPath: [QuietRoute] = []
     var searchPath: [String] = []
+    var captureReference: NoteLink?
     var isQuickCapturePresented = false
     var isSearchPresented = false
     var isSettingsPresented = false
@@ -759,8 +760,8 @@ final class QuietStore {
         }
     }
 
-    func saveDocumentBody(id: String, bodyMarkdown: String, title: String?) async {
-        guard let client else { return }
+    func saveDocumentBody(id: String, bodyMarkdown: String, title: String?) async -> Bool {
+        guard let client else { return false }
         do {
             let saved = try await client.saveDocumentBody(idOrPath: id, bodyMarkdown: bodyMarkdown, newTitle: title)
             if let idx = streamItems.firstIndex(where: { $0.id == saved.id }) {
@@ -768,8 +769,10 @@ final class QuietStore {
             }
             await refreshLightweightAfterSave()
             scheduleDebouncedSync(delaySeconds: 2.5, backgroundProtected: true)
+            return true
         } catch {
             showToast("Save failed: \(error.localizedDescription)")
+            return false
         }
     }
 
@@ -919,19 +922,33 @@ final class QuietStore {
         }
     }
 
+    func isShowingDocument(_ id: String) -> Bool {
+        if isSearchPresented { return searchPath.last == id }
+        return (activeTab == .thread ? threadPath : pagesPath).last == .document(id: id)
+    }
+
     func openDocument(_ id: String, kind: DocumentKind? = nil) {
         // Keep links and subpages in the same stack as the search result.
         if isSearchPresented {
-            searchPath.append(id)
+            Self.visit(id, in: &searchPath)
             return
         }
         let route = QuietRoute.document(id: id)
         if activeTab == .thread {
-            threadPath.append(route)
+            Self.visit(route, in: &threadPath)
         } else {
-            pagesPath.append(route)
+            Self.visit(route, in: &pagesPath)
         }
         _ = kind
+    }
+
+    // Return to an existing editor instead of stacking A → B → A.
+    private static func visit<Route: Equatable>(_ route: Route, in path: inout [Route]) {
+        if let index = path.lastIndex(of: route) {
+            path.removeSubrange((index + 1)...)
+        } else {
+            path.append(route)
+        }
     }
 
     func breadcrumbs(for pageId: String) -> [PageTreeNode] {

@@ -259,6 +259,7 @@ fn extract_markdown_features(markdown: &str) -> ExtractedMarkdown {
     let mut asset_set: BTreeSet<String> = BTreeSet::new();
     let mut preview_images: Vec<String> = Vec::new();
 
+    let mut link_offsets = Vec::new();
     for event in parser {
         match event {
             Event::Start(Tag::Heading {
@@ -319,6 +320,7 @@ fn extract_markdown_features(markdown: &str) -> ExtractedMarkdown {
                 if let Some(hash) = extract_asset_hash(dest) {
                     asset_set.insert(hash);
                 } else if is_internal_md_link(dest) {
+                    link_offsets.push(plain.len());
                     raw_links.push((dest.to_string(), String::new()));
                 }
             }
@@ -360,6 +362,21 @@ fn extract_markdown_features(markdown: &str) -> ExtractedMarkdown {
                 push_newline(&mut plain);
             }
             _ => {}
+        }
+    }
+
+    // Derive context from rendered text so URLs, IDs and formatting never appear in a backlink.
+    let mut lines = plain.split_inclusive('\n');
+    let mut line = "";
+    let mut end = 0;
+    for ((_, context), offset) in raw_links.iter_mut().zip(link_offsets) {
+        while end <= offset {
+            let Some(next) = lines.next() else { break };
+            line = next;
+            end += line.len();
+        }
+        if offset < end {
+            *context = truncate_chars(line.trim(), 120);
         }
     }
 

@@ -374,6 +374,21 @@
   text-underline-offset: 3px;
 }
 
+.quiet-prosemirror a[href*="#quiet="]:is([href^="pages/"], [href^="thread/"])::before {
+  content: "";
+  display: inline-block;
+  width: 0.92em;
+  height: 0.92em;
+  margin-inline: 0.1em 0.18em;
+  vertical-align: -0.12em;
+  background: var(--ink-secondary);
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='none' stroke='black' stroke-width='1.5' stroke-linejoin='round' stroke-linecap='round'%3E%3Cpath d='M4 2h8l4 4v12H4z M11 2v5h5M7 10h6M7 13h4'/%3E%3C/svg%3E") center / contain no-repeat;
+}
+
+.quiet-prosemirror a[href^="thread/"][href*="#quiet="]::before {
+  mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='none' stroke='black' stroke-width='1.5' stroke-linejoin='round' stroke-linecap='round'%3E%3Ccircle cx='10' cy='10' r='8'/%3E%3Cpath d='M10 5.5V10l3 2'/%3E%3C/svg%3E");
+}
+
 /* Cmd/Ctrl held over an openable link: it reads as clickable. */
 .quiet-editor-root--link-armed .quiet-prosemirror a[href]:hover {
   cursor: pointer;

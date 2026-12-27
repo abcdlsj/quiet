@@ -1,3 +1,5 @@
+export { insertNoteLink } from "./noteLink";
+export { noteLinkId } from "./links";
 export { EditorCanvas } from "./EditorCanvas";
 export {
   AttachmentExtension,
@@ -58,6 +60,7 @@ export {
   HIGHLIGHT_COLORS,
   joinLeadingHeading,
   markdownToTiptap,
+  parseNoteLink,
   mergeExternalViewUpdates,
   normalizeCanonicalAssetSrc,
   normalizeHighlightColor,

@@ -39,6 +39,26 @@ rows:
 `;
 
 describe("EditorCanvas (Tiptap v3)", () => {
+  it("does not emit edits when viewing a linked note or toggling editability", async () => {
+    const onSave = vi.fn();
+    const onChange = vi.fn();
+    let handle: EditorCanvasHandle | null = null;
+    const props = {
+      documentId: "untouched",
+      markdown: "[海](thread/sea.md#quiet=id)",
+      saveDebounceMs: 10,
+      onSave, onChange,
+      onHandleReady: (h: EditorCanvasHandle | null) => { handle = h; },
+    };
+    const { rerender } = render(<EditorCanvas {...props} />);
+    await waitFor(() => expect(handle).not.toBeNull());
+    rerender(<EditorCanvas {...props} readOnly />);
+    rerender(<EditorCanvas {...props} />);
+    await act(async () => { await handle?.flushSave(); });
+    expect(onChange).not.toHaveBeenCalled();
+    expect(onSave).not.toHaveBeenCalled();
+  });
+
   it("renders declarative ```view blocks as read-only Notion-style tables with badges and tabular numbers", async () => {
     render(
       <EditorCanvas
@@ -254,6 +274,19 @@ query:
     expect(caution.getAttribute("data-callout")).toBe("caution");
     // The `[!TIP]` marker is syntax, never visible text.
     expect(screen.queryByText(/\[!TIP\]/)).toBeNull();
+  });
+
+  it("opens a note on tap without showing a desktop hover hint", async () => {
+    const onOpenInternalLink = vi.fn();
+    render(
+      <EditorCanvas documentId="mobile" markdown="[海](thread/a.md#quiet=abc)"
+        openLinksOnTap onOpenInternalLink={onOpenInternalLink} />
+    );
+    const link = await screen.findByText("海");
+    fireEvent.mouseMove(link);
+    expect(document.querySelector(".quiet-link-status")).toBeNull();
+    fireEvent.click(link);
+    expect(onOpenInternalLink).toHaveBeenCalledWith("thread/a.md#quiet=abc", false);
   });
 
   it("opens http(s)/mailto links only on Cmd/Ctrl+click and shows the URL on hover", async () => {

@@ -15,6 +15,11 @@ struct DocumentEditorView: View {
     @State private var showMoveSheet = false
     @State private var showDeleteConfirm = false
     @State private var showPhotoPicker = false
+    @State private var showNotePicker = false
+    @State private var pickedLink: NoteLink?
+    @State private var scrollTop: CGFloat = 0
+    @State private var editorGeneration = 0
+    @State private var openingLink = false
     @State private var pickOriginalForNextUpload = false
     @State private var selectedPhotoItems: [PhotosPickerItem] = []
 
@@ -38,7 +43,8 @@ struct DocumentEditorView: View {
                 ProgressView()
                     .tint(QuietPalette.inkMuted)
             } else {
-                PrewarmedEditorContainer()
+                PrewarmedEditorContainer(documentId: documentId)
+                    .id(editorGeneration)
                     .ignoresSafeArea(edges: .bottom)
             }
         }
@@ -68,6 +74,8 @@ struct DocumentEditorView: View {
                         } label: {
                             Label("Properties & Tags", systemImage: "tag")
                         }
+
+                        CopyNoteLinkButton(id: documentId, kind: detail.record.kind, flushEditor: true)
 
                         Button {
                             pickOriginalForNextUpload = true
@@ -144,9 +152,17 @@ struct DocumentEditorView: View {
                 pickOriginalForNextUpload = false
             }
         }
+        .sheet(isPresented: $showNotePicker, onDismiss: {
+            var result = ["id": documentId]
+            result["markdown"] = pickedLink?.markdown
+            EditorWebViewPool.shared.execCommand("finishNotePicker", arg: result)
+            pickedLink = nil
+        }) {
+            SearchSheetView(excludingId: documentId, onPick: { pickedLink = $0 })
+        }
         .sheet(isPresented: $showPropertiesSheet) {
             if let detail {
-                DocumentPropertiesSheet(detail: detail) { updatedTags, updatedTitle in
+                DocumentPropertiesSheet(detail: detail, onBacklink: { openNote(id: $0) }) { updatedTags, updatedTitle in
                     Task {
                         await store.updateDocumentMetadata(
                             id: detail.record.id,
@@ -202,11 +218,16 @@ struct DocumentEditorView: View {
                 Text("The Markdown file will be permanently removed from disk.")
             }
         }
-        .task(id: documentId) {
+        .task(id: store.isShowingDocument(documentId)) {
+            // Interactive pops can reveal the source before SwiftUI commits its path.
+            // Wait for the route to become current so cancelled swipes keep the target.
+            guard store.isShowingDocument(documentId) else { return }
             await loadDocument()
         }
         .onDisappear {
-            EditorWebViewPool.shared.flushSave()
+            if EditorWebViewPool.shared.activeDocumentID == documentId {
+                EditorWebViewPool.shared.flushSave()
+            }
             store.flushPendingSyncIfNeeded()
         }
         .onChange(of: store.settings.theme) { _, _ in
@@ -233,29 +254,23 @@ struct DocumentEditorView: View {
 
         do {
             let loaded = try await client.readDocument(idOrPath: documentId)
+            guard !Task.isCancelled, store.isShowingDocument(documentId) else { return }
             self.detail = loaded
             self.isLoading = false
-            await client.recordRecentView(record: loaded.record)
 
             EditorWebViewPool.shared.callbacks = EditorBridgeCallbacks(
                 onSave: { docId, markdown, title in
-                    Task {
-                        await store.saveDocumentBody(id: docId, bodyMarkdown: markdown, title: title)
-                    }
+                    await store.saveDocumentBody(id: docId, bodyMarkdown: markdown, title: title)
                 },
-                onOpenSubpage: { childId in
-                    store.openDocument(childId, kind: .page)
-                },
-                onOpenBacklink: { sourceId in
-                    store.openDocument(sourceId)
-                },
+                onPickNote: { showNotePicker = true },
+                onOpenSubpage: { openNote(id: $0) },
+                onOpenBacklink: { openNote(id: $0) },
                 onOpenInternalLink: { href in
-                    Task {
-                        if let target = try? await client.readDocument(idOrPath: href) {
-                            store.openDocument(target.record.id, kind: target.record.kind)
-                        } else {
-                            store.showToast("Linked page not found")
-                        }
+                    if let marker = href.range(of: "#quiet=") {
+                        openNote(id: String(href[marker.upperBound...]).removingPercentEncoding ?? "")
+                    } else {
+                        let path = String(href.prefix { $0 != "#" && $0 != "?" })
+                        openNote(path: path.removingPercentEncoding ?? path)
                     }
                 },
                 onOpenExternalLink: { url in
@@ -272,10 +287,33 @@ struct DocumentEditorView: View {
                 }
             )
 
-            EditorWebViewPool.shared.load(detail: loaded, readOnly: false)
+            EditorWebViewPool.shared.load(detail: loaded, scrollTop: scrollTop)
+            // SwiftUI may retain an unchanged destination while another screen
+            // borrows the singleton WebView. Reattach it even if the data is equal.
+            editorGeneration += 1
+            await client.recordRecentView(record: loaded.record)
         } catch {
             isLoading = false
             store.showToast(error.localizedDescription)
+        }
+    }
+
+    private func openNote(id: String? = nil, path: String? = nil) {
+        guard !openingLink, let client = store.client, let key = id ?? path else { return }
+        openingLink = true
+        Task {
+            defer { openingLink = false }
+            let pool = EditorWebViewPool.shared
+            guard await pool.prepareNavigation(from: documentId),
+                  store.isShowingDocument(documentId) else { return }
+            let target = try? await client.readDocument(idOrPath: key)
+            guard store.isShowingDocument(documentId) else { return }
+            guard let target, id == nil || target.record.id == id else {
+                store.showToast("Linked note deleted or not synced yet")
+                return
+            }
+            scrollTop = max(0, pool.webView.scrollView.contentOffset.y)
+            store.openDocument(target.record.id, kind: target.record.kind)
         }
     }
 
@@ -333,12 +371,15 @@ struct DocumentPropertiesSheet: View {
     @Environment(\.dismiss) private var dismiss
 
     let detail: DocumentDetail
+    let onBacklink: (String) -> Void
     let onCommit: ([String], String?) -> Void
 
     @State private var tags: [String]
     @State private var newTagText = ""
 
-    init(detail: DocumentDetail, onCommit: @escaping ([String], String?) -> Void) {
+    init(detail: DocumentDetail, onBacklink: @escaping (String) -> Void,
+         onCommit: @escaping ([String], String?) -> Void) {
+        self.onBacklink = onBacklink
         self.detail = detail
         self.onCommit = onCommit
         _tags = State(initialValue: detail.record.tags)
@@ -406,10 +447,10 @@ struct DocumentPropertiesSheet: View {
                         ForEach(detail.backlinks) { link in
                             Button {
                                 dismiss()
-                                store.openDocument(link.sourceId)
+                                onBacklink(link.sourceId)
                             } label: {
                                 VStack(alignment: .leading, spacing: 3) {
-                                    Text(link.sourceTitle)
+                                    Text(link.displayTitle)
                                         .font(.system(size: 15, weight: .medium))
                                         .foregroundStyle(QuietPalette.inkPrimary)
                                     if !link.contextLine.isEmpty {

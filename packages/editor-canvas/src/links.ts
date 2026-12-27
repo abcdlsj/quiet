@@ -38,6 +38,18 @@ export function isInternalMarkdownHref(href: string | null | undefined): boolean
   return pathPart.endsWith(".md") || pathPart.endsWith(".markdown");
 }
 
+/** null means a regular link. An invalid Quiet id must never fall back to a namesake. */
+export function noteLinkId(href: string): string | null {
+  if (!isInternalMarkdownHref(href)) return null;
+  const fragment = href.indexOf("#quiet=");
+  if (fragment < 0) return null;
+  try {
+    return decodeURIComponent(href.slice(fragment + 7));
+  } catch {
+    return "";
+  }
+}
+
 /** `true` on macOS (Cmd is the link modifier there, Ctrl elsewhere). */
 export function isMacPlatform(nav: Pick<Navigator, "platform" | "userAgent"> | undefined =
   typeof navigator === "undefined" ? undefined : navigator): boolean {

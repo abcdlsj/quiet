@@ -131,7 +131,9 @@ struct RootShellView: View {
                 .transition(.move(edge: .top).combined(with: .opacity))
             }
         }
-        .sheet(isPresented: $bindableStore.isQuickCapturePresented) {
+        .sheet(isPresented: $bindableStore.isQuickCapturePresented, onDismiss: {
+            store.captureReference = nil
+        }) {
             QuickCaptureSheet()
                 .tint(QuietPalette.inkPrimary)
                 .preferredColorScheme(store.settings.theme.colorScheme)

@@ -64,6 +64,8 @@ pub struct BacklinkItem {
     pub source_id: String,
     pub source_title: String,
     pub source_rel_path: String,
+    pub source_created_ms: i64,
+    pub source_excerpt: String,
     pub context_line: String,
 }
 

@@ -151,6 +151,7 @@ private struct ThreadGridCard: View {
             Button(action: onOpen) {
                 Label("Open & Edit", systemImage: "pencil")
             }
+            ThreadLinkActions(record: record)
             Button(action: onPromote) {
                 Label("Promote to Page…", systemImage: "arrow.up.right.square")
             }

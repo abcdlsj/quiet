@@ -5,6 +5,7 @@ import { EditorState, NodeSelection, TextSelection } from "@tiptap/pm/state";
 import type { EditorView } from "@tiptap/pm/view";
 import CodeBlockLowlight from "@tiptap/extension-code-block-lowlight";
 import StarterKit from "@tiptap/starter-kit";
+import { insertNoteLink } from "./noteLink";
 import { QuietLinkExtension } from "./extensions/QuietLinkExtension";
 import Placeholder from "@tiptap/extension-placeholder";
 import { TableKit } from "@tiptap/extension-table";
@@ -50,6 +51,7 @@ import {
 import {
   joinLeadingHeading,
   markdownToTiptap,
+  parseNoteLink,
   mergeExternalViewUpdates,
   splitLeadingHeading,
   tiptapToMarkdown,
@@ -631,6 +633,9 @@ export function EditorCanvas({
           return false;
         },
         mousemove: (view, evt) => {
+          // WebKit synthesizes a mouse move before a tap. The desktop shortcut
+          // hint would otherwise remain visible after a failed navigation.
+          if (openLinksOnTapRef.current) return false;
           setLinkModifierHeld(hasLinkModifier(evt));
           const link = linkAt(view.dom, evt.target);
           const href = link?.getAttribute("href") ?? null;
@@ -762,15 +767,17 @@ export function EditorCanvas({
           return false;
         },
       },
-      handlePaste: (_view, evt) => {
+      handlePaste: (view, evt) => {
         if (readOnlyRef.current) return false;
+        const plainText = evt.clipboardData?.getData("text/plain") ?? "";
+        const note = parseNoteLink(plainText);
+        if (note && insertNoteLink(view, note)) return true;
         const canUpload = Boolean(onUploadImageRef.current || onUploadAssetRef.current);
         const canReadNativeImage = Boolean(onReadClipboardImageRef.current);
         const canReadNativeFiles = Boolean(onReadClipboardFilesRef.current);
         if (!canUpload && !canReadNativeImage && !canReadNativeFiles) return false;
 
         const pastedFiles = extractPastedFiles(evt.clipboardData);
-        const plainText = evt.clipboardData?.getData("text/plain") ?? "";
         const htmlText = evt.clipboardData?.getData("text/html") ?? "";
 
         if (pastedFiles.length > 0) {
@@ -892,7 +899,9 @@ export function EditorCanvas({
   // Toggle editable state if readOnly prop changes.
   useEffect(() => {
     if (editor && !editor.isDestroyed) {
-      editor.setEditable(!readOnly);
+      // Updating editability must not mark an untouched document dirty or save a
+      // normalized copy of its Markdown just because someone followed a link.
+      editor.setEditable(!readOnly, false);
     }
   }, [editor, readOnly]);
 

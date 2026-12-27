@@ -13,6 +13,11 @@ struct SearchSheetView: View {
     @Environment(QuietStore.self) private var store
     @Environment(\.dismiss) private var dismiss
 
+    var excludingId: String?
+    var onPick: ((NoteLink) -> Void)?
+    @State private var pickerRecents: [RecentViewEntry] = []
+    @State private var picking = false
+    @State private var pickTask: Task<Void, Never>?
     @State private var query = ""
     @State private var scope: SearchScopeFilter = .all
     @State private var results: [SearchResult] = []
@@ -22,6 +27,7 @@ struct SearchSheetView: View {
     @FocusState private var isFocused: Bool
 
     private var filteredResults: [SearchResult] {
+        let results = self.results.filter { $0.id != excludingId }
         switch scope {
         case .all: return results
         case .stream: return results.filter { $0.kind == .stream }
@@ -31,7 +37,7 @@ struct SearchSheetView: View {
 
     var body: some View {
         @Bindable var bindableStore = store
-        NavigationStack(path: $bindableStore.searchPath) {
+        NavigationStack(path: onPick == nil ? $bindableStore.searchPath : .constant([])) {
             VStack(spacing: 0) {
                 // Warm search input pill
                 HStack(spacing: 8) {
@@ -164,6 +170,11 @@ struct SearchSheetView: View {
                                     .contentShape(Rectangle())
                                 }
                                 .buttonStyle(.plain)
+                                .contextMenu {
+                                    if onPick == nil {
+                                        CopyNoteLinkButton(id: hit.id, kind: hit.kind)
+                                    }
+                                }
 
                                 Rectangle()
                                     .fill(QuietPalette.hairline)
@@ -176,11 +187,11 @@ struct SearchSheetView: View {
                 .scrollDismissesKeyboard(.immediately)
             }
             .background(QuietPalette.bgCanvas)
-            .navigationTitle("Search")
+            .navigationTitle(onPick == nil ? "Search" : "Insert Link")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Close") { dismiss() }
+                    Button(onPick == nil ? "Close" : "Cancel") { dismiss() }
                         .foregroundStyle(QuietPalette.inkSecondary)
                 }
                 if isFocused {
@@ -205,10 +216,18 @@ struct SearchSheetView: View {
         }
         .presentationDetents([.large])
         .presentationDragIndicator(.visible)
+        .task {
+            guard onPick != nil, let client = store.client else { return }
+            pickerRecents = (try? await client.listRecentViews()) ?? []
+        }
+        .onDisappear {
+            pickTask?.cancel()
+            searchTask?.cancel()
+        }
         .onAppear {
             #if DEBUG
             let args = ProcessInfo.processInfo.arguments
-            if let idx = args.firstIndex(of: "--search-query"), args.indices.contains(idx + 1) {
+            if onPick == nil, let idx = args.firstIndex(of: "--search-query"), args.indices.contains(idx + 1) {
                 query = args[idx + 1]
                 runDebouncedSearch(query)
                 return
@@ -229,7 +248,9 @@ struct SearchSheetView: View {
 
     @ViewBuilder
     private var recentSection: some View {
-        if !store.recentViews.isEmpty {
+        let recents = (onPick == nil ? store.recentViews : pickerRecents)
+            .filter { $0.docId != nil && $0.docId != excludingId }
+        if !recents.isEmpty {
             Text("RECENTLY VIEWED")
                 .font(.system(size: 11.5, weight: .semibold))
                 .tracking(0.6)
@@ -238,7 +259,7 @@ struct SearchSheetView: View {
                 .padding(.top, 16)
                 .padding(.bottom, 6)
 
-            ForEach(store.recentViews.prefix(12)) { entry in
+            ForEach(recents.prefix(12)) { entry in
                 if let docId = entry.docId {
                     Button {
                         open(docId)
@@ -298,6 +319,7 @@ struct SearchSheetView: View {
             elapsedMs = nil
             return
         }
+        if onPick != nil { results = [] }
         searchTask = Task {
             try? await Task.sleep(for: .milliseconds(50))
             guard !Task.isCancelled else { return }
@@ -311,6 +333,22 @@ struct SearchSheetView: View {
 
     private func open(_ id: String) {
         isFocused = false
-        store.openDocument(id)
+        guard let onPick else {
+            store.openDocument(id)
+            return
+        }
+        guard !picking, let client = store.client else { return }
+        picking = true
+        pickTask = Task {
+            defer { picking = false }
+            let record = try? await client.readDocument(idOrPath: id).record
+            guard !Task.isCancelled else { return }
+            guard let record, record.id == id else {
+                store.showToast("Note not found")
+                return
+            }
+            onPick(NoteLink(record: record))
+            dismiss()
+        }
     }
 }

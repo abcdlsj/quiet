@@ -1,6 +1,6 @@
 import type { JSONContent } from "@tiptap/core";
 import yaml from "js-yaml";
-import { isInternalMarkdownHref } from "./links";
+import { isInternalMarkdownHref, noteLinkId } from "./links";
 import { formatMentionDateToken, parseMentionDateToken } from "./reminders";
 import type { AssetUrlResolver } from "./types";
 
@@ -1023,6 +1023,16 @@ function findClosingDelimiter(
   return -1;
 }
 
+/** A copy from Quiet is one complete Markdown link, never arbitrary Markdown or a URL. */
+export function parseNoteLink(text: string): { href: string; label: string } | null {
+  if (!text.startsWith("[") || !text.endsWith(")") || !text.includes("#quiet=")) return null;
+  const link = parseLinkAt(text, 0);
+  if (!link || link.endIndex !== text.length || !noteLinkId(link.href) || /[\r\n]/.test(link.label)) {
+    return null;
+  }
+  return { href: link.href, label: unescapeAsciiPunctuation(link.label) };
+}
+
 /**
  * Parses inline Markdown syntax (bold, italic, strike, code, highlight, link),
  * including arbitrary nested combinations such as `[**bold link**](url)` or
@@ -1573,7 +1583,7 @@ function wrapWithMark(text: string, mark: InlineMark): string {
   }
 }
 
-function serializeInline(nodes?: JSONContent[]): string {
+function serializeInline(nodes?: JSONContent[], insideNote = false): string {
   if (!nodes || nodes.length === 0) return "";
   let out = "";
   let i = 0;
@@ -1616,7 +1626,8 @@ function serializeInline(nodes?: JSONContent[]): string {
       (INLINE_MARK_PRIORITY as readonly string[]).includes(m.type)
     );
     if (marks.length === 0) {
-      out += node.text ?? "";
+      const text = node.text ?? "";
+      out += insideNote ? text.replace(/[\\[\]*_\x60~$<>@=|&!]/g, "\\$&") : text;
       i += 1;
       continue;
     }
@@ -1661,7 +1672,8 @@ function serializeInline(nodes?: JSONContent[]): string {
       marks: (n.marks ?? []).filter((m) => !sameMark(m, chosenMark)),
     }));
 
-    out += wrapWithMark(serializeInline(strippedSlice), chosenMark);
+    const isNote = chosenMark.type === "link" && !!noteLinkId(String(chosenMark.attrs?.href ?? ""));
+    out += wrapWithMark(serializeInline(strippedSlice, insideNote || isNote), chosenMark);
     i += chosenRunLen;
   }
 

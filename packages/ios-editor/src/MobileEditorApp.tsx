@@ -2,6 +2,8 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { Editor } from "@tiptap/core";
 import {
   EditorCanvas,
+  insertNoteLink,
+  parseNoteLink,
   tiptapToMarkdown,
   type EditorCanvasHandle,
   type ViewQuerySpec,
@@ -18,6 +20,8 @@ interface SubpageSummary {
 interface BacklinkSummary {
   sourceId: string;
   sourceTitle: string;
+  kind: "page" | "stream";
+  createdLabel: string;
   contextLine: string;
 }
 
@@ -30,6 +34,7 @@ interface LoadedDocumentPayload {
   createdLabel: string;
   charCount: number;
   readOnly?: boolean;
+  scrollTop?: number;
   subpages?: SubpageSummary[];
   backlinks?: BacklinkSummary[];
 }
@@ -71,6 +76,7 @@ declare global {
       execCommand: (cmd: string, arg?: unknown) => void;
       resolveViewQuery: (requestId: string, rows: Record<string, unknown>[]) => void;
       clearDocument: () => void;
+      prepareNavigation: (id: string) => Promise<boolean>;
     };
   }
 }
@@ -125,6 +131,7 @@ export function MobileEditorApp() {
   const docRef = useRef<LoadedDocumentPayload | null>(null);
   const titleRef = useRef("");
   const isDirtyRef = useRef(false);
+  const pickerRange = useRef<{ from: number; to: number } | null>(null);
   const titleSaveTimerRef = useRef<number | null>(null);
   const pendingViewQueriesRef = useRef<
     Map<string, (rows: Record<string, unknown>[]) => void>
@@ -143,6 +150,14 @@ export function MobileEditorApp() {
   useEffect(() => {
     autoResizeTitle();
   }, [titleValue, doc?.id, autoResizeTitle]);
+
+  useEffect(() => {
+    if (!doc) return;
+    const frame = requestAnimationFrame(() => {
+      window.scrollTo({ top: doc.scrollTop ?? 0, behavior: "instant" as ScrollBehavior });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [doc]);
 
   const emitSelectionState = useCallback((ed: Editor | null) => {
     if (!ed || ed.isDestroyed) return;
@@ -183,9 +198,19 @@ export function MobileEditorApp() {
     [emitSelectionState]
   );
 
-  const handleSaveBody = useCallback((markdown: string) => {
+  const handleSaveBody = useCallback((markdown: string, sourceId?: string) => {
     const active = docRef.current;
+    // A swipe can unmount the outgoing canvas after the next payload has arrived.
+    // Its final debounce belongs to the original document, never the new title.
+    if (sourceId && active?.id !== sourceId) {
+      postToSwift("save", { documentId: sourceId, markdown });
+      return;
+    }
     if (!active) return;
+    if (titleSaveTimerRef.current !== null) {
+      window.clearTimeout(titleSaveTimerRef.current);
+      titleSaveTimerRef.current = null;
+    }
     isDirtyRef.current = false;
     postToSwift("save", {
       documentId: active.id,
@@ -198,7 +223,7 @@ export function MobileEditorApp() {
     const active = docRef.current;
     if (!active) return;
     isDirtyRef.current = true;
-    const count = markdown.replace(/\s+/g, "").length;
+    const count = Array.from((editorRef.current?.getText() ?? markdown).replace(/\s+/g, "")).length;
     setLiveCharCount(count);
     postToSwift("change", {
       documentId: active.id,
@@ -250,6 +275,9 @@ export function MobileEditorApp() {
   useEffect(() => {
     window.__quietIOS = {
       loadDocument: (payload) => {
+        if (docRef.current?.id !== payload.id && isDirtyRef.current) {
+          window.__quietIOS?.execCommand("flushSave");
+        }
         if (titleSaveTimerRef.current !== null) {
           window.clearTimeout(titleSaveTimerRef.current);
           titleSaveTimerRef.current = null;
@@ -258,7 +286,15 @@ export function MobileEditorApp() {
         setDoc(payload);
         setTitleValue(payload.title ?? "");
         setLiveCharCount(payload.charCount ?? 0);
-        window.scrollTo({ top: 0, behavior: "instant" as ScrollBehavior });
+        pickerRange.current = null;
+      },
+      prepareNavigation: async (id) => {
+        const handle = editorHandleRef.current;
+        if (docRef.current?.id !== id || !handle || handle.isComposing()) return false;
+        await handle.flushSave();
+        if (docRef.current?.id !== id) return false;
+        if (isDirtyRef.current) handleSaveBody(handle.getMarkdown());
+        return true;
       },
       clearDocument: () => {
         if (titleSaveTimerRef.current !== null) {
@@ -301,6 +337,8 @@ export function MobileEditorApp() {
       execCommand: (cmd, arg) => {
         const ed = editorRef.current;
         if (cmd === "flushSave") {
+          const handle = editorHandleRef.current;
+          if (handle && !handle.isComposing()) void handle.flushSave();
           if (titleSaveTimerRef.current !== null) {
             window.clearTimeout(titleSaveTimerRef.current);
             titleSaveTimerRef.current = null;
@@ -325,6 +363,25 @@ export function MobileEditorApp() {
         }
         if (!ed || ed.isDestroyed) return;
         switch (cmd) {
+          case "retrySave":
+            isDirtyRef.current = true;
+            break;
+          case "pickNote":
+            if (document.activeElement === titleAreaRef.current || ed.isActive("code") ||
+                ed.isActive("codeBlock") || ed.view.composing) return;
+            pickerRange.current = editorHandleRef.current?.getSelection() ?? null;
+            postToSwift("pickNote", { documentId: docRef.current?.id });
+            break;
+          case "finishNotePicker": {
+            const result = arg as { id: string; markdown?: string };
+            if (docRef.current?.id !== result.id || !pickerRange.current) return;
+            editorHandleRef.current?.restoreSelection(pickerRange.current);
+            pickerRange.current = null;
+            const note = result.markdown && parseNoteLink(result.markdown);
+            if (note) insertNoteLink(ed.view, note);
+            ed.commands.focus();
+            break;
+          }
           case "focus":
             ed.commands.focus("end");
             break;
@@ -442,14 +499,14 @@ export function MobileEditorApp() {
     return () => {
       delete window.__quietIOS;
     };
-  }, [emitSelectionState]);
+  }, [emitSelectionState, handleSaveBody]);
 
   if (!doc) {
     return <div className="ios-doc-shell" aria-hidden="true" />;
   }
 
   return (
-    <main className="ios-doc-shell">
+    <main className="ios-doc-shell" data-linked={!!doc.backlinks?.length}>
       <textarea
         key={doc.id}
         ref={titleAreaRef}
@@ -489,6 +546,7 @@ export function MobileEditorApp() {
       </div>
 
       <EditorCanvas
+        key={"body-" + doc.id}
         documentId={doc.id}
         markdown={doc.markdown}
         hideLeadingHeading={hideMarkdownTitle}
@@ -496,7 +554,7 @@ export function MobileEditorApp() {
         placeholder="Start writing…"
         saveDebounceMs={380}
         resolveAssetUrl={resolveAssetUrl}
-        onSave={handleSaveBody}
+        onSave={(markdown) => handleSaveBody(markdown, doc.id)}
         onChange={handleChangeBody}
         onQueryView={handleQueryView}
         onOpenLink={(url) => postToSwift("openExternalLink", { url })}
@@ -556,13 +614,22 @@ export function MobileEditorApp() {
           </div>
           {doc.backlinks!.map((bl) => (
             <button
-              key={`${bl.sourceId}:${bl.contextLine}`}
+              key={bl.sourceId}
               type="button"
               className="ios-backlink-row"
               onClick={() => postToSwift("openBacklink", { id: bl.sourceId })}
             >
-              <div className="ios-backlink-title">{bl.sourceTitle || "Untitled"}</div>
-              {bl.contextLine && (
+              <div className="ios-backlink-title">
+                <svg width="15" height="15" viewBox="0 0 20 20" aria-hidden="true" fill="none"
+                  stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
+                  {bl.kind === "stream" ? (
+                    <><circle cx="10" cy="10" r="8" /><path d="M10 5.5V10l3 2" /></>
+                  ) : <path d="M4 2h8l4 4v12H4zM11 2v5h5M7 10h6M7 13h4" />}
+                </svg>
+                <span>{bl.sourceTitle || "Untitled"}</span>
+                <time>{bl.createdLabel}</time>
+              </div>
+              {bl.contextLine && bl.contextLine !== bl.sourceTitle && (
                 <div className="ios-backlink-ctx">{bl.contextLine}</div>
               )}
             </button>

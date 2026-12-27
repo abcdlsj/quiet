@@ -54,14 +54,21 @@ struct DocumentRecord: Codable, Identifiable, Hashable {
 struct BacklinkItem: Codable, Hashable, Identifiable {
     let sourceId: String
     let sourceTitle: String
+    let sourceCreatedMs: Int64
+    let sourceExcerpt: String
     let sourceRelPath: String
     let contextLine: String
 
-    var id: String { "\(sourceId):\(contextLine)" }
+    var id: String { sourceId }
+    var displayTitle: String {
+        NoteLink.label(title: sourceTitle, excerpt: sourceExcerpt, createdMs: sourceCreatedMs)
+    }
 
     enum CodingKeys: String, CodingKey {
         case sourceId = "source_id"
         case sourceTitle = "source_title"
+        case sourceCreatedMs = "source_created_ms"
+        case sourceExcerpt = "source_excerpt"
         case sourceRelPath = "source_rel_path"
         case contextLine = "context_line"
     }

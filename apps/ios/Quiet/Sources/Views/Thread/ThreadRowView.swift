@@ -99,6 +99,8 @@ struct ThreadRowView: View {
                 Label("Copy Text", systemImage: "doc.on.doc")
             }
 
+            ThreadLinkActions(record: record)
+
             Button {
                 onPromote()
             } label: {

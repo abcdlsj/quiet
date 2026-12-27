@@ -108,6 +108,7 @@ impl Workspace {
             parsed_files.push((file.rel_path.clone(), parsed));
         }
 
+        let known_ids: std::collections::HashSet<_> = path_to_id.values().collect();
         // Pass 2: validate image asset references and internal links.
         let mut broken_assets = Vec::new();
         let mut broken_links = Vec::new();
@@ -120,7 +121,9 @@ impl Workspace {
             }
 
             for (target, _ctx) in &parsed.raw_links {
-                if resolve_link_target(target, &path_to_id, &title_to_id, &stem_to_id).is_none() {
+                if resolve_link_target(target, &path_to_id, &title_to_id, &stem_to_id)
+                    .is_none_or(|id| !known_ids.contains(&id))
+                {
                     let hint = if target.contains('%') {
                         "URL-decode path, strip Notion 32-hex IDs, and use a clean workspace path (e.g. pages/Title.md) or [[Title]].".to_string()
                     } else {

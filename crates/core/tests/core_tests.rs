@@ -1062,3 +1062,74 @@ fn indexes_and_queries_reminders_across_docs_and_task_states() {
     assert_eq!(remaining.len(), 1);
     assert_eq!(remaining[0].doc_id, stream.id);
 }
+
+#[test]
+fn note_links_follow_identity_and_only_index_the_first_context_per_source() {
+    let tmp = TempDir::new().unwrap();
+    let ws = Workspace::open(tmp.path()).unwrap();
+    let page = ws.create_page("海边 (周末)", None).unwrap();
+    let thread = ws.add_stream_entry("周末去看海", &[]).unwrap();
+    let original = ws.read_document(&thread.id).unwrap();
+    let source_page = ws.create_page("计划", None).unwrap();
+    let source_thread = ws.add_stream_entry("票订好了", &[]).unwrap();
+    let body = format!(
+        "出发。\n\n去[海边](pages/海边%20%28周末%29.md#quiet={})，接着[周末](thread/old.md#quiet={})。\n\n又提到[周末](thread/old.md#quiet={})。",
+        page.id, thread.id, thread.id
+    );
+    for src in [&source_page, &source_thread] {
+        ws.save_document_body(&src.id, &body, None).unwrap();
+    }
+    let verify = || {
+        for dst in [&page, &thread] {
+            let links = ws.read_document(&dst.id).unwrap().backlinks;
+            assert_eq!(links.len(), 2);
+            for src in [&source_page, &source_thread] {
+                let link = links.iter().find(|l| l.source_id == src.id).unwrap();
+                assert_eq!(link.context_line, "去海边，接着周末。");
+                assert_eq!(link.source_created_ms, src.created_ms);
+            }
+        }
+    };
+    verify();
+    let after = ws.read_document(&thread.id).unwrap();
+    assert_eq!(original.raw_markdown, after.raw_markdown);
+    assert_eq!(original.record.updated_ms, after.record.updated_ms);
+    ws.promote_stream_to_page(&thread.id, Some("新标题"), None)
+        .unwrap();
+    ws.move_page(&page.id, Some(&thread.id), 0).unwrap();
+    verify();
+    ws.reindex_all().unwrap();
+    verify();
+    assert!(ws.check().unwrap().broken_links.is_empty());
+    for src in [&source_page, &source_thread] {
+        ws.save_document_body(&src.id, "已移除", None).unwrap();
+    }
+    for dst in [&page, &thread] {
+        assert!(ws.read_document(&dst.id).unwrap().backlinks.is_empty());
+    }
+}
+
+#[test]
+fn late_note_target_resolves_without_linking_a_namesake() {
+    let tmp = TempDir::new().unwrap();
+    let ws = Workspace::open(tmp.path()).unwrap();
+    let namesake = ws.create_page("Duplicate", None).unwrap();
+    let src = ws
+        .add_stream_entry("[old](pages/Duplicate.md#quiet=old%20id)", &[])
+        .unwrap();
+    assert!(ws.read_document(&namesake.id).unwrap().backlinks.is_empty());
+    ws.reindex_all().unwrap();
+    assert!(ws.read_document(&namesake.id).unwrap().backlinks.is_empty());
+    assert_eq!(ws.check().unwrap().broken_links.len(), 1);
+    fs::write(
+        tmp.path().join("pages/Moved.md"),
+        "---\nid: old id\n---\n\nHere",
+    )
+    .unwrap();
+    ws.index_rel_path("pages/Moved.md").unwrap();
+    assert_eq!(
+        ws.read_document("old id").unwrap().backlinks[0].source_id,
+        src.id
+    );
+    assert!(ws.check().unwrap().broken_links.is_empty());
+}

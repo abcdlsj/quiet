@@ -509,6 +509,7 @@ private struct PageRowView: View {
             Button(action: onOpenBody) {
                 Label("Open Page Body", systemImage: "doc.text")
             }
+            CopyNoteLinkButton(id: node.id, kind: .page)
             Button(action: onCreateSubpage) {
                 Label("New Subpage", systemImage: "doc.badge.plus")
             }

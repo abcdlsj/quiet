@@ -576,3 +576,40 @@ fn ensure_asset_available_falls_back_to_content_addressed_blob_without_state_ent
         .unwrap();
     assert_eq!(fs::read(&fetched).unwrap(), png_bytes);
 }
+
+#[test]
+fn synced_note_link_survives_promotion_on_another_device() {
+    let remote = InMemoryTransport::new();
+    let key = generate_encryption_key();
+    let mac = test_config("mac", "Mac", Some(key.clone()), MediaSyncPolicy::Eager);
+    let ios = test_config("ios", "iPhone", Some(key), MediaSyncPolicy::OnDemand);
+    let a = TempDir::new().unwrap();
+    let b = TempDir::new().unwrap();
+    let phone = Workspace::open(a.path()).unwrap();
+    let desktop = Workspace::open(b.path()).unwrap();
+    let target = phone.add_stream_entry("看海", &[]).unwrap();
+    let source = phone
+        .add_stream_entry(
+            &format!("去[看海]({}#quiet={})", target.rel_path, target.id),
+            &[],
+        )
+        .unwrap();
+    let sync = |ws: &Workspace, cfg: &S3SyncConfig| {
+        ws.sync_with_transport(&remote, cfg, &SyncOptions::default())
+            .unwrap();
+    };
+    sync(&phone, &ios);
+    sync(&desktop, &mac);
+    assert_eq!(
+        desktop.read_document(&target.id).unwrap().backlinks[0].source_id,
+        source.id
+    );
+    desktop
+        .promote_stream_to_page(&target.id, Some("周末"), None)
+        .unwrap();
+    sync(&desktop, &mac);
+    sync(&phone, &ios);
+    let updated = phone.read_document(&target.id).unwrap();
+    assert_eq!(updated.record.title, "周末");
+    assert_eq!(updated.backlinks[0].context_line, "去看海");
+}
