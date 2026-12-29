@@ -62,6 +62,7 @@ import { Sidebar } from "./components/Sidebar";
 import { StreamTimeline } from "./components/StreamTimeline";
 import { runM2LiveVerification } from "./verifyM2";
 import type {
+  AccountStatus,
   ActiveRoute,
   DocumentDetail,
   DocumentRecord,
@@ -381,6 +382,8 @@ export function App() {
     null
   );
   const [inlineCaptureTrigger, setInlineCaptureTrigger] = useState(0);
+  const [accountStatus, setAccountStatus] = useState<AccountStatus | null>(null);
+  const [syncRefreshNonce, setSyncRefreshNonce] = useState(0);
   const [toast, setToast] = useState<{
     id: number;
     message: string;
@@ -392,12 +395,138 @@ export function App() {
   const benchRanRef = useRef(false);
   const verifyRanRef = useRef(false);
   const windowShownRef = useRef(false);
+  const lastStorageRevRef = useRef<number | null>(null);
+  const prefsMountSkipRef = useRef(true);
+  const suppressNextPrefsPushRef = useRef(false);
+  const prefsPushTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const portablePrefsRef = useRef({
+    theme,
+    language,
+    typography,
+    feedName,
+    dateFormat,
+    metadataVisibility,
+    showSubpages,
+    showLinkedReferences,
+    uploadOriginalImages,
+    tabsEnabled,
+    hideMarkdownTitle,
+  });
+  portablePrefsRef.current = {
+    theme,
+    language,
+    typography,
+    feedName,
+    dateFormat,
+    metadataVisibility,
+    showSubpages,
+    showLinkedReferences,
+    uploadOriginalImages,
+    tabsEnabled,
+    hideMarkdownTitle,
+  };
   const activeDocRef = useRef<DocumentDetail | null>(null);
   activeDocRef.current = activeDoc;
   const peekDocRef = useRef<DocumentDetail | null>(null);
   peekDocRef.current = peekDoc;
   const feedNameRef = useRef(feedName);
   feedNameRef.current = feedName;
+
+  const handleAccountStatusUpdate = useCallback((next: AccountStatus) => {
+    setAccountStatus(next);
+    const nextStorageRev = next.secondaryRevisions?.["storage/default"] ?? 0;
+    if (lastStorageRevRef.current === null) {
+      lastStorageRevRef.current = nextStorageRev;
+    } else if (nextStorageRev !== lastStorageRevRef.current && nextStorageRev > 0) {
+      lastStorageRevRef.current = nextStorageRev;
+      setSyncRefreshNonce((n) => n + 1);
+    }
+  }, []);
+
+  const applySyncedPrefs = useCallback((raw: Record<string, unknown> | null | undefined) => {
+    if (!raw || typeof raw !== "object") return;
+    const cur = portablePrefsRef.current;
+    let changed = false;
+
+    if (
+      (raw.theme === "system" || raw.theme === "light" || raw.theme === "dark") &&
+      raw.theme !== cur.theme
+    ) {
+      changed = true;
+      setTheme(raw.theme);
+    }
+    if (
+      (raw.language === "system" || raw.language === "en" || raw.language === "zh") &&
+      raw.language !== cur.language
+    ) {
+      changed = true;
+      setLanguage(raw.language);
+    }
+    if (raw.typography && typeof raw.typography === "object") {
+      const nextTypo = raw.typography as Partial<TypographySettings>;
+      const merged: TypographySettings = {
+        ...cur.typography,
+        ...(typeof nextTypo.uiFont === "string" ? { uiFont: nextTypo.uiFont } : {}),
+        ...(typeof nextTypo.contentFont === "string" ? { contentFont: nextTypo.contentFont } : {}),
+        ...(typeof nextTypo.contentSize === "number" ? { contentSize: nextTypo.contentSize } : {}),
+        ...(typeof nextTypo.contentLeading === "number"
+          ? { contentLeading: nextTypo.contentLeading }
+          : {}),
+      };
+      if (JSON.stringify(merged) !== JSON.stringify(cur.typography)) {
+        changed = true;
+        setTypography(merged);
+      }
+    }
+    if (typeof raw.feedName === "string" && raw.feedName && raw.feedName !== cur.feedName) {
+      changed = true;
+      setFeedName(raw.feedName);
+    }
+    if (typeof raw.dateFormat === "string" && raw.dateFormat && raw.dateFormat !== cur.dateFormat) {
+      changed = true;
+      setDateFormat(raw.dateFormat);
+    }
+    if (raw.metadataVisibility && typeof raw.metadataVisibility === "object") {
+      const nextMeta = { ...cur.metadataVisibility, ...(raw.metadataVisibility as Partial<MetadataVisibility>) };
+      if (JSON.stringify(nextMeta) !== JSON.stringify(cur.metadataVisibility)) {
+        changed = true;
+        setMetadataVisibility(nextMeta);
+      }
+    }
+    if (typeof raw.showSubpages === "boolean" && raw.showSubpages !== cur.showSubpages) {
+      changed = true;
+      setShowSubpages(raw.showSubpages);
+    }
+    if (
+      typeof raw.showLinkedReferences === "boolean" &&
+      raw.showLinkedReferences !== cur.showLinkedReferences
+    ) {
+      changed = true;
+      setShowLinkedReferences(raw.showLinkedReferences);
+    }
+    if (
+      typeof raw.uploadOriginalImages === "boolean" &&
+      raw.uploadOriginalImages !== cur.uploadOriginalImages
+    ) {
+      changed = true;
+      setUploadOriginalImages(raw.uploadOriginalImages);
+    }
+    if (typeof raw.tabsEnabled === "boolean" && raw.tabsEnabled !== cur.tabsEnabled) {
+      changed = true;
+      setTabsEnabled(raw.tabsEnabled);
+    }
+    if (
+      typeof raw.hideMarkdownTitle === "boolean" &&
+      raw.hideMarkdownTitle !== cur.hideMarkdownTitle
+    ) {
+      changed = true;
+      setHideMarkdownTitle(raw.hideMarkdownTitle);
+    }
+
+    if (changed) {
+      suppressNextPrefsPushRef.current = true;
+    }
+  }, []);
 
   // Sync theme attribute to <html>
   useEffect(() => {
@@ -454,6 +583,103 @@ export function App() {
   useEffect(() => {
     saveShowLinkedReferences(showLinkedReferences);
   }, [showLinkedReferences]);
+
+  // Hydrate Songjian ID account status and synced preferences, and stay in sync on remote updates.
+  useEffect(() => {
+    let active = true;
+    let unlistenStatus: (() => void) | undefined;
+    let unlistenPrefs: (() => void) | undefined;
+
+    if (typeof api.accountStatus === "function") {
+      api
+        .accountStatus()
+        .then((st) => {
+          if (active) handleAccountStatusUpdate(st);
+        })
+        .catch(() => {});
+    }
+    if (typeof api.accountGetSyncedPrefs === "function") {
+      api
+        .accountGetSyncedPrefs()
+        .then((prefs) => {
+          if (active) applySyncedPrefs(prefs);
+        })
+        .catch(() => {});
+    }
+    if (typeof api.onAccountStatusChanged === "function") {
+      api
+        .onAccountStatusChanged((st) => {
+          if (active) handleAccountStatusUpdate(st);
+        })
+        .then((fn) => {
+          if (active) unlistenStatus = fn;
+          else fn();
+        })
+        .catch(() => {});
+    }
+    if (typeof api.onAccountPrefsUpdated === "function") {
+      api
+        .onAccountPrefsUpdated((prefs) => {
+          if (active) applySyncedPrefs(prefs);
+        })
+        .then((fn) => {
+          if (active) unlistenPrefs = fn;
+          else fn();
+        })
+        .catch(() => {});
+    }
+
+    return () => {
+      active = false;
+      unlistenStatus?.();
+      unlistenPrefs?.();
+    };
+  }, [applySyncedPrefs, handleAccountStatusUpdate]);
+
+  // Push local portable preference changes after mount (skipping initial render & remote applies).
+  useEffect(() => {
+    if (prefsMountSkipRef.current) {
+      prefsMountSkipRef.current = false;
+      return;
+    }
+    if (suppressNextPrefsPushRef.current) {
+      suppressNextPrefsPushRef.current = false;
+      return;
+    }
+    if (typeof api.accountSaveLocalPrefs !== "function") return;
+    if (prefsPushTimerRef.current) clearTimeout(prefsPushTimerRef.current);
+    const patch = {
+      theme,
+      language,
+      typography,
+      feedName,
+      dateFormat,
+      metadataVisibility,
+      showSubpages,
+      showLinkedReferences,
+      uploadOriginalImages,
+      tabsEnabled,
+      hideMarkdownTitle,
+    };
+    prefsPushTimerRef.current = setTimeout(() => {
+      void api.accountSaveLocalPrefs(patch).catch(() => {});
+    }, 350);
+    return () => {
+      if (prefsPushTimerRef.current) clearTimeout(prefsPushTimerRef.current);
+    };
+  }, [
+    theme,
+    language,
+    typography,
+    feedName,
+    dateFormat,
+    metadataVisibility,
+    showSubpages,
+    showLinkedReferences,
+    uploadOriginalImages,
+    tabsEnabled,
+    hideMarkdownTitle,
+  ]);
 
   // Keep external file display options synced with the active external path.
   useEffect(() => {
@@ -2375,6 +2601,10 @@ export function App() {
           updateStatus={updateStatus}
           onCheckForUpdates={() => void handleCheckForUpdates()}
           onActivateUpdate={() => void handleActivateUpdate()}
+          accountStatus={accountStatus}
+          onAccountStatusChange={handleAccountStatusUpdate}
+          onStorageSynced={() => setSyncRefreshNonce((n) => n + 1)}
+          syncRefreshNonce={syncRefreshNonce}
         />
 
         <PromoteModal

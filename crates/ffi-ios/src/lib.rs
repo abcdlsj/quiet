@@ -11,19 +11,21 @@ use std::sync::Arc;
 use std::time::Instant;
 
 use chrono::Utc;
+use quiet_core::account::{resolve_app_account_dir, QuietAccountService};
 use quiet_core::sync::{generate_encryption_key, MediaSyncPolicy, S3SyncConfig, SyncOptions};
 use quiet_core::{
     ActivityScope, AddStreamOptions, CreatePageOptions, RecordRecentViewInput, ReviewMode,
     StreamListOptions, UpdateDocumentOptions, ViewQuerySpec, Workspace,
 };
 use serde::{Deserialize, Serialize};
-use serde_json::{json, Value};
+use serde_json::{json, Map, Value};
 
 mod sample_seed;
 
-/// Opaque FFI handle owning a thread-safe `Arc<Workspace>`.
+/// Opaque FFI handle owning a thread-safe `Arc<Workspace>` and `Arc<QuietAccountService>`.
 pub struct QuietWorkspaceHandle {
     workspace: Arc<Workspace>,
+    account: Arc<QuietAccountService>,
 }
 
 #[derive(Serialize)]
@@ -97,9 +99,20 @@ pub unsafe extern "C" fn quiet_workspace_open(
             if ws.index_is_empty().unwrap_or(false) {
                 let _ = ws.reindex_all();
             }
-            Box::into_raw(Box::new(QuietWorkspaceHandle {
-                workspace: Arc::new(ws),
-            }))
+            let account_dir = resolve_app_account_dir(Some(ws.root()));
+            let state_dir = ws.state_dir().to_path_buf();
+            match QuietAccountService::new(account_dir, state_dir) {
+                Ok(account) => Box::into_raw(Box::new(QuietWorkspaceHandle {
+                    workspace: Arc::new(ws),
+                    account,
+                })),
+                Err(err) => {
+                    if !out_err.is_null() {
+                        *out_err = into_c_string(err.to_string());
+                    }
+                    std::ptr::null_mut()
+                }
+            }
         }
         Err(err) => {
             if !out_err.is_null() {
@@ -193,8 +206,7 @@ pub unsafe extern "C" fn quiet_workspace_call(
         }
     };
 
-    let ws = &(*handle).workspace;
-    match dispatch(ws, op_str, payload_str) {
+    match dispatch(&*handle, op_str, payload_str) {
         Ok(val) => ok_json(val),
         Err(err) => err_json(err),
     }
@@ -327,7 +339,60 @@ fn to_val<T: Serialize>(value: T) -> Result<Value, String> {
     serde_json::to_value(value).map_err(|e| e.to_string())
 }
 
-fn dispatch(ws: &Workspace, op: &str, payload: &str) -> Result<Value, String> {
+#[derive(Deserialize)]
+struct ServerUrlReq {
+    server_url: String,
+}
+
+#[derive(Deserialize)]
+struct DeepLinkReq {
+    url: String,
+}
+
+#[derive(Deserialize)]
+struct PrepareOAuthReq {
+    redirect_uri: String,
+}
+
+#[derive(Deserialize)]
+struct CompleteOAuthReq {
+    callback_url: String,
+}
+
+#[derive(Deserialize)]
+struct RecoveryLoginReq {
+    handle: String,
+    recovery_key: String,
+}
+
+#[derive(Deserialize)]
+struct RecoveryUnlockReq {
+    recovery_key: String,
+}
+
+#[derive(Deserialize)]
+struct RevokeSessionReq {
+    session_id: String,
+}
+
+#[derive(Deserialize)]
+struct PauseSyncReq {
+    paused: bool,
+}
+
+#[derive(Deserialize)]
+struct IncludeSecretsReq {
+    include: bool,
+}
+
+#[derive(Deserialize)]
+struct SavePrefsReq {
+    patch: Map<String, Value>,
+}
+
+fn dispatch(handle: &QuietWorkspaceHandle, op: &str, payload: &str) -> Result<Value, String> {
+    let ws = &handle.workspace;
+    let account = &handle.account;
     match op {
         "stats" => to_val(ws.stats().map_err(|e| e.to_string())?),
         "reindex_all" => {
@@ -477,10 +542,13 @@ fn dispatch(ws: &Workspace, op: &str, payload: &str) -> Result<Value, String> {
         "sync_config" => to_val(ws.sync_config().map_err(|e| e.to_string())?),
         "save_sync_config" => {
             let cfg: S3SyncConfig = parse_req(payload)?;
-            to_val(ws.save_sync_config(&cfg).map_err(|e| e.to_string())?)
+            let status = ws.save_sync_config(&cfg).map_err(|e| e.to_string())?;
+            account.notify_sync_config_changed();
+            to_val(status)
         }
         "clear_sync_config" => {
             ws.clear_sync_config().map_err(|e| e.to_string())?;
+            account.notify_sync_config_changed();
             Ok(json!({ "cleared": true }))
         }
         "test_sync_connection" => {
@@ -492,10 +560,11 @@ fn dispatch(ws: &Workspace, op: &str, payload: &str) -> Result<Value, String> {
         "export_sync_pairing" => to_val(ws.export_sync_pairing().map_err(|e| e.to_string())?),
         "import_sync_pairing" => {
             let req: ImportSyncPairingReq = parse_req(payload)?;
-            to_val(
-                ws.import_sync_pairing(&req.uri, req.device_name.as_deref(), req.media_policy)
-                    .map_err(|e| e.to_string())?,
-            )
+            let status = ws
+                .import_sync_pairing(&req.uri, req.device_name.as_deref(), req.media_policy)
+                .map_err(|e| e.to_string())?;
+            account.notify_sync_config_changed();
+            to_val(status)
         }
         "sync_now" => {
             let opts: SyncOptions = parse_req(payload).unwrap_or_default();
@@ -520,6 +589,98 @@ fn dispatch(ws: &Workspace, op: &str, payload: &str) -> Result<Value, String> {
                 "stream_count": seeded.0,
                 "page_count": seeded.1,
             }))
+        }
+        "account_status" => to_val(account.status()),
+        "account_connect_server" => {
+            let req: ServerUrlReq = parse_req(payload)?;
+            to_val(
+                account
+                    .connect_server(&req.server_url)
+                    .map_err(|e| e.to_string())?,
+            )
+        }
+        "account_handle_deep_link" => {
+            let req: DeepLinkReq = parse_req(payload)?;
+            to_val(
+                account
+                    .handle_deep_link(&req.url)
+                    .map_err(|e| e.to_string())?,
+            )
+        }
+        "account_disconnect_server" => {
+            to_val(account.disconnect_server().map_err(|e| e.to_string())?)
+        }
+        "account_sign_out" => to_val(account.sign_out().map_err(|e| e.to_string())?),
+        "account_prepare_external_oauth" => {
+            let req: PrepareOAuthReq = parse_req(payload)?;
+            to_val(
+                account
+                    .prepare_external_oauth(&req.redirect_uri)
+                    .map_err(|e| e.to_string())?,
+            )
+        }
+        "account_complete_external_oauth" => {
+            let req: CompleteOAuthReq = parse_req(payload)?;
+            to_val(
+                account
+                    .complete_external_oauth(&req.callback_url)
+                    .map_err(|e| e.to_string())?,
+            )
+        }
+        "account_start_device_sign_in" => {
+            to_val(account.start_device_sign_in().map_err(|e| e.to_string())?)
+        }
+        "account_cancel_device_sign_in" => {
+            to_val(account.cancel_device_sign_in().map_err(|e| e.to_string())?)
+        }
+        "account_login_with_recovery_key" => {
+            let req: RecoveryLoginReq = parse_req(payload)?;
+            to_val(
+                account
+                    .login_with_recovery_key(&req.handle, &req.recovery_key)
+                    .map_err(|e| e.to_string())?,
+            )
+        }
+        "account_unlock_with_recovery_key" => {
+            let req: RecoveryUnlockReq = parse_req(payload)?;
+            to_val(
+                account
+                    .unlock_with_recovery_key(&req.recovery_key)
+                    .map_err(|e| e.to_string())?,
+            )
+        }
+        "account_revoke_session" => {
+            let req: RevokeSessionReq = parse_req(payload)?;
+            to_val(
+                account
+                    .revoke_session(&req.session_id)
+                    .map_err(|e| e.to_string())?,
+            )
+        }
+        "account_refresh_status" => to_val(account.refresh_status().map_err(|e| e.to_string())?),
+        "account_set_sync_paused" => {
+            let req: PauseSyncReq = parse_req(payload)?;
+            to_val(
+                account
+                    .set_sync_paused(req.paused)
+                    .map_err(|e| e.to_string())?,
+            )
+        }
+        "account_set_include_secrets" => {
+            let req: IncludeSecretsReq = parse_req(payload)?;
+            to_val(
+                account
+                    .set_include_secrets(req.include)
+                    .map_err(|e| e.to_string())?,
+            )
+        }
+        "account_sync_now" => to_val(account.sync_now().map_err(|e| e.to_string())?),
+        "account_get_synced_prefs" => account.get_synced_prefs().map_err(|e| e.to_string()),
+        "account_save_local_prefs" => {
+            let req: SavePrefsReq = parse_req(payload)?;
+            account
+                .save_local_prefs(req.patch)
+                .map_err(|e| e.to_string())
         }
         other => Err(format!("unknown FFI operation: {other}")),
     }
@@ -640,6 +801,24 @@ mod tests {
 
             let cleared = call_json(handle, "clear_sync_config", "{}");
             assert_eq!(cleared["ok"], true);
+
+            // Account starts in pure-local mode and saves/reads portable prefs cleanly.
+            let acct0 = call_json(handle, "account_status", "{}");
+            assert_eq!(acct0["ok"], true);
+            assert_eq!(acct0["data"]["configured"], false);
+            assert_eq!(acct0["data"]["serverUrl"], "");
+
+            let saved_prefs = call_json(
+                handle,
+                "account_save_local_prefs",
+                r#"{"patch":{"theme":"dark","feedName":"Jottings"}}"#,
+            );
+            assert_eq!(saved_prefs["ok"], true);
+            assert_eq!(saved_prefs["data"]["theme"], "dark");
+
+            let loaded_prefs = call_json(handle, "account_get_synced_prefs", "{}");
+            assert_eq!(loaded_prefs["ok"], true);
+            assert_eq!(loaded_prefs["data"]["feedName"], "Jottings");
 
             quiet_workspace_close(handle);
         }

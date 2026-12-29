@@ -223,6 +223,86 @@ final class QuietCoreClient: @unchecked Sendable {
         )
     }
 
+    func accountStatus() async throws -> AccountStatus {
+        try await call("account_status", queue: ioQueue)
+    }
+
+    func accountConnectServer(_ serverUrl: String) async throws -> AccountStatus {
+        try await call("account_connect_server", payload: ["server_url": serverUrl], queue: syncQueue)
+    }
+
+    func accountHandleDeepLink(_ url: String) async throws -> AccountStatus {
+        try await call("account_handle_deep_link", payload: ["url": url], queue: syncQueue)
+    }
+
+    func accountDisconnectServer() async throws -> AccountStatus {
+        try await call("account_disconnect_server", queue: syncQueue)
+    }
+
+    func accountSignOut() async throws -> AccountStatus {
+        try await call("account_sign_out", queue: syncQueue)
+    }
+
+    func accountPrepareExternalOAuth(redirectUri: String) async throws -> PendingExternalOAuth {
+        try await call("account_prepare_external_oauth", payload: ["redirect_uri": redirectUri], queue: syncQueue)
+    }
+
+    func accountCompleteExternalOAuth(callbackUrl: String) async throws -> AccountStatus {
+        try await call("account_complete_external_oauth", payload: ["callback_url": callbackUrl], queue: syncQueue)
+    }
+
+    func accountStartDeviceSignIn() async throws -> PendingDeviceFlow {
+        try await call("account_start_device_sign_in", queue: syncQueue)
+    }
+
+    func accountCancelDeviceSignIn() async throws -> AccountStatus {
+        try await call("account_cancel_device_sign_in", queue: syncQueue)
+    }
+
+    func accountLoginWithRecoveryKey(handle: String, recoveryKey: String) async throws -> AccountStatus {
+        try await call(
+            "account_login_with_recovery_key",
+            payload: ["handle": handle, "recovery_key": recoveryKey],
+            queue: syncQueue
+        )
+    }
+
+    func accountUnlockWithRecoveryKey(_ recoveryKey: String) async throws -> AccountStatus {
+        try await call(
+            "account_unlock_with_recovery_key",
+            payload: ["recovery_key": recoveryKey],
+            queue: syncQueue
+        )
+    }
+
+    func accountRevokeSession(_ sessionId: String) async throws -> AccountStatus {
+        try await call("account_revoke_session", payload: ["session_id": sessionId], queue: syncQueue)
+    }
+
+    func accountRefreshStatus() async throws -> AccountStatus {
+        try await call("account_refresh_status", queue: syncQueue)
+    }
+
+    func accountSetSyncPaused(_ paused: Bool) async throws -> AccountStatus {
+        try await call("account_set_sync_paused", payload: ["paused": paused], queue: syncQueue)
+    }
+
+    func accountSetIncludeSecrets(_ include: Bool) async throws -> AccountStatus {
+        try await call("account_set_include_secrets", payload: ["include": include], queue: syncQueue)
+    }
+
+    func accountSyncNow() async throws -> AccountStatus {
+        try await call("account_sync_now", queue: syncQueue)
+    }
+
+    func accountGetSyncedPrefs() async throws -> SyncedQuietPrefs {
+        try await call("account_get_synced_prefs", queue: ioQueue)
+    }
+
+    func accountSaveLocalPrefs(_ patch: [String: Any]) async throws -> SyncedQuietPrefs {
+        try await call("account_save_local_prefs", payload: ["patch": patch], queue: ioQueue)
+    }
+
     func stats() async throws -> WorkspaceStats {
         try await call("stats")
     }

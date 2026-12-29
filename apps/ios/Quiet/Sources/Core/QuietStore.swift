@@ -1,3 +1,4 @@
+import AuthenticationServices
 import Foundation
 import Network
 import SwiftUI
@@ -31,6 +32,9 @@ final class QuietStore {
     // Workspace stats & sync status
     private(set) var stats: WorkspaceStats?
     private(set) var syncStatus: SyncStatus?
+    private(set) var accountStatus: AccountStatus?
+    private(set) var isAccountBusy = false
+    private(set) var accountError: String?
     private(set) var isUbiquitousWorkspace = false
     private(set) var isLoading = true
     private(set) var isReindexing = false
@@ -47,6 +51,12 @@ final class QuietStore {
     private var syncRetryTask: Task<Void, Never>?
     private var debouncedSyncTask: Task<Void, Never>?
     private var foregroundPollTask: Task<Void, Never>?
+    private var accountDevicePollTask: Task<Void, Never>?
+    private var accountPrefsPushTask: Task<Void, Never>?
+    private var applyingRemoteAccountPrefs = false
+    private var lastAccountStorageRevision: Int64?
+    private var webAuthSession: ASWebAuthenticationSession?
+    private let webAuthPresenter = AccountWebAuthPresenter()
     private var backgroundTaskId: UIBackgroundTaskIdentifier = .invalid
     private var pathMonitor: NWPathMonitor?
     private let pathMonitorQueue = DispatchQueue(label: "quiet.ios.network-monitor", qos: .utility)
@@ -157,6 +167,7 @@ final class QuietStore {
 
             await refreshAll()
             await refreshSyncStatus()
+            await refreshAccountState()
 
             // Run a non-blocking incremental pull right after first paint when R2/S3 sync is configured.
             startNetworkMonitorIfNeeded()
@@ -1021,5 +1032,362 @@ final class QuietStore {
             if lhs.value != rhs.value { return lhs.value > rhs.value }
             return lhs.key < rhs.key
         }.map(\.key)
+    }
+
+    // MARK: - Songjian ID Account Integration
+
+    var portablePrefsSignature: String {
+        [
+            settings.theme.rawValue,
+            settings.feedName,
+            settings.streamLayout.rawValue,
+            String(settings.streamHeatmapOpen),
+            settings.contentFont.rawValue,
+            String(format: "%.2f", settings.contentSize),
+            String(format: "%.2f", settings.contentLeading),
+            String(settings.hideMarkdownTitle),
+            String(settings.uploadOriginalImages),
+        ].joined(separator: "|")
+    }
+
+    func refreshAccountState() async {
+        guard let client else { return }
+        if let status = try? await client.accountStatus() {
+            await applyAccountStatus(status)
+        }
+        if let prefs = try? await client.accountGetSyncedPrefs() {
+            applySyncedAccountPrefs(prefs)
+        }
+    }
+
+    private func applyAccountStatus(_ next: AccountStatus) async {
+        self.accountStatus = next
+        let storageRev = next.secondaryRevisions["storage/default"] ?? 0
+        if lastAccountStorageRevision == nil {
+            lastAccountStorageRevision = storageRev
+        } else if storageRev > 0, storageRev != lastAccountStorageRevision {
+            lastAccountStorageRevision = storageRev
+            await refreshSyncStatus()
+        }
+        if !next.lastError.isEmpty {
+            self.accountError = next.lastError
+        }
+    }
+
+    private func applySyncedAccountPrefs(_ raw: SyncedQuietPrefs) {
+        applyingRemoteAccountPrefs = true
+        defer { applyingRemoteAccountPrefs = false }
+
+        if let themeStr = raw.theme, let mode = QuietThemeMode(rawValue: themeStr), settings.theme != mode {
+            settings.theme = mode
+        }
+        if let name = raw.feedName, !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, settings.feedName != name {
+            settings.feedName = name
+        }
+        if let layoutStr = raw.streamLayout, let layout = StreamLayoutMode(rawValue: layoutStr), settings.streamLayout != layout {
+            settings.streamLayout = layout
+        }
+        if let heatmap = raw.streamHeatmapOpen, settings.streamHeatmapOpen != heatmap {
+            settings.streamHeatmapOpen = heatmap
+        }
+        if let typo = raw.typography {
+            if let fontStr = typo.contentFont, let font = QuietContentFont(rawValue: fontStr), settings.contentFont != font {
+                settings.contentFont = font
+            }
+            if let size = typo.contentSize, size >= 14, size <= 22, abs(settings.contentSize - size) > 0.01 {
+                settings.contentSize = size
+            }
+            if let leading = typo.contentLeading, leading >= 1.45, leading <= 2.1, abs(settings.contentLeading - leading) > 0.01 {
+                settings.contentLeading = leading
+            }
+        }
+        if let hideTitle = raw.hideMarkdownTitle, settings.hideMarkdownTitle != hideTitle {
+            settings.hideMarkdownTitle = hideTitle
+        }
+        if let uploadOrig = raw.uploadOriginalImages, settings.uploadOriginalImages != uploadOrig {
+            settings.uploadOriginalImages = uploadOrig
+        }
+        EditorWebViewPool.shared.applyAppearance(settings: settings)
+    }
+
+    func schedulePushLocalAccountPrefs() {
+        guard !applyingRemoteAccountPrefs, client != nil else { return }
+        accountPrefsPushTask?.cancel()
+        accountPrefsPushTask = Task { [weak self] in
+            try? await Task.sleep(for: .milliseconds(350))
+            guard !Task.isCancelled, let self, let client = self.client else { return }
+            let patch: [String: Any] = [
+                "theme": self.settings.theme.rawValue,
+                "feedName": self.settings.feedName,
+                "streamLayout": self.settings.streamLayout.rawValue,
+                "streamHeatmapOpen": self.settings.streamHeatmapOpen,
+                "hideMarkdownTitle": self.settings.hideMarkdownTitle,
+                "uploadOriginalImages": self.settings.uploadOriginalImages,
+                "typography": [
+                    "contentFont": self.settings.contentFont.rawValue,
+                    "contentSize": self.settings.contentSize,
+                    "contentLeading": self.settings.contentLeading,
+                ],
+            ]
+            _ = try? await client.accountSaveLocalPrefs(patch)
+        }
+    }
+
+    func handleIncomingURL(_ url: URL) async {
+        guard url.scheme?.lowercased() == "quiet" else { return }
+        if url.host?.lowercased() == "account" {
+            guard let client else { return }
+            accountError = nil
+            isAccountBusy = true
+            defer { isAccountBusy = false }
+            do {
+                let next = try await client.accountHandleDeepLink(url.absoluteString)
+                await applyAccountStatus(next)
+                isSettingsPresented = true
+                showToast("Server connected")
+            } catch {
+                accountError = error.localizedDescription
+                showToast(error.localizedDescription)
+            }
+        }
+    }
+
+    func accountConnectServer(_ serverUrl: String) async {
+        guard let client else { return }
+        accountError = nil
+        isAccountBusy = true
+        defer { isAccountBusy = false }
+        do {
+            let next = try await client.accountConnectServer(serverUrl)
+            await applyAccountStatus(next)
+        } catch {
+            accountError = error.localizedDescription
+        }
+    }
+
+    func accountDisconnectServer() async {
+        guard let client else { return }
+        accountDevicePollTask?.cancel()
+        accountError = nil
+        isAccountBusy = true
+        defer { isAccountBusy = false }
+        do {
+            let next = try await client.accountDisconnectServer()
+            await applyAccountStatus(next)
+            showToast("Server disconnected")
+        } catch {
+            accountError = error.localizedDescription
+        }
+    }
+
+    func accountSignOut() async {
+        guard let client else { return }
+        accountDevicePollTask?.cancel()
+        accountError = nil
+        isAccountBusy = true
+        defer { isAccountBusy = false }
+        do {
+            let next = try await client.accountSignOut()
+            await applyAccountStatus(next)
+            showToast("Signed out")
+        } catch {
+            accountError = error.localizedDescription
+        }
+    }
+
+    func accountStartBrowserSignIn() async {
+        guard let client else { return }
+        accountError = nil
+        isAccountBusy = true
+        defer { isAccountBusy = false }
+        do {
+            let pending = try await client.accountPrepareExternalOAuth(redirectUri: "quiet://account/oauth-callback")
+            guard let authURL = URL(string: pending.authorizeUrl) else {
+                accountError = "Invalid authorization URL"
+                return
+            }
+            let callbackURL: URL = try await withCheckedThrowingContinuation { continuation in
+                let session = ASWebAuthenticationSession(
+                    url: authURL,
+                    callbackURLScheme: "quiet"
+                ) { url, error in
+                    if let error {
+                        continuation.resume(throwing: error)
+                    } else if let url {
+                        continuation.resume(returning: url)
+                    } else {
+                        continuation.resume(throwing: QuietCoreError.rpcFailed("Authentication cancelled"))
+                    }
+                }
+                session.presentationContextProvider = self.webAuthPresenter
+                session.prefersEphemeralWebBrowserSession = false
+                self.webAuthSession = session
+                if !session.start() {
+                    continuation.resume(throwing: QuietCoreError.rpcFailed("Could not open system browser session"))
+                }
+            }
+            webAuthSession = nil
+            let next = try await client.accountCompleteExternalOAuth(callbackUrl: callbackURL.absoluteString)
+            await applyAccountStatus(next)
+            if let prefs = try? await client.accountGetSyncedPrefs() {
+                applySyncedAccountPrefs(prefs)
+            }
+        } catch {
+            webAuthSession = nil
+            if (error as NSError).code != ASWebAuthenticationSessionError.canceledLogin.rawValue {
+                accountError = error.localizedDescription
+            }
+        }
+    }
+
+    func accountStartDeviceSignIn() async {
+        guard let client else { return }
+        accountError = nil
+        isAccountBusy = true
+        defer { isAccountBusy = false }
+        do {
+            let flow = try await client.accountStartDeviceSignIn()
+            if let status = try? await client.accountStatus() {
+                await applyAccountStatus(status)
+            }
+            startAccountDevicePolling(intervalSeconds: max(2, Int(flow.interval)))
+        } catch {
+            accountError = error.localizedDescription
+        }
+    }
+
+    private func startAccountDevicePolling(intervalSeconds: Int) {
+        accountDevicePollTask?.cancel()
+        accountDevicePollTask = Task { [weak self] in
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(intervalSeconds))
+                guard !Task.isCancelled, let self, let client = self.client else { return }
+                if let next = try? await client.accountRefreshStatus() {
+                    await self.applyAccountStatus(next)
+                    if next.signedIn || next.pendingDevice == nil {
+                        if let prefs = try? await client.accountGetSyncedPrefs() {
+                            self.applySyncedAccountPrefs(prefs)
+                        }
+                        return
+                    }
+                }
+            }
+        }
+    }
+
+    func accountCancelDeviceSignIn() async {
+        guard let client else { return }
+        accountDevicePollTask?.cancel()
+        accountError = nil
+        if let next = try? await client.accountCancelDeviceSignIn() {
+            await applyAccountStatus(next)
+        }
+    }
+
+    func accountLoginWithRecoveryKey(handle: String, recoveryKey: String) async {
+        guard let client else { return }
+        accountError = nil
+        isAccountBusy = true
+        defer { isAccountBusy = false }
+        do {
+            let next = try await client.accountLoginWithRecoveryKey(handle: handle, recoveryKey: recoveryKey)
+            await applyAccountStatus(next)
+            if let prefs = try? await client.accountGetSyncedPrefs() {
+                applySyncedAccountPrefs(prefs)
+            }
+            await refreshSyncStatus()
+        } catch {
+            accountError = error.localizedDescription
+        }
+    }
+
+    func accountUnlockWithRecoveryKey(_ recoveryKey: String) async {
+        guard let client else { return }
+        accountError = nil
+        isAccountBusy = true
+        defer { isAccountBusy = false }
+        do {
+            let next = try await client.accountUnlockWithRecoveryKey(recoveryKey)
+            await applyAccountStatus(next)
+            if let prefs = try? await client.accountGetSyncedPrefs() {
+                applySyncedAccountPrefs(prefs)
+            }
+            await refreshSyncStatus()
+        } catch {
+            accountError = error.localizedDescription
+        }
+    }
+
+    func accountSetSyncPaused(_ paused: Bool) async {
+        guard let client else { return }
+        accountError = nil
+        do {
+            let next = try await client.accountSetSyncPaused(paused)
+            await applyAccountStatus(next)
+        } catch {
+            accountError = error.localizedDescription
+        }
+    }
+
+    func accountSetIncludeSecrets(_ include: Bool) async {
+        guard let client else { return }
+        accountError = nil
+        do {
+            let next = try await client.accountSetIncludeSecrets(include)
+            await applyAccountStatus(next)
+        } catch {
+            accountError = error.localizedDescription
+        }
+    }
+
+    func accountSyncNow() async {
+        guard let client else { return }
+        accountError = nil
+        isAccountBusy = true
+        defer { isAccountBusy = false }
+        do {
+            let next = try await client.accountSyncNow()
+            await applyAccountStatus(next)
+            if let prefs = try? await client.accountGetSyncedPrefs() {
+                applySyncedAccountPrefs(prefs)
+            }
+            await refreshSyncStatus()
+        } catch {
+            accountError = error.localizedDescription
+        }
+    }
+
+    func accountRefreshStatus() async {
+        guard let client else { return }
+        accountError = nil
+        do {
+            let next = try await client.accountRefreshStatus()
+            await applyAccountStatus(next)
+            if let prefs = try? await client.accountGetSyncedPrefs() {
+                applySyncedAccountPrefs(prefs)
+            }
+        } catch {
+            accountError = error.localizedDescription
+        }
+    }
+
+    func accountRevokeSession(_ sessionId: String) async {
+        guard let client else { return }
+        accountError = nil
+        do {
+            let next = try await client.accountRevokeSession(sessionId)
+            await applyAccountStatus(next)
+        } catch {
+            accountError = error.localizedDescription
+        }
+    }
+}
+
+private final class AccountWebAuthPresenter: NSObject, ASWebAuthenticationPresentationContextProviding {
+    func presentationAnchor(for session: ASWebAuthenticationSession) -> ASPresentationAnchor {
+        UIApplication.shared.connectedScenes
+            .compactMap { $0 as? UIWindowScene }
+            .flatMap { $0.windows }
+            .first(where: { $0.isKeyWindow }) ?? ASPresentationAnchor()
     }
 }

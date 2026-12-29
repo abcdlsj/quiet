@@ -48,6 +48,7 @@ targets:
         CODE_SIGN_STYLE: Automatic
         LD_RUNPATH_SEARCH_PATHS: "@executable_path/Frameworks"
     dependencies:
+      - sdk: AuthenticationServices.framework
       - sdk: AVFoundation.framework
       - sdk: WebKit.framework
       - sdk: Security.framework

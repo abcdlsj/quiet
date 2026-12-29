@@ -65,7 +65,13 @@ function emptyConfig(): S3SyncConfig {
   };
 }
 
-export function SyncSettingsSection({ open }: { open: boolean }) {
+export function SyncSettingsSection({
+  open,
+  refreshNonce = 0,
+}: {
+  open: boolean;
+  refreshNonce?: number;
+}) {
   const t = useT();
   const dateFormat = useDateFormat();
   const formatSyncTime = (ms: number | null) => {
@@ -144,7 +150,7 @@ export function SyncSettingsSection({ open }: { open: boolean }) {
       active = false;
       unlisten?.();
     };
-  }, [open]);
+  }, [open, refreshNonce]);
 
   // While a background sync cycle holds the sync lock, refresh status periodically
   // so the UI transitions back to idle automatically once sync completes.

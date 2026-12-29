@@ -11,6 +11,7 @@ struct SettingsSheetView: View {
     @State private var showQRScanner = false
     @State private var showPairingInput = false
     @State private var showManualSyncForm = false
+    @State private var connectAccountExpanded = false
     @State private var pairingURI = ""
     @State private var isImportingPairing = false
     @State private var pairingError: String?
@@ -163,6 +164,9 @@ struct SettingsSheetView: View {
                 }
                 .listRowBackground(QuietPalette.bgElevated)
                 .listRowSeparatorTint(QuietPalette.hairline)
+
+                // Account (only shown when connected or explicitly expanded from footer)
+                AccountSettingsSection(connectExpanded: $connectAccountExpanded)
 
                 // Sync (Cloudflare R2 / S3)
                 Section {
@@ -384,7 +388,25 @@ struct SettingsSheetView: View {
                     sectionHeader("About")
                         .id("about")
                 } footer: {
-                    sectionFooter("Local-first Markdown notes. Plain files on disk, indexed with SQLite FTS5.")
+                    VStack(alignment: .leading, spacing: 8) {
+                        sectionFooter("Local-first Markdown notes. Plain files on disk, indexed with SQLite FTS5.")
+                        if store.accountStatus?.configured != true && !connectAccountExpanded {
+                            Button("Connect Server…") {
+                                withAnimation(.easeInOut(duration: 0.18)) {
+                                    connectAccountExpanded = true
+                                }
+                                Task {
+                                    try? await Task.sleep(for: .milliseconds(80))
+                                    withAnimation {
+                                        proxy.scrollTo("account", anchor: .top)
+                                    }
+                                }
+                            }
+                            .font(.system(size: 12.5))
+                            .foregroundStyle(QuietPalette.inkMuted)
+                            .buttonStyle(.plain)
+                        }
+                    }
                 }
                 .listRowBackground(QuietPalette.bgElevated)
                 .listRowSeparatorTint(QuietPalette.hairline)
@@ -420,7 +442,11 @@ struct SettingsSheetView: View {
         .presentationDragIndicator(.visible)
         .onAppear {
             customFeedName = settings.effectiveFeedName == "Thread" ? "" : settings.effectiveFeedName
-            Task { await store.refreshSyncStatus() }
+            connectAccountExpanded = false
+            Task {
+                await store.refreshSyncStatus()
+                await store.refreshAccountState()
+            }
             #if DEBUG
             applyDebugPairingArguments()
             #endif

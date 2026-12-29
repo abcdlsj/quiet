@@ -4,13 +4,24 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, RwLock};
 use std::time::Instant;
 
+mod account_commands;
 mod default_handler;
 #[cfg(target_os = "macos")]
 mod macos_window;
 mod reminders;
 mod updater;
 
+use account_commands::{
+    account_cancel_device_sign_in, account_connect_server, account_disconnect_server,
+    account_get_synced_prefs, account_login_with_recovery_key, account_refresh_status,
+    account_revoke_session, account_save_local_prefs, account_set_include_secrets,
+    account_set_sync_paused, account_sign_out, account_start_browser_sign_in,
+    account_start_device_sign_in, account_status, account_sync_now,
+    account_unlock_with_recovery_key, dispatch_deep_links, extract_deep_link_args,
+    subscribe_account_events,
+};
 use default_handler::DefaultMarkdownStatus;
+use quiet_core::account::{resolve_app_account_dir, QuietAccountService};
 use updater::{UpdateHandoffPayload, UpdateManager, UpdateStatus};
 
 use quiet_core::external::{
@@ -44,6 +55,7 @@ struct AppState {
     /// has not picked up yet. Drained by `take_pending_open_paths`, so a path is
     /// opened exactly once whether it arrives before or after the UI listens.
     pending_open: Mutex<Vec<String>>,
+    account: Arc<QuietAccountService>,
     updater: Arc<UpdateManager>,
     shutdown_flag: Arc<AtomicBool>,
     auto_sync_busy: Arc<Mutex<()>>,
@@ -993,6 +1005,9 @@ async fn switch_workspace(
         let mut watcher_lock = state.watcher.lock().expect("watcher lock poisoned");
         *watcher_lock = Some(new_watcher);
     }
+    state
+        .account
+        .set_workspace_state_dir(new_ws.state_dir().to_path_buf());
 
     spawn_background_reconcile(app, Arc::clone(&new_ws));
 
@@ -1481,7 +1496,10 @@ where
 {
     args.into_iter()
         .skip(1)
-        .filter(|a| !a.as_ref().to_string_lossy().starts_with('-'))
+        .filter(|a| {
+            let s = a.as_ref().to_string_lossy();
+            !s.starts_with('-') && !s.starts_with("quiet://")
+        })
         .map(|a| cwd.join(a.as_ref()).to_string_lossy().into_owned())
         .collect()
 }
@@ -1560,11 +1578,13 @@ async fn save_sync_config(
     config: S3SyncConfig,
 ) -> Result<S3SyncConfig, String> {
     let ws = state.current_workspace();
-    tauri::async_runtime::spawn_blocking(move || {
+    let saved = tauri::async_runtime::spawn_blocking(move || {
         ws.save_sync_config(&config).map_err(|e| e.to_string())
     })
     .await
-    .map_err(|e| e.to_string())?
+    .map_err(|e| e.to_string())??;
+    state.account.notify_sync_config_changed();
+    Ok(saved)
 }
 
 #[tauri::command]
@@ -1572,7 +1592,9 @@ async fn clear_sync_config(state: State<'_, AppState>) -> Result<(), String> {
     let ws = state.current_workspace();
     tauri::async_runtime::spawn_blocking(move || ws.clear_sync_config().map_err(|e| e.to_string()))
         .await
-        .map_err(|e| e.to_string())?
+        .map_err(|e| e.to_string())??;
+    state.account.notify_sync_config_changed();
+    Ok(())
 }
 
 #[tauri::command]
@@ -1610,12 +1632,14 @@ async fn import_sync_pairing(
     device_name: Option<String>,
 ) -> Result<S3SyncConfig, String> {
     let ws = state.current_workspace();
-    tauri::async_runtime::spawn_blocking(move || {
+    let saved = tauri::async_runtime::spawn_blocking(move || {
         ws.import_sync_pairing(&uri, device_name.as_deref(), MediaSyncPolicy::Eager)
             .map_err(|e| e.to_string())
     })
     .await
-    .map_err(|e| e.to_string())?
+    .map_err(|e| e.to_string())??;
+    state.account.notify_sync_config_changed();
+    Ok(saved)
 }
 
 #[tauri::command]
@@ -2091,6 +2115,16 @@ pub fn run() {
         }
     };
 
+    let account_dir = resolve_app_account_dir(Some(workspace.root()));
+    let account = match QuietAccountService::new(account_dir, workspace.state_dir().to_path_buf()) {
+        Ok(svc) => svc,
+        Err(err) => {
+            eprintln!("[quiet] fatal: unable to initialize account service: {err}");
+            return;
+        }
+    };
+    let launch_deep_links = extract_deep_link_args(std::env::args_os());
+
     let mut builder = tauri::Builder::default();
     // Enforce single-instance on desktop so launching Quiet or opening a Markdown file
     // from Explorer/CLI focuses the running window and forwards file paths instead of
@@ -2100,11 +2134,18 @@ pub fn run() {
         && std::env::var_os("QUIET_VERIFY_DIR").is_none()
     {
         builder = builder.plugin(tauri_plugin_single_instance::init(|app, args, cwd| {
+            let deep_links = extract_deep_link_args(args.iter());
+            let has_deep_links = !deep_links.is_empty();
+            if has_deep_links {
+                let state = app.state::<AppState>();
+                dispatch_deep_links(Arc::clone(&state.account), deep_links);
+                bring_main_window_to_front(app);
+            }
             let base = PathBuf::from(&cwd);
             let paths = parse_launch_arg_paths(args, &base);
             if !paths.is_empty() {
                 request_open_paths(app, paths);
-            } else {
+            } else if !has_deep_links {
                 bring_main_window_to_front(app);
             }
         }));
@@ -2121,6 +2162,7 @@ pub fn run() {
             watcher: Mutex::new(None),
             external_watcher: Mutex::new(None),
             pending_open: Mutex::new(launch_arg_paths()),
+            account: Arc::clone(&account),
             updater: Arc::clone(&updater),
             shutdown_flag: Arc::new(AtomicBool::new(false)),
             auto_sync_busy: Arc::new(Mutex::new(())),
@@ -2163,6 +2205,14 @@ pub fn run() {
             }
 
             // Reconcile disk changes off the main thread so cold start stays instant.
+            subscribe_account_events(&handle, &state.account);
+            #[cfg(target_os = "windows")]
+            if let Err(err) = quiet_core::account::register_windows_url_scheme("quiet", "Quiet") {
+                eprintln!("[quiet] failed to register quiet:// URL scheme: {err}");
+            }
+            if !launch_deep_links.is_empty() {
+                dispatch_deep_links(Arc::clone(&state.account), launch_deep_links.clone());
+            }
             spawn_background_reconcile(handle.clone(), ws);
             spawn_background_auto_sync(handle.clone());
             reminders::spawn_reminder_scheduler(handle.clone());
@@ -2294,6 +2344,22 @@ pub fn run() {
             updater_download_update,
             updater_commit_restart,
             updater_take_handoff,
+            account_status,
+            account_connect_server,
+            account_disconnect_server,
+            account_sign_out,
+            account_start_browser_sign_in,
+            account_start_device_sign_in,
+            account_cancel_device_sign_in,
+            account_login_with_recovery_key,
+            account_unlock_with_recovery_key,
+            account_revoke_session,
+            account_refresh_status,
+            account_set_sync_paused,
+            account_set_include_secrets,
+            account_sync_now,
+            account_get_synced_prefs,
+            account_save_local_prefs,
         ])
         .build(tauri::generate_context!())
         .expect("error while building quiet desktop")
@@ -2302,12 +2368,25 @@ pub fn run() {
             // icon arrive as an Apple Event, on cold launch and while running.
             #[cfg(any(target_os = "macos", target_os = "ios"))]
             if let RunEvent::Opened { urls } = &event {
-                let paths = urls
+                let deep_links: Vec<String> = urls
                     .iter()
+                    .filter(|u| u.scheme() == "quiet")
+                    .map(|u| u.to_string())
+                    .collect();
+                if !deep_links.is_empty() {
+                    let state = app_handle.state::<AppState>();
+                    dispatch_deep_links(Arc::clone(&state.account), deep_links);
+                    bring_main_window_to_front(app_handle);
+                }
+                let paths: Vec<String> = urls
+                    .iter()
+                    .filter(|u| u.scheme() != "quiet")
                     .filter_map(|u| u.to_file_path().ok())
                     .map(|p| p.to_string_lossy().into_owned())
                     .collect();
-                request_open_paths(app_handle, paths);
+                if !paths.is_empty() {
+                    request_open_paths(app_handle, paths);
+                }
                 return;
             }
             #[cfg(target_os = "macos")]

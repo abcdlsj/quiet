@@ -10,6 +10,12 @@ struct QuietIOSApp: App {
             RootShellView()
                 .environment(store)
                 .preferredColorScheme(store.settings.theme.colorScheme)
+                .onOpenURL { url in
+                    Task { await store.handleIncomingURL(url) }
+                }
+                .onChange(of: store.portablePrefsSignature) { _, _ in
+                    store.schedulePushLocalAccountPrefs()
+                }
                 .task {
                     // Warm up the single shared Tiptap WKWebView silently on launch
                     // (`docs/DESIGN.md` §2.3) so opening any document takes <20ms.

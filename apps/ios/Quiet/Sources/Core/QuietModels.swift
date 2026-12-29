@@ -441,3 +441,82 @@ struct SyncStatus: Codable, Hashable {
         case recentConflicts = "recent_conflicts"
     }
 }
+
+struct AccountUserInfo: Codable, Hashable {
+    let id: String
+    let email: String
+    let handle: String
+    let displayName: String
+    let plan: String
+    let isOwner: Bool
+    let status: String
+}
+
+struct AccountSessionInfo: Codable, Hashable, Identifiable {
+    let id: String
+    let appId: String
+    let deviceId: String
+    let deviceName: String
+    let platform: String
+    let appVersion: String
+    let createdAt: String
+    let lastSeenAt: String
+    let current: Bool
+}
+
+struct PendingDeviceFlow: Codable, Hashable {
+    let deviceCode: String
+    let userCode: String
+    let verificationUri: String
+    let verificationUriComplete: String
+    let qrSvg: String
+    let expiresIn: Int64
+    let interval: Int64
+    let expiresAt: Int64
+}
+
+struct PendingExternalOAuth: Codable, Hashable {
+    let authorizeUrl: String
+    let state: String
+    let redirectUri: String
+}
+
+struct AccountStatus: Codable, Hashable {
+    let configured: Bool
+    let serverUrl: String
+    let appId: String
+    let namespace: String
+    let signedIn: Bool
+    let vaultUnlocked: Bool
+    let vaultInitialized: Bool
+    let syncPaused: Bool
+    let includeSecrets: Bool
+    let syncing: Bool
+    let pendingSync: Bool
+    let revision: Int64
+    let secondaryRevisions: [String: Int64]
+    let lastSyncAt: String
+    let lastError: String
+    let deviceId: String
+    let deviceName: String
+    let user: AccountUserInfo?
+    let pendingDevice: PendingDeviceFlow?
+    let sessions: [AccountSessionInfo]
+}
+
+struct SyncedTypographyPrefs: Codable, Hashable {
+    let uiFont: String?
+    let contentFont: String?
+    let contentSize: Double?
+    let contentLeading: Double?
+}
+
+struct SyncedQuietPrefs: Codable, Hashable {
+    let theme: String?
+    let feedName: String?
+    let streamLayout: String?
+    let streamHeatmapOpen: Bool?
+    let typography: SyncedTypographyPrefs?
+    let hideMarkdownTitle: Bool?
+    let uploadOriginalImages: Bool?
+}

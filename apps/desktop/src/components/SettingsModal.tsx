@@ -3,7 +3,13 @@ import { Check, ExternalLink, Monitor, Moon, RotateCcw, Sun, X } from "@quiet/ed
 import { api } from "../api";
 import { APP_NAME, APP_VERSION, GITHUB_REPO_LABEL, GITHUB_REPO_URL } from "../appMeta";
 import { openLink } from "../utils/links";
-import type { DefaultMarkdownStatus, PageTreeNode, ThemeMode, UpdateStatus } from "../types";
+import type {
+  AccountStatus,
+  DefaultMarkdownStatus,
+  PageTreeNode,
+  ThemeMode,
+  UpdateStatus,
+} from "../types";
 import {
   CONTENT_FONT_PRESETS,
   CONTENT_LEADING_RANGE,
@@ -51,6 +57,7 @@ import { DEFAULT_LANGUAGE, type LanguagePreference } from "../settings/language"
 import { useT } from "../i18n";
 import { CustomSelect } from "./CustomSelect";
 import { PageTreePicker } from "./PageTreePicker";
+import { AccountSettingsSection } from "./AccountSettingsSection";
 import { SyncSettingsSection } from "./SyncSettingsSection";
 import { ICON, ICON_SM, ICON_STROKE } from "../ui/icons";
 import { MODAL_EXIT_MS } from "../state/motion";
@@ -98,6 +105,10 @@ interface SettingsModalProps {
   updateStatus?: UpdateStatus;
   onCheckForUpdates?: () => void;
   onActivateUpdate?: () => void;
+  accountStatus?: AccountStatus | null;
+  onAccountStatusChange?: (status: AccountStatus) => void;
+  onStorageSynced?: () => void;
+  syncRefreshNonce?: number;
 }
 
 const THEME_OPTIONS: { id: ThemeMode; Icon: typeof Sun }[] = [
@@ -140,10 +151,19 @@ export function SettingsModal({
   updateStatus,
   onCheckForUpdates,
   onActivateUpdate,
+  accountStatus = null,
+  onAccountStatusChange,
+  onStorageSynced,
+  syncRefreshNonce = 0,
 }: SettingsModalProps) {
   const t = useT();
   const presence = usePresence(open, MODAL_EXIT_MS);
   const dialogRef = useRef<HTMLDivElement>(null);
+  const [connectExpanded, setConnectExpanded] = useState(false);
+
+  useEffect(() => {
+    if (!open) setConnectExpanded(false);
+  }, [open]);
 
   useFocusOnOpen(dialogRef, open, presence);
 
@@ -508,7 +528,15 @@ export function SettingsModal({
             </div>
           </section>
 
-          <SyncSettingsSection open={open} />
+          <AccountSettingsSection
+            status={accountStatus}
+            connectExpanded={connectExpanded}
+            onConnectExpandedChange={setConnectExpanded}
+            onStatusChange={(next) => onAccountStatusChange?.(next)}
+            onStorageSynced={onStorageSynced}
+          />
+
+          <SyncSettingsSection open={open} refreshNonce={syncRefreshNonce} />
 
           <section className="settings-section" aria-labelledby="settings-system">
             <h3 id="settings-system" className="settings-section-title">
@@ -584,28 +612,39 @@ export function SettingsModal({
         </div>
 
         <footer className="settings-footer">
-          <button
-            type="button"
-            className="btn-ghost settings-reset"
-            disabled={isDefault}
-            onClick={() => {
-              onChangeTheme("system");
-              onChangeLanguage?.(DEFAULT_LANGUAGE);
-              onChangeTypography({ ...DEFAULT_TYPOGRAPHY });
-              onChangeFeedName(DEFAULT_FEED_NAME);
-              onChangeDateFormat?.(DEFAULT_DATE_FORMAT);
-              onChangeMetadataVisibility?.({ ...DEFAULT_METADATA_VISIBILITY });
-              onChangeTabsEnabled?.(DEFAULT_TABS_ENABLED);
-              onChangeHideMarkdownTitle?.(DEFAULT_HIDE_MARKDOWN_TITLE);
-              onChangeUploadOriginalImages?.(DEFAULT_UPLOAD_ORIGINAL_IMAGES);
-              onChangeShowSubpages?.(DEFAULT_SHOW_SUBPAGES);
-              onChangeShowLinkedReferences?.(DEFAULT_SHOW_LINKED_REFERENCES);
-              onChangeStartupPage?.({ ...DEFAULT_STARTUP_PAGE });
-            }}
-          >
-            <RotateCcw size={ICON_SM} strokeWidth={ICON_STROKE} />
-            <span>{t.settings.resetToDefaults}</span>
-          </button>
+          <div className="settings-footer-left">
+            <button
+              type="button"
+              className="btn-ghost settings-reset"
+              disabled={isDefault}
+              onClick={() => {
+                onChangeTheme("system");
+                onChangeLanguage?.(DEFAULT_LANGUAGE);
+                onChangeTypography({ ...DEFAULT_TYPOGRAPHY });
+                onChangeFeedName(DEFAULT_FEED_NAME);
+                onChangeDateFormat?.(DEFAULT_DATE_FORMAT);
+                onChangeMetadataVisibility?.({ ...DEFAULT_METADATA_VISIBILITY });
+                onChangeTabsEnabled?.(DEFAULT_TABS_ENABLED);
+                onChangeHideMarkdownTitle?.(DEFAULT_HIDE_MARKDOWN_TITLE);
+                onChangeUploadOriginalImages?.(DEFAULT_UPLOAD_ORIGINAL_IMAGES);
+                onChangeShowSubpages?.(DEFAULT_SHOW_SUBPAGES);
+                onChangeShowLinkedReferences?.(DEFAULT_SHOW_LINKED_REFERENCES);
+                onChangeStartupPage?.({ ...DEFAULT_STARTUP_PAGE });
+              }}
+            >
+              <RotateCcw size={ICON_SM} strokeWidth={ICON_STROKE} />
+              <span>{t.settings.resetToDefaults}</span>
+            </button>
+            {!accountStatus?.configured && !connectExpanded && (
+              <button
+                type="button"
+                className="btn-ghost settings-footer-connect"
+                onClick={() => setConnectExpanded(true)}
+              >
+                {t.settings.connectServer}
+              </button>
+            )}
+          </div>
           <span className="settings-footer-hint">{t.settings.footerHint}</span>
         </footer>
       </div>

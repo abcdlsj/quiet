@@ -5,6 +5,8 @@ import { readText, writeText } from "@tauri-apps/plugin-clipboard-manager";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { toOpenableUrl } from "@quiet/editor-canvas";
 import type {
+  AccountPrefsMap,
+  AccountStatus,
   ActivityHeatmap,
   ActivityScope,
   AssetUploadResult,
@@ -453,6 +455,64 @@ export const api = {
 
   onReminderFired(handler: (item: ReminderItem) => void): Promise<UnlistenFn> {
     return listen<ReminderItem>("reminder-fired", (evt) => {
+      handler(evt.payload);
+    });
+  },
+  accountStatus(): Promise<AccountStatus> {
+    return invoke("account_status");
+  },
+  accountConnectServer(serverUrl: string): Promise<AccountStatus> {
+    return invoke("account_connect_server", { serverUrl });
+  },
+  accountDisconnectServer(): Promise<AccountStatus> {
+    return invoke("account_disconnect_server");
+  },
+  accountSignOut(): Promise<AccountStatus> {
+    return invoke("account_sign_out");
+  },
+  accountStartBrowserSignIn(): Promise<string> {
+    return invoke("account_start_browser_sign_in");
+  },
+  accountStartDeviceSignIn(): Promise<import("./types").PendingDeviceFlow> {
+    return invoke("account_start_device_sign_in");
+  },
+  accountCancelDeviceSignIn(): Promise<void> {
+    return invoke("account_cancel_device_sign_in");
+  },
+  accountLoginWithRecoveryKey(handle: string, recoveryKey: string): Promise<AccountStatus> {
+    return invoke("account_login_with_recovery_key", { handle, recoveryKey });
+  },
+  accountUnlockWithRecoveryKey(recoveryKey: string): Promise<AccountStatus> {
+    return invoke("account_unlock_with_recovery_key", { recoveryKey });
+  },
+  accountRevokeSession(sessionId: string): Promise<AccountStatus> {
+    return invoke("account_revoke_session", { sessionId });
+  },
+  accountRefreshStatus(): Promise<AccountStatus> {
+    return invoke("account_refresh_status");
+  },
+  accountSetSyncPaused(paused: boolean): Promise<AccountStatus> {
+    return invoke("account_set_sync_paused", { paused });
+  },
+  accountSetIncludeSecrets(includeSecrets: boolean): Promise<AccountStatus> {
+    return invoke("account_set_include_secrets", { includeSecrets });
+  },
+  accountSyncNow(): Promise<AccountStatus> {
+    return invoke("account_sync_now");
+  },
+  accountGetSyncedPrefs(): Promise<AccountPrefsMap> {
+    return invoke("account_get_synced_prefs");
+  },
+  accountSaveLocalPrefs(patch: AccountPrefsMap): Promise<AccountPrefsMap> {
+    return invoke("account_save_local_prefs", { patch });
+  },
+  onAccountStatusChanged(handler: (status: AccountStatus) => void): Promise<UnlistenFn> {
+    return listen<AccountStatus>("account-status-changed", (evt) => {
+      handler(evt.payload);
+    });
+  },
+  onAccountPrefsUpdated(handler: (prefs: AccountPrefsMap) => void): Promise<UnlistenFn> {
+    return listen<AccountPrefsMap>("account-prefs-updated", (evt) => {
       handler(evt.payload);
     });
   },

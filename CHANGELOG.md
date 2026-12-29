@@ -7,6 +7,14 @@ matching the tag and uses it both as the GitHub Release body and as the in-app u
 (`latest.json` → `notes`). Keep the first ~500 characters user-facing and self-contained — that is
 what the update prompt shows.
 
+## [0.8.14] - 2026-12-29
+
+Quiet 0.8.14 adds optional Songjian ID account support with zero-hardcode pure-local defaults. You can connect any self-hosted server via `quiet://` deep links or Settings, sign in with browser OAuth, device flow, or a recovery key, and keep encrypted editor preferences and S3/R2 storage configs synced across Desktop and iOS.
+
+### Added
+- **Songjian ID integration:** Optional encrypted sync for portable UI/editor preferences (`quiet/default`) and S3/R2 storage configs (`storage/default`, preserving sibling app profiles) on Desktop and iOS.
+- **Scheme 2 pure-local setup:** Local-only by default with no built-in server URLs; connect or disconnect via `quiet://account/connect` or the monochrome Account settings section.
+
 ## [0.8.13] - 2026-12-26
 
 Quiet 0.8.13 fixes stale background reloads that could undo your latest changes: sync settings, favorites, moves, new pages and page width no longer revert right after you edit them. iOS sync keeps its spinner steady between queued passes, the update progress bar no longer jumps back to 0%, and desktop pages can now wrap text around images.

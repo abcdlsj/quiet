@@ -4,6 +4,7 @@ members = [
     "crates/core",
     "crates/cli",
     "crates/ffi-ios",
+    "crates/id-client",
     "apps/desktop/src-tauri",
 ]
 

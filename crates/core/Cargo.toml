@@ -13,6 +13,7 @@ diffy.workspace = true
 dirs.workspace = true
 getrandom.workspace = true
 hmac.workspace = true
+id-client = { path = "../id-client" }
 notify.workspace = true
 percent-encoding.workspace = true
 pinyin.workspace = true

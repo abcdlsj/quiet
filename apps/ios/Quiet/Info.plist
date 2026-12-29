@@ -59,5 +59,16 @@
 	<string>Quiet inserts selected photos directly into your local Markdown workspace assets.</string>
 	<key>NSCameraUsageDescription</key>
 	<string>Quiet uses the camera to scan a sync pairing QR code from Quiet Desktop.</string>
+	<key>CFBundleURLTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleURLName</key>
+			<string>app.quiet.ios</string>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>quiet</string>
+			</array>
+		</dict>
+	</array>
 </dict>
 </plist>

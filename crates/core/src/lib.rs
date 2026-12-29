@@ -4,6 +4,7 @@
 //! This crate is UI-agnostic and shared across the `quiet` CLI, the Tauri desktop
 //! host, and future FFI bindings.
 
+pub mod account;
 pub mod activity;
 pub mod check;
 pub mod error;
