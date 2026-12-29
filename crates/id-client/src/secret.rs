@@ -1,7 +1,9 @@
 use std::collections::BTreeMap;
 use std::fs;
+#[cfg(unix)]
 use std::io::Write;
 use std::path::{Path, PathBuf};
+#[cfg(target_os = "macos")]
 use std::process::{Command, Stdio};
 use std::sync::Mutex;
 
@@ -101,6 +103,7 @@ fn env_disables_keychain(app_id: &str) -> bool {
 /// Stores secrets in macOS Keychain when available (never touching it if unavailable
 /// or disabled), and otherwise falls back to a `0600` JSON file `.id-secrets.json`.
 pub struct HybridSecretStore {
+    #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
     service: String,
     fallback_path: PathBuf,
     use_keychain: bool,

@@ -43,7 +43,9 @@ use quiet_core::{
 use serde::Serialize;
 use tauri::http::{header, Response, StatusCode};
 use tauri::ipc::{InvokeBody, Request};
-use tauri::{AppHandle, Emitter, Manager, RunEvent, State, WindowEvent};
+#[cfg(target_os = "macos")]
+use tauri::RunEvent;
+use tauri::{AppHandle, Emitter, Manager, State, WindowEvent};
 use tauri_plugin_clipboard_manager::ClipboardExt;
 
 struct AppState {
@@ -2207,9 +2209,7 @@ pub fn run() {
             // Reconcile disk changes off the main thread so cold start stays instant.
             subscribe_account_events(&handle, &state.account);
             #[cfg(target_os = "windows")]
-            if let Err(err) = quiet_core::account::register_windows_url_scheme("quiet", "Quiet") {
-                eprintln!("[quiet] failed to register quiet:// URL scheme: {err}");
-            }
+            quiet_core::account::register_windows_url_scheme("quiet", "Quiet");
             if !launch_deep_links.is_empty() {
                 dispatch_deep_links(Arc::clone(&state.account), launch_deep_links.clone());
             }
