@@ -14,6 +14,10 @@ Quiet 0.8.14 adds optional Songjian ID account support with zero-hardcode pure-l
 ### Added
 - **Songjian ID integration:** Optional encrypted sync for portable UI/editor preferences (`quiet/default`) and S3/R2 storage configs (`storage/default`, preserving sibling app profiles) on Desktop and iOS.
 - **Scheme 2 pure-local setup:** Local-only by default with no built-in server URLs; connect or disconnect via `quiet://account/connect` or the monochrome Account settings section.
+- **Markdown note links (iOS):** copy and paste links to Pages and Thread entries, insert a link from search or recent notes, and continue a Thread entry in a new draft. Following a link preserves the source note and restores its scroll position on return; note IDs resolve across moves and sync, contextual backlinks are deduplicated, and desktop navigation stays compatible.
+
+### Fixed
+- **iOS search:** returning from a note keeps the active results list, filter and scroll position, refreshes on library changes, and lets you dismiss the keyboard with Search, a toolbar button, or a scroll.
 
 ## [0.8.13] - 2026-12-26
 
