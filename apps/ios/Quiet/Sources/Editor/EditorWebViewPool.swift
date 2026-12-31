@@ -352,7 +352,9 @@ final class EditorWebViewPool: NSObject, WKScriptMessageHandler, WKNavigationDel
             "title": detail.record.title,
             "markdown": detail.bodyMarkdown,
             "tags": detail.record.tags,
-            "createdLabel": QuietFormatting.shortDate(detail.record.createdMs),
+            "createdLabel": detail.record.kind == .stream
+                ? QuietFormatting.timestamp(detail.record.createdMs)
+                : QuietFormatting.shortDate(detail.record.createdMs),
             "charCount": detail.record.charCount,
             "readOnly": readOnly,
             "scrollTop": scrollTop,

@@ -2352,7 +2352,6 @@ kbd {
 }
 
 .stream-entry-body {
-  white-space: pre-wrap;
   overflow-wrap: break-word;
   font-family: var(--font-content);
   font-size: var(--content-size);
@@ -2366,8 +2365,10 @@ kbd {
 }
 
 .stream-entry-body--faded {
-  mask-image: linear-gradient(to bottom, #000 68%, transparent 100%);
-  -webkit-mask-image: linear-gradient(to bottom, #000 68%, transparent 100%);
+  max-height: calc(var(--content-size) * var(--content-leading) * 8.6);
+  overflow: hidden;
+  mask-image: linear-gradient(to bottom, #000 72%, transparent 100%);
+  -webkit-mask-image: linear-gradient(to bottom, #000 72%, transparent 100%);
 }
 
 .stream-entry-media {
@@ -4292,19 +4293,22 @@ button.doc-crumb:hover:not(:disabled) {
 }
 
 .note-card-body {
+  position: relative;
   margin: 0;
   font-family: var(--font-content);
   font-size: 13.5px;
   line-height: 21px;
   color: var(--ink-primary);
-  white-space: pre-line;
   overflow-wrap: break-word;
   line-break: strict;
   text-autospace: normal;
-  display: -webkit-box;
-  -webkit-line-clamp: 9;
-  -webkit-box-orient: vertical;
+  max-height: 196px;
   overflow: hidden;
+}
+
+.note-card-body--overflow {
+  -webkit-mask-image: linear-gradient(180deg, #000 72%, rgba(0, 0, 0, 0) 100%);
+  mask-image: linear-gradient(180deg, #000 72%, rgba(0, 0, 0, 0) 100%);
 }
 
 .note-card-tags {

@@ -102,7 +102,12 @@ struct SettingsSheetView: View {
                         ForEach(Self.typographyPreviewLines, id: \.self) { line in
                             Text(line)
                                 .font(settings.contentFont.swiftUIFont(size: CGFloat(settings.contentSize)))
-                                .lineSpacing(max(2, CGFloat(settings.contentSize) * CGFloat(settings.contentLeading - 1.25)))
+                                .lineSpacing(
+                                    settings.contentFont.lineSpacing(
+                                        forSize: CGFloat(settings.contentSize),
+                                        leading: settings.contentLeading
+                                    )
+                                )
                                 .foregroundStyle(QuietPalette.inkPrimary)
                         }
                     }

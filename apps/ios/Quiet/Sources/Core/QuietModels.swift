@@ -14,6 +14,7 @@ struct DocumentRecord: Codable, Identifiable, Hashable {
     let sortOrder: Int64
     let title: String
     let excerpt: String
+    let previewMarkdown: String
     let isTruncated: Bool
     let charCount: Int
     let tags: [String]
@@ -32,6 +33,7 @@ struct DocumentRecord: Codable, Identifiable, Hashable {
         case sortOrder = "sort_order"
         case title
         case excerpt
+        case previewMarkdown = "preview_markdown"
         case isTruncated = "is_truncated"
         case charCount = "char_count"
         case tags
@@ -41,6 +43,31 @@ struct DocumentRecord: Codable, Identifiable, Hashable {
         case createdMs = "created_ms"
         case updatedMs = "updated_ms"
         case images
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decode(String.self, forKey: .id)
+        relPath = try c.decode(String.self, forKey: .relPath)
+        kind = try c.decode(DocumentKind.self, forKey: .kind)
+        parentId = try c.decodeIfPresent(String.self, forKey: .parentId)
+        sortOrder = try c.decode(Int64.self, forKey: .sortOrder)
+        title = try c.decode(String.self, forKey: .title)
+        excerpt = try c.decode(String.self, forKey: .excerpt)
+        previewMarkdown = try c.decodeIfPresent(String.self, forKey: .previewMarkdown) ?? ""
+        isTruncated = try c.decode(Bool.self, forKey: .isTruncated)
+        charCount = try c.decode(Int.self, forKey: .charCount)
+        tags = try c.decode([String].self, forKey: .tags)
+        agentProcessed = try c.decode(Bool.self, forKey: .agentProcessed)
+        metaJson = try c.decode(String.self, forKey: .metaJson)
+        contentHash = try c.decode(String.self, forKey: .contentHash)
+        createdMs = try c.decode(Int64.self, forKey: .createdMs)
+        updatedMs = try c.decode(Int64.self, forKey: .updatedMs)
+        images = try c.decode([String].self, forKey: .images)
+    }
+
+    var effectivePreviewMarkdown: String {
+        previewMarkdown.isEmpty ? excerpt : previewMarkdown
     }
 
     var monthKey: String {
@@ -79,6 +106,7 @@ struct PageTreeNode: Codable, Identifiable, Hashable {
     let relPath: String
     let title: String
     let excerpt: String
+    let previewMarkdown: String
     let sortOrder: Int64
     let charCount: Int
     let totalCharCount: Int
@@ -90,11 +118,50 @@ struct PageTreeNode: Codable, Identifiable, Hashable {
         case relPath = "rel_path"
         case title
         case excerpt
+        case previewMarkdown = "preview_markdown"
         case sortOrder = "sort_order"
         case charCount = "char_count"
         case totalCharCount = "total_char_count"
         case images
         case children
+    }
+
+    init(
+        id: String,
+        relPath: String,
+        title: String,
+        excerpt: String,
+        previewMarkdown: String = "",
+        sortOrder: Int64,
+        charCount: Int,
+        totalCharCount: Int,
+        images: [String],
+        children: [PageTreeNode]
+    ) {
+        self.id = id
+        self.relPath = relPath
+        self.title = title
+        self.excerpt = excerpt
+        self.previewMarkdown = previewMarkdown
+        self.sortOrder = sortOrder
+        self.charCount = charCount
+        self.totalCharCount = totalCharCount
+        self.images = images
+        self.children = children
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decode(String.self, forKey: .id)
+        relPath = try c.decode(String.self, forKey: .relPath)
+        title = try c.decode(String.self, forKey: .title)
+        excerpt = try c.decode(String.self, forKey: .excerpt)
+        previewMarkdown = try c.decodeIfPresent(String.self, forKey: .previewMarkdown) ?? ""
+        sortOrder = try c.decode(Int64.self, forKey: .sortOrder)
+        charCount = try c.decode(Int.self, forKey: .charCount)
+        totalCharCount = try c.decode(Int.self, forKey: .totalCharCount)
+        images = try c.decode([String].self, forKey: .images)
+        children = try c.decode([PageTreeNode].self, forKey: .children)
     }
 
     var displayTitle: String {

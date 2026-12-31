@@ -1,6 +1,7 @@
 export { insertNoteLink } from "./noteLink";
 export { noteLinkId } from "./links";
 export { EditorCanvas } from "./EditorCanvas";
+export { MarkdownPreview, type MarkdownPreviewProps } from "./MarkdownPreview";
 export {
   AttachmentExtension,
   formatByteSize,

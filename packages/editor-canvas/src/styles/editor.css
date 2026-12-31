@@ -2129,3 +2129,119 @@
   user-select: none;
   pointer-events: none;
 }
+
+/* Lightweight read-only Markdown preview (View layer matching EditorCanvas). */
+.quiet-preview-root .quiet-prosemirror > :last-child {
+  margin-bottom: 0;
+}
+
+.quiet-preview-root .quiet-prosemirror ul[data-type="taskList"] li > label input[type="checkbox"] {
+  pointer-events: none;
+  cursor: default;
+}
+
+.quiet-preview-root .quiet-mention-date {
+  cursor: default;
+}
+
+.quiet-preview-root .quiet-toggle-btn {
+  pointer-events: none;
+  cursor: default;
+}
+
+.quiet-preview-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0 0 var(--paragraph-gap);
+  padding: 2px 8px;
+  border-radius: var(--radius-item);
+  background: var(--bg-sidebar);
+  box-shadow: inset 0 0 0 1px var(--hairline-subtle);
+  font-family: var(--font-ui);
+  font-size: var(--text-meta);
+  line-height: var(--leading-meta);
+  color: var(--ink-secondary);
+}
+
+.quiet-preview-math {
+  font-size: 0.85em;
+}
+
+/* Compact preview density for card grid previews. */
+.quiet-preview-root--compact {
+  --content-size: 13.5px;
+  --content-leading: 1.56;
+  --paragraph-gap: 6px;
+  --text-h1: 1.24em;
+  --text-h2: 1.14em;
+  --text-h3: 1.04em;
+}
+
+.quiet-preview-root--compact .quiet-prosemirror h1,
+.quiet-preview-root--compact .quiet-prosemirror h2,
+.quiet-preview-root--compact .quiet-prosemirror h3,
+.quiet-preview-root--compact .quiet-prosemirror h4 {
+  margin: 0.65em 0 0.2em;
+}
+
+.quiet-preview-root--compact .quiet-prosemirror > :first-child {
+  margin-top: 0;
+}
+
+.quiet-preview-root--compact .quiet-prosemirror code {
+  padding: 0.08em 0.32em;
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
+}
+
+.quiet-preview-root--compact .quiet-prosemirror mark {
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
+}
+
+.quiet-preview-root--compact .quiet-prosemirror pre {
+  padding: 8px 10px;
+  font-size: 0.82em;
+  line-height: 1.48;
+  overflow: hidden;
+  max-height: 6.4em;
+}
+
+.quiet-preview-root--compact .quiet-prosemirror pre code {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.quiet-preview-root--compact .quiet-prosemirror .quiet-callout {
+  padding: 6px 10px;
+}
+
+.quiet-preview-root--compact .quiet-callout-title {
+  font-size: var(--text-meta);
+  margin-bottom: 2px;
+}
+
+.quiet-preview-root--compact .quiet-prosemirror ul[data-type="taskList"] li > label input[type="checkbox"] {
+  width: 14px;
+  height: 14px;
+}
+
+.quiet-preview-root--compact .quiet-prosemirror ul[data-type="taskList"] li > label input[type="checkbox"]:checked::after {
+  width: 7px;
+  height: 3.5px;
+}
+
+.quiet-preview-root--compact .quiet-prosemirror blockquote {
+  padding-left: 10px;
+  border-left-width: 2.5px;
+}
+
+.quiet-preview-root--compact .quiet-prosemirror ul,
+.quiet-preview-root--compact .quiet-prosemirror ol {
+  padding-left: 1.35em;
+}
+
+.quiet-preview-root--compact .quiet-prosemirror li {
+  margin-bottom: 0.15em;
+}

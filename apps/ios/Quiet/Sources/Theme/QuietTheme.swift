@@ -38,9 +38,14 @@ enum QuietPalette {
     // so the white iOS switch thumb always keeps crisp contrast.
     static let toggleOn = dynamic(light: 0x37352F, dark: 0x4A865F)
 
-    // Search match highlight
+    // Search match & text highlight tokens (matches tokens.css)
     static let highlightBg = dynamic(light: 0xFEF3C7, dark: 0xD9730D, alphaLight: 1.0, alphaDark: 0.28)
     static let highlightInk = dynamic(light: 0x37352F, dark: 0xF3E8D8)
+
+    // Markdown block & inline preview tokens (matches tokens.css / editor.css)
+    static let quoteBar = dynamic(light: 0x37352F, dark: 0x9B9A97)
+    static let inlineCodeBg = dynamic(light: 0xF1F1EF, dark: 0x2A2A28)
+    static let inlineCodeCardBg = dynamic(light: 0xEAEAE7, dark: 0x2B2B29)
 
     // Destructive accent (matches --callout-caution-ink)
     static let danger = dynamic(light: 0xC4322B, dark: 0xEC6A62)
@@ -91,6 +96,119 @@ enum QuietBadgeColor: String, CaseIterable {
         }
         let palette: [QuietBadgeColor] = [.gray, .blue, .green, .amber, .purple, .rose]
         return palette[Int(hash % UInt32(palette.count))]
+    }
+}
+
+/// Inline highlight wash palette matching `--highlight-*-bg` / `--highlight-*-ink` in `tokens.css`.
+enum QuietHighlightColor: String {
+    case yellow
+    case amber
+    case green
+    case blue
+    case purple
+    case rose
+
+    init(name: String?) {
+        switch name?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() {
+        case "amber", "orange": self = .amber
+        case "green": self = .green
+        case "blue": self = .blue
+        case "purple": self = .purple
+        case "rose", "pink", "red": self = .rose
+        default: self = .yellow
+        }
+    }
+
+    var background: Color {
+        switch self {
+        case .yellow: return QuietPalette.highlightBg
+        case .amber: return QuietPalette.dynamic(light: 0xFAEBDD, dark: 0xE59A4C, alphaLight: 1.0, alphaDark: 0.30)
+        case .green: return QuietPalette.dynamic(light: 0xE2F1E6, dark: 0x448361, alphaLight: 1.0, alphaDark: 0.30)
+        case .blue: return QuietPalette.dynamic(light: 0xE1F0F8, dark: 0x337EA9, alphaLight: 1.0, alphaDark: 0.32)
+        case .purple: return QuietPalette.dynamic(light: 0xF0E9F7, dark: 0x9065B0, alphaLight: 1.0, alphaDark: 0.32)
+        case .rose: return QuietPalette.dynamic(light: 0xFAE6EF, dark: 0xC14C8A, alphaLight: 1.0, alphaDark: 0.30)
+        }
+    }
+
+    var foreground: Color {
+        switch self {
+        case .yellow: return QuietPalette.highlightInk
+        case .amber: return QuietPalette.dynamic(light: 0x37352F, dark: 0xF4E4D1)
+        case .green: return QuietPalette.dynamic(light: 0x37352F, dark: 0xD9EEE1)
+        case .blue: return QuietPalette.dynamic(light: 0x37352F, dark: 0xD8ECF7)
+        case .purple: return QuietPalette.dynamic(light: 0x37352F, dark: 0xEBDEF5)
+        case .rose: return QuietPalette.dynamic(light: 0x37352F, dark: 0xF5DCE8)
+        }
+    }
+}
+
+/// GitHub-style callout palette matching `--callout-*` in `tokens.css` & `editor.css`.
+enum QuietCalloutKind: String {
+    case note
+    case tip
+    case important
+    case warning
+    case caution
+
+    init?(marker: String) {
+        switch marker.trimmingCharacters(in: .whitespacesAndNewlines).uppercased() {
+        case "NOTE": self = .note
+        case "TIP": self = .tip
+        case "IMPORTANT": self = .important
+        case "WARNING": self = .warning
+        case "CAUTION": self = .caution
+        default: return nil
+        }
+    }
+
+    var label: String {
+        switch self {
+        case .note: return "Note"
+        case .tip: return "Tip"
+        case .important: return "Important"
+        case .warning: return "Warning"
+        case .caution: return "Caution"
+        }
+    }
+
+    var systemImage: String {
+        switch self {
+        case .note: return "info.circle"
+        case .tip: return "lightbulb"
+        case .important: return "exclamationmark.bubble"
+        case .warning: return "exclamationmark.triangle"
+        case .caution: return "flame"
+        }
+    }
+
+    var ink: Color {
+        switch self {
+        case .note: return QuietPalette.dynamic(light: 0x1F6FBF, dark: 0x5AA7EF)
+        case .tip: return QuietPalette.dynamic(light: 0x2F7D4F, dark: 0x6AB089)
+        case .important: return QuietPalette.dynamic(light: 0x7C4DBB, dark: 0xB088CC)
+        case .warning: return QuietPalette.dynamic(light: 0xB25B00, dark: 0xE59A4C)
+        case .caution: return QuietPalette.dynamic(light: 0xC4322B, dark: 0xEC6A62)
+        }
+    }
+
+    var bar: Color {
+        switch self {
+        case .note: return QuietPalette.dynamic(light: 0x2383E2, dark: 0x3B8FE0)
+        case .tip: return QuietPalette.dynamic(light: 0x448361, dark: 0x4F9A6F)
+        case .important: return QuietPalette.dynamic(light: 0x9065B0, dark: 0x9B6FC0)
+        case .warning: return QuietPalette.dynamic(light: 0xD9730D, dark: 0xD9822B)
+        case .caution: return QuietPalette.dynamic(light: 0xD44C47, dark: 0xDF5B52)
+        }
+    }
+
+    var background: Color {
+        switch self {
+        case .note: return QuietPalette.dynamic(light: 0x2383E2, dark: 0x3B8FE0, alphaLight: 0.07, alphaDark: 0.12)
+        case .tip: return QuietPalette.dynamic(light: 0x448361, dark: 0x4F9A6F, alphaLight: 0.08, alphaDark: 0.12)
+        case .important: return QuietPalette.dynamic(light: 0x9065B0, dark: 0x9B6FC0, alphaLight: 0.08, alphaDark: 0.13)
+        case .warning: return QuietPalette.dynamic(light: 0xD9730D, dark: 0xD9822B, alphaLight: 0.08, alphaDark: 0.12)
+        case .caution: return QuietPalette.dynamic(light: 0xD44C47, dark: 0xDF5B52, alphaLight: 0.08, alphaDark: 0.13)
+        }
     }
 }
 

@@ -96,19 +96,21 @@ private struct ThreadGridCard: View {
             }
 
             if !record.title.isEmpty {
+                let cardTitleSize = max(14, min(16, CGFloat(store.settings.contentSize) * 0.94))
                 Text(record.title)
-                    .font(.system(size: 14.5, weight: .semibold))
+                    .font(store.settings.contentFont.swiftUIFont(size: cardTitleSize, weight: .semibold))
                     .foregroundStyle(QuietPalette.inkPrimary)
                     .lineLimit(2)
+                    .multilineTextAlignment(.leading)
             }
 
-            if !record.excerpt.isEmpty {
-                Text(record.excerpt)
-                    .font(store.settings.contentFont.swiftUIFont(size: 13.5))
-                    .lineSpacing(4)
-                    .foregroundStyle(QuietPalette.inkPrimary)
-                    .lineLimit(6)
-                    .multilineTextAlignment(.leading)
+            if !record.effectivePreviewMarkdown.isEmpty {
+                QuietMarkdownPreviewView(
+                    markdown: record.effectivePreviewMarkdown,
+                    style: .card,
+                    hideLeadingHeading: store.settings.hideMarkdownTitle && !record.title.isEmpty,
+                    isTruncated: false
+                )
             }
 
             if !record.tags.isEmpty {

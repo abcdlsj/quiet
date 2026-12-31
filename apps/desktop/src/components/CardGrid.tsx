@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import { useVirtualizer } from "@tanstack/react-virtual";
+import { MarkdownPreview } from "@quiet/editor-canvas";
 import { useElementWidth } from "../state/useElementWidth";
 import { CARD_GAP, cardWidthFor, computeLanes, estimateCardHeight } from "../utils/masonry";
 import { badgeColorForTag } from "../utils/format";
@@ -9,6 +10,8 @@ export interface CardItem {
   id: string;
   title: string;
   excerpt: string;
+  previewMarkdown?: string;
+  hideLeadingHeading?: boolean;
   tags: string[];
   /** Preview image URLs (canonical `assets/...` or `http(s)://`). */
   images?: string[];
@@ -153,7 +156,24 @@ export function CardGrid({ items, scrollRef, onOpen, onEndReached, ariaLabel, em
                 </div>
               )}
               {item.title && <h3 className="note-card-title">{item.title}</h3>}
-              {item.excerpt && <p className="note-card-body">{item.excerpt}</p>}
+              {(item.previewMarkdown || item.excerpt) && (
+                <div
+                  className="note-card-body"
+                  ref={(el) => {
+                    if (!el) return;
+                    el.classList.toggle(
+                      "note-card-body--overflow",
+                      el.scrollHeight > el.clientHeight + 2
+                    );
+                  }}
+                >
+                  <MarkdownPreview
+                    markdown={item.previewMarkdown || item.excerpt}
+                    hideLeadingHeading={item.hideLeadingHeading ?? Boolean(item.title)}
+                    compact
+                  />
+                </div>
+              )}
               {item.tags.length > 0 && (
                 <div className="note-card-tags">
                   {item.tags.map((tag) => (

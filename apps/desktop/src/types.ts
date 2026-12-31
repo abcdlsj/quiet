@@ -8,6 +8,7 @@ export interface DocumentRecord {
   sort_order: number;
   title: string;
   excerpt: string;
+  preview_markdown?: string;
   is_truncated: boolean;
   char_count: number;
   tags: string[];
@@ -31,6 +32,7 @@ export interface PageTreeNode {
   rel_path: string;
   title: string;
   excerpt: string;
+  preview_markdown?: string;
   sort_order: number;
   char_count: number;
   total_char_count: number;

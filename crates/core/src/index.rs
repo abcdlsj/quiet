@@ -11,7 +11,7 @@ use crate::model::{
     ReminderItem, ReviewMode, SearchResult, StreamListOptions, StreamListResult, ViewQuerySpec,
 };
 
-const SCHEMA_VERSION: &str = "4";
+const SCHEMA_VERSION: &str = "5";
 
 /// Input row for inserting/updating a document inside SQLite.
 #[derive(Debug, Clone)]
@@ -123,6 +123,7 @@ impl IndexDb {
                 sort_order    INTEGER NOT NULL DEFAULT 0,
                 title         TEXT NOT NULL DEFAULT '',
                 excerpt       TEXT NOT NULL DEFAULT '',
+                preview_markdown TEXT NOT NULL DEFAULT '',
                 is_truncated  INTEGER NOT NULL DEFAULT 0,
                 char_count    INTEGER NOT NULL DEFAULT 0,
                 tags_json     TEXT NOT NULL DEFAULT '[]',
@@ -212,8 +213,9 @@ impl IndexDb {
                 "INSERT INTO documents (
                     id, rel_path, kind, parent_id, sort_order, title, excerpt,
                     is_truncated, char_count, tags_json, agent_processed,
-                    meta_json, content_hash, created_ms, updated_ms, images_json
-                ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16)",
+                    meta_json, content_hash, created_ms, updated_ms, images_json,
+                    preview_markdown
+                ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17)",
             )?;
             let mut fts_stmt = tx.prepare(
                 "INSERT INTO documents_fts (doc_id, title, body_plain, tags_text)
@@ -253,6 +255,7 @@ impl IndexDb {
                     r.created_ms,
                     r.updated_ms,
                     images_json,
+                    r.preview_markdown,
                 ])?;
 
                 fts_stmt.execute(params![r.id, r.title, item.body_plain, item.tags_text])?;
@@ -323,8 +326,9 @@ impl IndexDb {
             "INSERT INTO documents (
                 id, rel_path, kind, parent_id, sort_order, title, excerpt,
                 is_truncated, char_count, tags_json, agent_processed,
-                meta_json, content_hash, created_ms, updated_ms, images_json
-            ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16)",
+                meta_json, content_hash, created_ms, updated_ms, images_json,
+                preview_markdown
+            ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17)",
             params![
                 r.id,
                 r.rel_path,
@@ -342,6 +346,7 @@ impl IndexDb {
                 r.created_ms,
                 r.updated_ms,
                 images_json,
+                r.preview_markdown,
             ],
         )?;
 
@@ -442,7 +447,7 @@ impl IndexDb {
             .query_row(
                 "SELECT id, rel_path, kind, parent_id, sort_order, title, excerpt,
                         is_truncated, char_count, tags_json, agent_processed,
-                        meta_json, content_hash, created_ms, updated_ms, images_json
+                        meta_json, content_hash, created_ms, updated_ms, images_json, preview_markdown
                  FROM documents
                  WHERE id = ?1",
                 params![id],
@@ -457,7 +462,7 @@ impl IndexDb {
             .query_row(
                 "SELECT id, rel_path, kind, parent_id, sort_order, title, excerpt,
                         is_truncated, char_count, tags_json, agent_processed,
-                        meta_json, content_hash, created_ms, updated_ms, images_json
+                        meta_json, content_hash, created_ms, updated_ms, images_json, preview_markdown
                  FROM documents
                  WHERE rel_path = ?1",
                 params![rel_path],
@@ -508,7 +513,7 @@ impl IndexDb {
         let list_sql = format!(
             "SELECT id, rel_path, kind, parent_id, sort_order, title, excerpt,
                     is_truncated, char_count, tags_json, agent_processed,
-                    meta_json, content_hash, created_ms, updated_ms, images_json
+                    meta_json, content_hash, created_ms, updated_ms, images_json, preview_markdown
              FROM documents
              WHERE {where_sql}
              ORDER BY created_ms DESC, id DESC
@@ -569,7 +574,7 @@ impl IndexDb {
                 let mut stmt = self.conn.prepare(
                     "SELECT id, rel_path, kind, parent_id, sort_order, title, excerpt,
                             is_truncated, char_count, tags_json, agent_processed,
-                            meta_json, content_hash, created_ms, updated_ms, images_json
+                            meta_json, content_hash, created_ms, updated_ms, images_json, preview_markdown
                      FROM documents
                      WHERE kind = 'stream'
                      ORDER BY RANDOM()
@@ -585,7 +590,7 @@ impl IndexDb {
                 let mut stmt = self.conn.prepare(
                     "SELECT id, rel_path, kind, parent_id, sort_order, title, excerpt,
                             is_truncated, char_count, tags_json, agent_processed,
-                            meta_json, content_hash, created_ms, updated_ms, images_json
+                            meta_json, content_hash, created_ms, updated_ms, images_json, preview_markdown
                      FROM documents
                      WHERE kind = 'stream'
                        AND strftime('%m-%d', created_ms / 1000, 'unixepoch') = ?1
@@ -601,7 +606,7 @@ impl IndexDb {
                     let mut fallback = self.conn.prepare(
                         "SELECT id, rel_path, kind, parent_id, sort_order, title, excerpt,
                                 is_truncated, char_count, tags_json, agent_processed,
-                                meta_json, content_hash, created_ms, updated_ms, images_json
+                                meta_json, content_hash, created_ms, updated_ms, images_json, preview_markdown
                          FROM documents
                          WHERE kind = 'stream'
                            AND strftime('%m', created_ms / 1000, 'unixepoch') = ?1
@@ -627,7 +632,7 @@ impl IndexDb {
             let mut stmt = self.conn.prepare(
                 "SELECT id, rel_path, kind, parent_id, sort_order, title, excerpt,
                         is_truncated, char_count, tags_json, agent_processed,
-                        meta_json, content_hash, created_ms, updated_ms, images_json
+                        meta_json, content_hash, created_ms, updated_ms, images_json, preview_markdown
                  FROM documents
                  WHERE kind = 'stream' AND agent_processed = 0 AND created_ms >= ?1
                  ORDER BY created_ms DESC
@@ -640,7 +645,7 @@ impl IndexDb {
             let mut stmt = self.conn.prepare(
                 "SELECT id, rel_path, kind, parent_id, sort_order, title, excerpt,
                         is_truncated, char_count, tags_json, agent_processed,
-                        meta_json, content_hash, created_ms, updated_ms, images_json
+                        meta_json, content_hash, created_ms, updated_ms, images_json, preview_markdown
                  FROM documents
                  WHERE kind = 'stream' AND agent_processed = 0
                  ORDER BY created_ms DESC
@@ -663,7 +668,7 @@ impl IndexDb {
             let mut stmt = self.conn.prepare(
                 "SELECT id, rel_path, kind, parent_id, sort_order, title, excerpt,
                         is_truncated, char_count, tags_json, agent_processed,
-                        meta_json, content_hash, created_ms, updated_ms, images_json
+                        meta_json, content_hash, created_ms, updated_ms, images_json, preview_markdown
                  FROM documents
                  WHERE kind = 'page' AND parent_id = ?1
                  ORDER BY sort_order ASC, LOWER(title) ASC, rel_path ASC",
@@ -674,7 +679,7 @@ impl IndexDb {
             let mut stmt = self.conn.prepare(
                 "SELECT id, rel_path, kind, parent_id, sort_order, title, excerpt,
                         is_truncated, char_count, tags_json, agent_processed,
-                        meta_json, content_hash, created_ms, updated_ms, images_json
+                        meta_json, content_hash, created_ms, updated_ms, images_json, preview_markdown
                  FROM documents
                  WHERE kind = 'page'
                  ORDER BY sort_order ASC, LOWER(title) ASC, rel_path ASC",
@@ -711,7 +716,7 @@ impl IndexDb {
         let mut stmt = self.conn.prepare(
             "SELECT id, rel_path, kind, parent_id, sort_order, title, excerpt,
                     is_truncated, char_count, tags_json, agent_processed,
-                    meta_json, content_hash, created_ms, updated_ms, images_json
+                    meta_json, content_hash, created_ms, updated_ms, images_json, preview_markdown
              FROM documents
              WHERE kind = 'page'
              ORDER BY sort_order ASC, LOWER(title) ASC, rel_path ASC",
@@ -988,7 +993,7 @@ impl IndexDb {
         let sql = format!(
             "SELECT id, rel_path, kind, parent_id, sort_order, title, excerpt,
                     is_truncated, char_count, tags_json, agent_processed,
-                    meta_json, content_hash, created_ms, updated_ms, images_json
+                    meta_json, content_hash, created_ms, updated_ms, images_json, preview_markdown
              FROM documents
              {where_clause}
              {order_clause}
@@ -1121,6 +1126,7 @@ fn row_to_document(row: &rusqlite::Row<'_>) -> rusqlite::Result<DocumentRecord> 
     let tags: Vec<String> = serde_json::from_str(&tags_json).unwrap_or_default();
     let images_json: String = row.get(15)?;
     let images: Vec<String> = serde_json::from_str(&images_json).unwrap_or_default();
+    let preview_markdown: String = row.get(16)?;
     Ok(DocumentRecord {
         id: row.get(0)?,
         rel_path: row.get(1)?,
@@ -1129,6 +1135,7 @@ fn row_to_document(row: &rusqlite::Row<'_>) -> rusqlite::Result<DocumentRecord> 
         sort_order: row.get(4)?,
         title: row.get(5)?,
         excerpt: row.get(6)?,
+        preview_markdown,
         is_truncated: row.get::<_, i64>(7)? != 0,
         char_count: row.get::<_, i64>(8)?.max(0) as usize,
         tags,
@@ -1207,6 +1214,7 @@ fn build_tree_recursive(
                 rel_path: doc.rel_path.clone(),
                 title: doc.title.clone(),
                 excerpt: doc.excerpt.clone(),
+                preview_markdown: doc.preview_markdown.clone(),
                 sort_order: doc.sort_order,
                 char_count: doc.char_count,
                 total_char_count: doc.char_count + sub_chars,

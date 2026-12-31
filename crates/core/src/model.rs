@@ -35,6 +35,9 @@ pub struct DocumentRecord {
     pub sort_order: i64,
     pub title: String,
     pub excerpt: String,
+    /// Bounded Markdown snippet preserving rich block/inline structure for list & card previews.
+    #[serde(default)]
+    pub preview_markdown: String,
     pub is_truncated: bool,
     pub char_count: usize,
     pub tags: Vec<String>,
@@ -143,6 +146,8 @@ pub struct PageTreeNode {
     pub rel_path: String,
     pub title: String,
     pub excerpt: String,
+    #[serde(default)]
+    pub preview_markdown: String,
     pub sort_order: i64,
     pub char_count: usize,
     pub total_char_count: usize,

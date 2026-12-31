@@ -52,6 +52,8 @@ export function SubpagesSection({
         id: c.id,
         title: c.title,
         excerpt: c.excerpt,
+        previewMarkdown: c.preview_markdown,
+        hideLeadingHeading: Boolean(c.title),
         tags: [],
         images: c.images,
         metaLeft:

@@ -1,5 +1,6 @@
 import Foundation
 import SwiftUI
+import UIKit
 
 enum QuietThemeMode: String, CaseIterable, Identifiable {
     case system
@@ -56,25 +57,112 @@ enum QuietContentFont: String, CaseIterable, Identifiable {
     /// mirrors the `size-adjust: 108%` the web build declares for the same family.
     private static let spaceScale: CGFloat = 1.08
 
-    func swiftUIFont(size: CGFloat, weight: Font.Weight = .regular) -> Font {
+    func swiftUIFont(size: CGFloat, weight: Font.Weight = .regular, italic: Bool = false) -> Font {
         switch self {
         case .default:
-            return .custom("AvenirNext-Regular", size: size)
-        case .system:
-            return .system(size: size, weight: weight)
-        case .space:
-            let scaled = size * Self.spaceScale
+            let name: String
             switch weight {
             case .bold, .heavy, .black:
-                return .custom("SpaceGrotesk-Bold", size: scaled)
-            case .medium, .semibold:
-                return .custom("SpaceGrotesk-Medium", size: scaled)
+                name = italic ? "AvenirNext-BoldItalic" : "AvenirNext-Bold"
+            case .semibold:
+                name = italic ? "AvenirNext-DemiBoldItalic" : "AvenirNext-DemiBold"
+            case .medium:
+                name = italic ? "AvenirNext-MediumItalic" : "AvenirNext-Medium"
             default:
-                return .custom("SpaceGrotesk-Regular", size: scaled)
+                name = italic ? "AvenirNext-Italic" : "AvenirNext-Regular"
             }
+            return .custom(name, size: size)
+        case .system:
+            let base = Font.system(size: size, weight: weight)
+            return italic ? base.italic() : base
+        case .space:
+            let scaled = size * Self.spaceScale
+            let base: Font
+            switch weight {
+            case .bold, .heavy, .black:
+                base = .custom("SpaceGrotesk-Bold", size: scaled)
+            case .medium, .semibold:
+                base = .custom("SpaceGrotesk-Medium", size: scaled)
+            default:
+                base = .custom("SpaceGrotesk-Regular", size: scaled)
+            }
+            return italic ? base.italic() : base
         case .serif:
-            return .system(size: size, weight: weight, design: .serif)
+            let base = Font.system(size: size, weight: weight, design: .serif)
+            return italic ? base.italic() : base
         }
+    }
+
+    func uiFont(size: CGFloat, weight: UIFont.Weight = .regular, italic: Bool = false) -> UIFont {
+        switch self {
+        case .default:
+            let name: String
+            if weight >= .bold {
+                name = italic ? "AvenirNext-BoldItalic" : "AvenirNext-Bold"
+            } else if weight >= .semibold {
+                name = italic ? "AvenirNext-DemiBoldItalic" : "AvenirNext-DemiBold"
+            } else if weight >= .medium {
+                name = italic ? "AvenirNext-MediumItalic" : "AvenirNext-Medium"
+            } else {
+                name = italic ? "AvenirNext-Italic" : "AvenirNext-Regular"
+            }
+            if let font = UIFont(name: name, size: size) {
+                return font
+            }
+            return Self.systemUIFont(size: size, weight: weight, italic: italic, design: .default)
+        case .system:
+            return Self.systemUIFont(size: size, weight: weight, italic: italic, design: .default)
+        case .space:
+            let scaled = size * Self.spaceScale
+            let name: String
+            if weight >= .bold {
+                name = "SpaceGrotesk-Bold"
+            } else if weight >= .medium {
+                name = "SpaceGrotesk-Medium"
+            } else {
+                name = "SpaceGrotesk-Regular"
+            }
+            let base = UIFont(name: name, size: scaled) ?? UIFont.systemFont(ofSize: scaled, weight: weight)
+            if italic, let desc = base.fontDescriptor.withSymbolicTraits(base.fontDescriptor.symbolicTraits.union(.traitItalic)) {
+                return UIFont(descriptor: desc, size: scaled)
+            }
+            return base
+        case .serif:
+            return Self.systemUIFont(size: size, weight: weight, italic: italic, design: .serif)
+        }
+    }
+
+    /// CJK fallback face used inside inline code spans so Chinese/Japanese/Korean glyphs
+    /// stay at 1.0x body size while Latin/ASCII glyphs use compact monospace (0.88x).
+    func cjkInlineCodeUIFont(size: CGFloat, weight: UIFont.Weight = .regular) -> UIFont {
+        if self == .serif {
+            return uiFont(size: size, weight: weight, italic: false)
+        }
+        let name = weight >= .semibold ? "PingFangSC-Semibold" : (weight >= .medium ? "PingFangSC-Medium" : "PingFangSC-Regular")
+        return UIFont(name: name, size: size) ?? UIFont.systemFont(ofSize: size, weight: weight)
+    }
+
+    /// Exact SwiftUI `.lineSpacing(_:)` matching WebKit CSS `line-height: size * leading`.
+    func lineSpacing(forSize size: CGFloat, leading: Double) -> CGFloat {
+        let targetLineBox = size * CGFloat(leading)
+        let latinHeight = uiFont(size: size, weight: .regular, italic: false).lineHeight
+        let cjkHeight = (UIFont(name: "PingFangSC-Regular", size: size) ?? UIFont.systemFont(ofSize: size)).lineHeight
+        let naturalHeight = max(latinHeight, cjkHeight)
+        return max(0, targetLineBox - naturalHeight)
+    }
+
+    private static func systemUIFont(
+        size: CGFloat,
+        weight: UIFont.Weight,
+        italic: Bool,
+        design: UIFontDescriptor.SystemDesign
+    ) -> UIFont {
+        let base = UIFont.systemFont(ofSize: size, weight: weight)
+        var descriptor = base.fontDescriptor.withDesign(design) ?? base.fontDescriptor
+        if italic, let italicDesc = descriptor.withSymbolicTraits(descriptor.symbolicTraits.union(.traitItalic)) {
+            descriptor = italicDesc
+        }
+        return UIFont(descriptor: descriptor, size: size)
     }
 }
 

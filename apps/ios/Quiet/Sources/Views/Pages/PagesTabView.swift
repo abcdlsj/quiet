@@ -246,8 +246,8 @@ struct PageFolderView: View {
                     VStack(alignment: .leading, spacing: 14) {
                         VStack(alignment: .leading, spacing: 4) {
                             Text(node.displayTitle)
-                                .font(.system(size: 28, weight: .bold))
-                                .tracking(-0.4)
+                                .font(store.settings.contentFont.swiftUIFont(size: 26, weight: .semibold))
+                                .tracking(-0.35)
                                 .foregroundStyle(QuietPalette.inkPrimary)
 
                             Text("\(node.children.count) subpages · \(QuietFormatting.count(node.totalCharCount)) total chars")
@@ -267,16 +267,28 @@ struct PageFolderView: View {
                                     .foregroundStyle(QuietPalette.inkSecondary)
                                     .padding(.top, 2)
 
-                                VStack(alignment: .leading, spacing: 4) {
+                                VStack(alignment: .leading, spacing: 5) {
                                     Text("Read & Edit Page Body")
                                         .font(.system(size: 15, weight: .semibold))
                                         .foregroundStyle(QuietPalette.inkPrimary)
 
-                                    Text(node.excerpt.isEmpty ? "Open overview, notes, and embedded view tables…" : node.excerpt)
-                                        .font(.system(size: 13.5))
-                                        .foregroundStyle(QuietPalette.inkSecondary)
-                                        .lineLimit(2)
-                                        .multilineTextAlignment(.leading)
+                                    let bodyPreview = node.previewMarkdown.isEmpty ? node.excerpt : node.previewMarkdown
+                                    if bodyPreview.isEmpty {
+                                        Text("Open overview, notes, and embedded view tables…")
+                                            .font(.system(size: 13.5))
+                                            .foregroundStyle(QuietPalette.inkSecondary)
+                                            .lineLimit(2)
+                                            .multilineTextAlignment(.leading)
+                                    } else {
+                                        QuietMarkdownPreviewView(
+                                            markdown: bodyPreview,
+                                            style: .card,
+                                            hideLeadingHeading: store.settings.hideMarkdownTitle && !node.title.isEmpty,
+                                            isTruncated: false
+                                        )
+                                        .frame(maxHeight: 84, alignment: .top)
+                                        .clipped()
+                                    }
                                 }
 
                                 Spacer(minLength: 4)

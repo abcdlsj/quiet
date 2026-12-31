@@ -900,6 +900,7 @@ final class QuietStore {
                 relPath: node.relPath,
                 title: node.title,
                 excerpt: node.excerpt,
+                previewMarkdown: node.previewMarkdown,
                 sortOrder: node.sortOrder,
                 charCount: node.charCount,
                 totalCharCount: node.totalCharCount,

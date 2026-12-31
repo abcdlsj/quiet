@@ -122,6 +122,7 @@ function resolveAssetUrl(canonicalSrc: string): string {
 export function MobileEditorApp() {
   const [doc, setDoc] = useState<LoadedDocumentPayload | null>(null);
   const [titleValue, setTitleValue] = useState("");
+  const [addingTitle, setAddingTitle] = useState(false);
   const [liveCharCount, setLiveCharCount] = useState(0);
   const [hideMarkdownTitle, setHideMarkdownTitle] = useState(true);
 
@@ -149,7 +150,7 @@ export function MobileEditorApp() {
 
   useEffect(() => {
     autoResizeTitle();
-  }, [titleValue, doc?.id, autoResizeTitle]);
+  }, [titleValue, addingTitle, doc?.id, autoResizeTitle]);
 
   useEffect(() => {
     if (!doc) return;
@@ -285,6 +286,7 @@ export function MobileEditorApp() {
         isDirtyRef.current = false;
         setDoc(payload);
         setTitleValue(payload.title ?? "");
+        setAddingTitle(false);
         setLiveCharCount(payload.charCount ?? 0);
         pickerRange.current = null;
       },
@@ -304,6 +306,7 @@ export function MobileEditorApp() {
         isDirtyRef.current = false;
         setDoc(null);
         setTitleValue("");
+        setAddingTitle(false);
       },
       applyAppearance: ({
         theme,
@@ -505,24 +508,34 @@ export function MobileEditorApp() {
     return <div className="ios-doc-shell" aria-hidden="true" />;
   }
 
+  const showTitleInput =
+    doc.kind === "page" || Boolean(titleValue.trim()) || addingTitle;
+
   return (
     <main className="ios-doc-shell" data-linked={!!doc.backlinks?.length}>
-      <textarea
-        key={doc.id}
-        ref={titleAreaRef}
-        className="ios-doc-title"
-        rows={1}
-        value={titleValue}
-        readOnly={doc.readOnly}
-        placeholder={doc.kind === "page" ? "Untitled" : "Add a title…"}
-        onChange={(e) => handleTitleChange(e.target.value)}
-        onKeyDown={(e) => {
-          if (e.key === "Enter") {
-            e.preventDefault();
-            editorRef.current?.commands.focus("start");
-          }
-        }}
-      />
+      {showTitleInput && (
+        <textarea
+          key={doc.id}
+          ref={titleAreaRef}
+          className="ios-doc-title"
+          rows={1}
+          value={titleValue}
+          readOnly={doc.readOnly}
+          placeholder={doc.kind === "page" ? "Untitled" : "Add a title…"}
+          onChange={(e) => handleTitleChange(e.target.value)}
+          onBlur={() => {
+            if (doc.kind === "stream" && !titleRef.current.trim()) {
+              setAddingTitle(false);
+            }
+          }}
+          onKeyDown={(e) => {
+            if (e.key === "Enter") {
+              e.preventDefault();
+              editorRef.current?.commands.focus("start");
+            }
+          }}
+        />
+      )}
 
       <div
         className="ios-meta-strip tabular-nums"
@@ -542,14 +555,29 @@ export function MobileEditorApp() {
             {tag}
           </span>
         ))}
-        <span className="ios-meta-more">Info ›</span>
+        <span className="ios-meta-more">
+          {!showTitleInput && !doc.readOnly && (
+            <button
+              type="button"
+              className="ios-add-title-btn"
+              onClick={(e) => {
+                e.stopPropagation();
+                setAddingTitle(true);
+                requestAnimationFrame(() => titleAreaRef.current?.focus());
+              }}
+            >
+              + Title
+            </button>
+          )}
+          <span>Info ›</span>
+        </span>
       </div>
 
       <EditorCanvas
         key={"body-" + doc.id}
         documentId={doc.id}
         markdown={doc.markdown}
-        hideLeadingHeading={hideMarkdownTitle}
+        hideLeadingHeading={hideMarkdownTitle && Boolean(titleValue.trim())}
         readOnly={Boolean(doc.readOnly)}
         placeholder="Start writing…"
         saveDebounceMs={380}

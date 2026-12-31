@@ -49,23 +49,22 @@ struct ThreadRowView: View {
             }
 
             if !record.title.isEmpty {
+                let titleSize = CGFloat(store.settings.contentSize) * 1.125
                 Text(record.title)
-                    .font(.system(size: CGFloat(store.settings.contentSize + 1), weight: .semibold))
+                    .font(store.settings.contentFont.swiftUIFont(size: titleSize, weight: .semibold))
                     .foregroundStyle(QuietPalette.inkPrimary)
+                    .lineSpacing(store.settings.contentFont.lineSpacing(forSize: titleSize, leading: 1.35))
                     .lineLimit(2)
+                    .multilineTextAlignment(.leading)
             }
 
-            if !record.excerpt.isEmpty {
-                let bodySize = CGFloat(store.settings.contentSize)
-                let lineSpacing = max(2, bodySize * CGFloat(store.settings.contentLeading - 1.25))
-
-                Text(record.excerpt)
-                    .font(store.settings.contentFont.swiftUIFont(size: bodySize))
-                    .lineSpacing(lineSpacing)
-                    .foregroundStyle(QuietPalette.inkPrimary)
-                    .lineLimit(7)
-                    .multilineTextAlignment(.leading)
-                    .frame(maxWidth: .infinity, alignment: .leading)
+            if !record.effectivePreviewMarkdown.isEmpty {
+                QuietMarkdownPreviewView(
+                    markdown: record.effectivePreviewMarkdown,
+                    style: .list,
+                    hideLeadingHeading: store.settings.hideMarkdownTitle && !record.title.isEmpty,
+                    isTruncated: record.isTruncated
+                )
             }
 
             if !record.images.isEmpty {

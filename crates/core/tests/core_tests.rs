@@ -1133,3 +1133,63 @@ fn late_note_target_resolves_without_linking_a_namesake() {
     );
     assert!(ws.check().unwrap().broken_links.is_empty());
 }
+
+#[test]
+fn preview_markdown_preserves_rich_blocks_and_strips_images_and_views() {
+    let tmp = TempDir::new().unwrap();
+    let ws = Workspace::open(tmp.path()).unwrap();
+    let body = "\
+# Release Notes
+
+Intro with **bold**, `inline_code`, and ==highlight==.
+
+![cover](assets/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.png){width=60%}
+
+- [x] Ship preview markdown
+- [ ] Verify iOS typography
+
+> [!TIP]
+> Keep view and editor aligned.
+
+```view
+mode: query
+kind: stream
+```
+
+```rust
+let x = 1;
+let y = 2;
+let z = 3;
+let a = 4;
+let b = 5;
+let c = 6;
+let d = 7;
+let e = 8;
+```";
+
+    let created = ws.add_stream_entry(body, &[]).unwrap();
+    assert!(created.preview_markdown.contains("**bold**"));
+    assert!(created.preview_markdown.contains("`inline_code`"));
+    assert!(created.preview_markdown.contains("==highlight=="));
+    assert!(created.preview_markdown.contains("- [x] Ship preview markdown"));
+    assert!(created.preview_markdown.contains("> [!TIP]"));
+    assert!(!created.preview_markdown.contains("![cover]"));
+    assert!(!created.preview_markdown.contains("mode: query"));
+    // Truncated fenced code block must always be cleanly closed.
+    let fence_count = created
+        .preview_markdown
+        .lines()
+        .filter(|l| l.trim().starts_with("```"))
+        .count();
+    assert_eq!(fence_count % 2, 0);
+
+    // Round-trip through SQLite index (`list_stream` + `reindex_all`).
+    ws.reindex_all().unwrap();
+    let listed = ws
+        .list_stream(&StreamListOptions {
+            limit: Some(10),
+            ..Default::default()
+        })
+        .unwrap();
+    assert_eq!(listed.items[0].preview_markdown, created.preview_markdown);
+}

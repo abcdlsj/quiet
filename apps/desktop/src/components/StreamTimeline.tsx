@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   EditorCanvas,
   ImageLightbox,
+  MarkdownPreview,
   type EditorCanvasHandle,
   type MentionPageItem,
 } from "@quiet/editor-canvas";
@@ -238,6 +239,8 @@ export function StreamTimeline({
             id: r.id,
             title: r.title,
             excerpt: r.excerpt,
+            previewMarkdown: r.preview_markdown,
+            hideLeadingHeading: hideMarkdownTitle && Boolean(r.title),
             tags: metadataVisibility.tags ? r.tags : [],
             images: r.images,
             metaLeft: metadataVisibility.created ? formatTimestamp(r.created_ms, dateFormat) : "",
@@ -246,7 +249,7 @@ export function StreamTimeline({
           : "",
           }))
         : [],
-    [dateFormat, displayedItems, isGrid, metadataVisibility]
+    [dateFormat, displayedItems, hideMarkdownTitle, isGrid, metadataVisibility]
   );
   const recordsById = useMemo(
     () => new Map(displayedItems.map((r) => [r.id, r])),
@@ -912,7 +915,7 @@ export function StreamTimeline({
                       </div>
                     ) : (
                       <>
-                        {record.excerpt && (
+                        {(record.preview_markdown || record.excerpt) && (
                           <div
                             className={`stream-entry-body ${
                               record.is_truncated ? "stream-entry-body--faded" : ""
@@ -923,7 +926,18 @@ export function StreamTimeline({
                               void handleEnterInlineEdit(record);
                             }}
                           >
-                            {record.excerpt}
+                            <MarkdownPreview
+                              markdown={record.preview_markdown || record.excerpt}
+                              hideLeadingHeading={hideMarkdownTitle && Boolean(record.title)}
+                              dateFormat={dateFormat}
+                              onOpenLink={openLink}
+                              onOpenInternalLink={
+                                onOpenInternalLink
+                                  ? (href, inPeek) =>
+                                      onOpenInternalLink(href, record.rel_path, inPeek)
+                                  : undefined
+                              }
+                            />
                           </div>
                         )}
                         {record.images && record.images.length > 0 && (

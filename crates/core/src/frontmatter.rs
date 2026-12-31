@@ -10,6 +10,8 @@ use crate::model::{ExtractedReminder, Frontmatter};
 
 const EXCERPT_MAX_CHARS: usize = 300;
 const EXCERPT_MAX_LINES: usize = 8;
+const PREVIEW_MAX_CHARS: usize = 900;
+const PREVIEW_MAX_LINES: usize = 12;
 
 /// Extracted content and metadata from a single Markdown file.
 #[derive(Debug, Clone)]
@@ -20,6 +22,7 @@ pub struct ParsedDocument {
     pub body_plain: String,
     pub first_heading: Option<String>,
     pub excerpt: String,
+    pub preview_markdown: String,
     pub is_truncated: bool,
     pub char_count: usize,
     pub raw_links: Vec<(String, String)>,
@@ -111,6 +114,7 @@ pub fn parse_document(raw: &str) -> ParsedDocument {
         body_plain: extracted.body_plain,
         first_heading: extracted.first_heading,
         excerpt: extracted.excerpt,
+        preview_markdown: extracted.preview_markdown,
         is_truncated: extracted.is_truncated,
         char_count: extracted.char_count,
         raw_links: extracted.raw_links,
@@ -218,6 +222,7 @@ struct ExtractedMarkdown {
     body_plain: String,
     first_heading: Option<String>,
     excerpt: String,
+    preview_markdown: String,
     is_truncated: bool,
     char_count: usize,
     raw_links: Vec<(String, String)>,
@@ -421,11 +426,13 @@ fn extract_markdown_features(markdown: &str) -> ExtractedMarkdown {
     let body_plain = normalize_plain_lines(&plain);
     let char_count = body_plain.chars().filter(|c| !c.is_whitespace()).count();
     let (excerpt, is_truncated) = build_excerpt(&body_plain);
+    let preview_markdown = build_preview_markdown(markdown);
 
     ExtractedMarkdown {
         body_plain,
         first_heading,
         excerpt,
+        preview_markdown,
         is_truncated,
         char_count,
         raw_links,
@@ -495,6 +502,176 @@ fn build_excerpt(body_plain: &str) -> (String, bool) {
     }
 
     (out.trim_end().to_string(), truncated)
+}
+
+/// Builds a bounded Markdown slice for rich lightweight previews in list/card views.
+/// Preserves headings, inline marks, lists, task checkboxes, blockquotes, callouts,
+/// and fenced code blocks while stripping standalone image lines (rendered via `images`)
+/// and declarative `view` blocks, and cleanly closing any truncated code fence.
+fn build_preview_markdown(body_markdown: &str) -> String {
+    let mut out_lines: Vec<String> = Vec::new();
+    let mut content_lines = 0usize;
+    let mut char_total = 0usize;
+    let mut prev_blank = true;
+    let mut saw_first_non_empty = false;
+
+    // Active fenced code block state: (fence_char, fence_len, is_view_block)
+    let mut active_fence: Option<(char, usize, bool)> = None;
+
+    for raw_line in body_markdown.lines() {
+        let line = raw_line.trim_end_matches('\r');
+        let trimmed = line.trim();
+
+        if let Some((fence_ch, fence_len, is_view)) = active_fence {
+            let trimmed_start = line.trim_start();
+            let count = trimmed_start.chars().take_while(|&c| c == fence_ch).count();
+            let is_closing = count >= fence_len && trimmed_start[count..].trim().is_empty();
+            if is_closing {
+                active_fence = None;
+                if !is_view {
+                    out_lines.push(line.to_string());
+                    prev_blank = false;
+                }
+                continue;
+            }
+            if is_view {
+                continue;
+            }
+            if content_lines >= PREVIEW_MAX_LINES {
+                break;
+            }
+            let line_chars = line.chars().count();
+            if char_total + line_chars > PREVIEW_MAX_CHARS && content_lines > 0 {
+                break;
+            }
+            out_lines.push(line.to_string());
+            content_lines += 1;
+            char_total += line_chars + 1;
+            prev_blank = false;
+            continue;
+        }
+
+        if trimmed.is_empty() {
+            if !prev_blank && !out_lines.is_empty() {
+                out_lines.push(String::new());
+                prev_blank = true;
+            }
+            continue;
+        }
+
+        // Check for opening fenced code block (` ``` ` or `~~~`).
+        let trimmed_start = line.trim_start();
+        if let Some(first_ch) = trimmed_start.chars().next() {
+            if first_ch == '`' || first_ch == '~' {
+                let count = trimmed_start.chars().take_while(|&c| c == first_ch).count();
+                if count >= 3 {
+                    let info = trimmed_start[count..].trim();
+                    let is_view = info.eq_ignore_ascii_case("view");
+                    if is_view {
+                        active_fence = Some((first_ch, count, true));
+                        continue;
+                    }
+                    if content_lines >= PREVIEW_MAX_LINES || char_total >= PREVIEW_MAX_CHARS {
+                        break;
+                    }
+                    active_fence = Some((first_ch, count, false));
+                    saw_first_non_empty = true;
+                    out_lines.push(line.to_string());
+                    char_total += line.chars().count() + 1;
+                    prev_blank = false;
+                    continue;
+                }
+            }
+        }
+
+        // Skip standalone image lines (rendered via `DocumentRecord.images` thumbnails).
+        if is_standalone_image_line(trimmed) {
+            continue;
+        }
+
+        // Do not charge a leading `# Title` line against the preview body line budget so
+        // hiding it via `hideLeadingHeading` still leaves a full preview.
+        let is_leading_h1 = !saw_first_non_empty
+            && trimmed.starts_with("# ")
+            && trimmed[2..].trim().chars().next().is_some();
+        saw_first_non_empty = true;
+
+        if !is_leading_h1 && content_lines >= PREVIEW_MAX_LINES {
+            break;
+        }
+
+        let line_chars = line.chars().count();
+        if !is_leading_h1 && char_total + line_chars > PREVIEW_MAX_CHARS {
+            if content_lines == 0 {
+                let remaining = PREVIEW_MAX_CHARS.saturating_sub(char_total).max(160);
+                out_lines.push(truncate_chars(line, remaining));
+            }
+            break;
+        }
+
+        out_lines.push(line.to_string());
+        if !is_leading_h1 {
+            content_lines += 1;
+            char_total += line_chars + 1;
+        }
+        prev_blank = false;
+    }
+
+    // If we stopped inside a non-view fenced code block, close the fence cleanly.
+    if let Some((fence_ch, fence_len, false)) = active_fence {
+        let closing: String = std::iter::repeat_n(fence_ch, fence_len).collect();
+        out_lines.push(closing);
+    }
+
+    while out_lines.last().is_some_and(|l| l.trim().is_empty()) {
+        out_lines.pop();
+    }
+
+    out_lines.join("\n")
+}
+
+/// Returns true if a trimmed line consists solely of Markdown image syntax
+/// (`![alt](url)` with optional `{...}` Quiet layout attributes).
+fn is_standalone_image_line(trimmed: &str) -> bool {
+    let mut rest = trimmed;
+    let mut matched = false;
+    while !rest.is_empty() {
+        let Some(after_bang) = rest.strip_prefix("![") else {
+            return false;
+        };
+        let Some(alt_end) = after_bang.find("](") else {
+            return false;
+        };
+        let after_paren = &after_bang[alt_end + 2..];
+        let mut depth = 1usize;
+        let mut close_idx = None;
+        for (idx, ch) in after_paren.char_indices() {
+            match ch {
+                '(' => depth += 1,
+                ')' => {
+                    depth -= 1;
+                    if depth == 0 {
+                        close_idx = Some(idx);
+                        break;
+                    }
+                }
+                _ => {}
+            }
+        }
+        let Some(end_paren) = close_idx else {
+            return false;
+        };
+        rest = &after_paren[end_paren + 1..];
+        // Consume optional `{width=...}` / `{align=...}` attribute suffix.
+        if let Some(after_brace) = rest.strip_prefix('{') {
+            if let Some(close_brace) = after_brace.find('}') {
+                rest = &after_brace[close_brace + 1..];
+            }
+        }
+        rest = rest.trim_start();
+        matched = true;
+    }
+    matched
 }
 
 fn truncate_chars(s: &str, max_chars: usize) -> String {
